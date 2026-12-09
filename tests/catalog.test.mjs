@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
@@ -169,4 +169,53 @@ test('explicit message context only suggests public URL candidates',async()=>{
  const c=parseCommand(i),result=await execute(c,i,undefined);
  assert.match(result,/https:\/\/events\.example\.net\/conference/);
  assert.ok(!result.includes('private commentary'));assert.ok(!result.includes('127.0.0.1'));
+});
+
+import {classifyOfficial} from '../shared/catalog/taxonomy.mjs';
+import {discovery,candidateUrl} from '../shared/discovery/candidates.mjs';
+import {processOne} from '../shared/discovery/extract.mjs';
+import {summaryApi} from '../shared/catalog/public-web.mjs';
+test('classification proposals do not infer sensitive eligibility or support',()=>{
+ const v=classifyOfficial({name:'Go Conference / TypeScript / SRE'});
+ assert.equal(v.category,'conference');assert.deepEqual(v.tags,['go','typescript','sre']);assert.equal(v.requiresReview,true);
+ assert.equal(classifyOfficial({name:'ハッカソンとカンファレンス'}).category,null);
+ assert.throws(()=>validateEvent(fixture({tags:['unknown-tag']})),InputError);
+ assert.throws(()=>validateEvent(fixture({support:'no',support_url:null,support_deadline:null,travel_support:'yes'})),InputError);
+ assert.throws(()=>officialUrl('https://events.example.net/?token=abc'),InputError);
+});
+test('catalog search and summary use only approved revisions and allowlisted categories',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),env=envFor(db),v=await c.add(fixture({tags:['go'],audiences:['student'],fee_kind:'free',networking:'yes'}),context());
+ assert.equal((await c.list({tag:'go'})).length,0);await c.action('approve',v.slug,1,context());
+ assert.equal((await c.list({tag:'go',audience:'student',fee:'free',networking:'yes',q:'Synthetic'})).length,1);
+ assert.equal((await c.list({tag:'rust'})).length,0);
+ const result=await (await summaryApi(req('/api/events/summary'),env)).json();assert.equal(result.counts.conference,1);
+ const page=await listPage(req('/events/?q=Synthetic&tag=go&fee=free'),env);assert.equal(page.status,200);assert.match(await page.text(),/最新のイベント情報はDiscordで/);
+ const tracking=await listPage(req('/events/?utm_source=test'),env);const h=await tracking.text();assert.match(h,/rel="canonical" href="https:\/\/community\.example\.net\/events\/"/);assert.equal(tracking.headers.get('X-Robots-Tag'),null);
+ assert.equal((await listPage(req('/events/?tag=bogus'),env)).status,400);
+ await c.edit(v.slug,1,fixture({tags:['rust']}),context());assert.equal((await c.list({tag:'go'})).length,1);assert.equal((await c.list({tag:'rust'})).length,0);
+ await c.action('unpublish',v.slug,2,context());assert.equal((await c.list({tag:'go'})).length,0);
+ }finally{sqlite.close();}
+});
+test('candidate service is disabled by default and never publishes or retains message content',async()=>{
+ const {db,sqlite}=database();try{
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);let now=Date.now();
+ const s=discovery(db,{policy,enabled:true,clock:()=>now});
+ const url='https://events.example.net/conference';
+ await assert.rejects(discovery(db,{policy}).enqueue(url));
+ assert.throws(()=>candidateUrl(url+'?token=x',policy));
+ const a=await s.enqueue(url+'?utm_source=discord#x'),b=await s.enqueue(url);
+ assert.equal(a.id,b.id);assert.equal(b.created,false);
+ const job=await s.claim();assert.equal(await s.claim(),null);
+ now+=121000;const next=await s.claim();assert.equal(next.id,job.id);assert.notEqual(next.version,job.version);
+ assert.equal(await s.complete(job,{bad:true}),false);
+ assert.equal(await s.fail(next,'unavailable',true),true);assert.equal(await s.claim(),null);
+ now+=600000;
+ const outcome=await processOne(s,{policy,request:async()=>new Response('{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',{headers:{'Content-Type':'application/json'}})});
+ assert.equal(outcome.status,'review');const reviews=await s.review();assert.equal(reviews.length,1);
+ assert.equal(JSON.parse(reviews[0].result_json).candidates[0].classification.category,'conference');
+ assert.equal((await catalog(db).stats()).total,0);assert.equal((await catalog(db).list()).length,0);
+ assert.equal(await s.reject(reviews[0].id,reviews[0].version),true);assert.equal((await s.review()).length,0);
+ now+=8*86400000;assert.equal(await s.purgeExpired(),1);
+ }finally{sqlite.close();}
 });
