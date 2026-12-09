@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "include": [
+    "/api/members",
+    "/api/events",
+    "/api/events/*",
+    "/events",
+    "/events/*",
+    "/scholarships",
+    "/scholarships/*",
+    "/hackathons",
+    "/hackathons/*",
+    "/sitemap.xml"
+  ],
+  "exclude": []
+}

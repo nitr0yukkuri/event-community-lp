@@ -19,7 +19,8 @@ const fields=()=>[
  choice('support','学生支援',[['あり','yes'],['なし','no'],['未確認','unknown']]),
  text('support_details','学生支援の条件・内容',false,500),
  text('support_url','学生支援の公式URL',false,1200),
- text('support_deadline','学生支援の応募期限（オフセット付き）',false,40)
+ text('support_deadline','学生支援の応募期限（オフセット付き）',false,40),
+ text('venue_name','会場名',false,150),text('street_address','番地・住所',false,200),text('address_locality','市区町村',false,100),text('address_region','都道府県',false,100),text('address_country','国コード（JPなど）',false,2),text('postal_code','郵便番号',false,20)
 ];
 const sub=(name,description,options=[])=>({type:1,name,description,options});
 export const commands=[{

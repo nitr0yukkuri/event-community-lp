@@ -72,17 +72,20 @@ export function catalog(db){return {
   const row=await stmt(primary(db),SELECT_PUBLIC+' WHERE slug=?',slug).first();
   return row?publicEvent(row):null;
  },
- async list({category=null,support=false,offset=0,limit=30}={}){
+ async list({category=null,support=false,offset=0,limit=30,when='upcoming',now=Date.now()}={}){
   if(!Number.isSafeInteger(offset)||offset<0||offset>100000||!Number.isSafeInteger(limit)||limit<1||limit>1000)throw new InputError('ページ指定が不正です');
   const parts=[],args=[];
+  if(!['upcoming','past','all'].includes(when)||!Number.isFinite(now))throw new InputError('期間が不正です');
+  const endExpr="coalesce(json_extract(payload,'$.end_at'),start_at)";
+  if(when!=='all'){parts.push(endExpr+(when==='upcoming'?'>=':'<')+'?');args.push(new Date(now).toISOString());}
   if(category!==null){parts.push('category=?');args.push(category);}
   if(support)parts.push("support_status='yes'");
   const where=parts.length?' WHERE '+parts.join(' AND '):'';
-  const r=await stmt(primary(db),SELECT_PUBLIC+where+' ORDER BY start_at DESC,slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
-  return (r.results??[]).map(row=>publicEvent(row));
+  const r=await stmt(primary(db),SELECT_PUBLIC+where+' ORDER BY start_at '+(when==='upcoming'?'ASC':'DESC')+',slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
+  return (r.results??[]).map(row=>publicEvent(row,now));
  },
  async sitemapRows(){
-  const r=await stmt(primary(db),'SELECT slug,published_at FROM public_events ORDER BY slug LIMIT 10001').all();
+  const r=await stmt(primary(db),'SELECT slug,published_at FROM public_events WHERE json_extract(payload,'$.description') IS NOT NULL ORDER BY slug LIMIT 10001').all();
   if((r.results??[]).length>10000)throw Error('sitemap partition required');
   return r.results??[];
  }

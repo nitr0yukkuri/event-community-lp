@@ -34,7 +34,14 @@ export function authorized(i,env){
   &&(i.context==null||i.context===0);
 }
 const esc=s=>String(s??'未確認').replace(/[\\*_~`>|\[\]()#]/g,'\\$&').replace(/@/g,'@\u200b');
-const limit=s=>[...s].slice(0,1850).join('');
+const limit=s=>String(s).slice(0,1850);
+function previewResponse(v,e){
+ const lines=['イベント: '+esc(e.name),'公式URL: <'+e.url+'>','開催: '+e.start+' ～ '+(e.end??'未確認'),'形式: '+e.format+' / '+esc(e.location),'会場・住所: '+[e.venue_name,e.street_address,e.address_locality,e.address_region,e.address_country,e.postal_code].filter(Boolean).map(esc).join(' / '),'募集: '+e.registration+' / '+(e.deadline??'未確認'),'参加費: '+esc(e.fee),'開催状況: '+e.event_status,'主催者: '+esc(e.organizer),'学生支援: '+e.support+' / '+esc(e.support_details),'支援期限: '+(e.support_deadline??'未確認'),'支援URL: '+(e.support_url?'<'+e.support_url+'>':'未確認'),'紹介: '+esc(e.description)];
+ const chunks=[];let chunk='';for(const line of lines){if(chunk.length+line.length+1>3900){chunks.push(chunk);chunk='';}chunk+=(chunk?'\\n':'')+line;}if(chunk)chunks.push(chunk);
+ // Refuse approval preview rather than silently truncate any public field.
+ if(chunks.length>10||chunks.reduce((n,x)=>n+x.length,0)>5900)return 'プレビューがDiscordの上限を超えました。説明文等を短くして再確認してください。';
+ return {content:'ID: '+v.slug+' / 版: '+v.version+' / '+v.state+' / 公開版: '+(v.publishedVersion??'なし')+'\\n公式情報を確認し、承認するとこの版の内容がインターネットに公開されます。',embeds:chunks.map(description=>({description}))};
+}
 export async function execute(command,i,db){
  const c=catalog(db),opts=command.opts,ctx={operationId:i.id,actorId:i.member.user.id};
  switch(command.name){
@@ -44,13 +51,7 @@ export async function execute(command,i,db){
   }
   case 'preview':{
    const v=await c.preview(opts.id),e=v.event;
-   return limit(['ID: '+v.slug,'版: '+v.version+' / '+v.state+' / 公開版: '+(v.publishedVersion??'なし'),
-    'イベント: '+esc(e.name),'公式URL: <'+e.url+'>','開催: '+e.start+' ～ '+(e.end??'未確認'),
-    '形式: '+e.format+' / '+esc(e.location),'募集: '+e.registration+' / '+(e.deadline??'未確認'),
-    '参加費: '+esc(e.fee),'開催状況: '+e.event_status,'主催者: '+esc(e.organizer),
-    '学生支援: '+e.support+' / '+esc(e.support_details),'支援期限: '+(e.support_deadline??'未確認'),
-    '支援URL: '+(e.support_url?'<'+e.support_url+'>':'未確認'),'紹介: '+esc(e.description),
-    '承認するとこの版のイベント情報・公式URLがインターネットに公開されます。'].join('\n'));
+   return previewResponse(v,e);
   }
   case 'approve':case 'reject':case 'unpublish':{
    const result=await c.action(command.name,opts.id,opts.version,ctx);
@@ -69,7 +70,7 @@ export async function complete(i,content,request=fetch){
  const url='https://discord.com/api/v10/webhooks/'+i.application_id+'/'+encodeURIComponent(i.token)+'/messages/@original';
  for(let attempt=0;attempt<3;attempt++){
   try{
-   const r=await request(url,{method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:limit(content),allowed_mentions:{parse:[]}}),signal:AbortSignal.timeout(3000)});
+   const r=await request(url,{method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(typeof content==='string'?{content:limit(content)}:content),allowed_mentions:{parse:[]}}),signal:AbortSignal.timeout(3000)});
    if(r.ok)return true;
    if(r.status===429){const header=r.headers.get('retry-after');if(header===null)return false;const retry=Number(header);if(!Number.isFinite(retry)||retry<0||retry>2)return false;await sleep(Math.ceil(retry*1000));continue;}
    if(r.status!==404&&r.status<500)return false;

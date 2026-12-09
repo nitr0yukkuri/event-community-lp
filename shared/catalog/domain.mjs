@@ -54,11 +54,15 @@ export function validateEvent(input) {
   const format=choice(input.format,FORMATS,'開催形式');
   const location=string(input.location,'開催地域・会場',150);
   if(format!=='online'&&!location)fail('現地・ハイブリッド開催は地域または会場を指定してください');
+  const country=string(input.address_country,'国コード',2);if(country&&!/^[A-Z]{2}$/.test(country))fail('国コードはJPなどの2文字で入力してください');
   return {
     name,url,start:start.original,start_at:start.utc,end:end?.original??null,end_at:end?.utc??null,
     deadline:deadline?.original??null,deadline_at:deadline?.utc??null,
     category:choice(input.category,CATEGORIES,'カテゴリ'),format,location,
     organizer:string(input.organizer,'主催者',150),
+    venue_name:string(input.venue_name,'会場名',150),street_address:string(input.street_address,'番地・住所',200),
+    address_locality:string(input.address_locality,'市区町村',100),address_region:string(input.address_region,'都道府県',100),
+    address_country:string(input.address_country,'国コード',2),postal_code:string(input.postal_code,'郵便番号',20),
     fee:string(input.fee,'参加費・通貨',120),
     description:string(input.description,'独自の紹介文',600),
     event_status:choice(input.event_status,STATUSES,'開催状況','scheduled'),
