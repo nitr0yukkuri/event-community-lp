@@ -1,0 +1,28 @@
+export const SITE_NAME = 'イベント共有鯖';
+export const TITLE = '技術イベント共有Discordコミュニティ | イベント共有鯖';
+export const DESCRIPTION = 'カンファレンス、ハッカソン、エンジニア向け勉強会・LT、学生スカラシップなどの技術イベント情報を共有するDiscordコミュニティ。興味のあるイベントを見つけるきっかけに。';
+export function siteConfig(rawUrl, rawIndexable, inviteCode) {
+  let url = null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:' && parsed.pathname === '/' && !parsed.search && !parsed.hash && !parsed.username && !parsed.password && parsed.hostname.includes('.') && !['localhost','example.com','example.org','example.net'].includes(parsed.hostname) && !parsed.hostname.endsWith('.test') && !parsed.hostname.endsWith('.invalid')) url = parsed.origin + '/';
+  } catch {}
+  const validInvite = typeof inviteCode === 'string' && /^[A-Za-z0-9-]{2,64}$/.test(inviteCode);
+  return {url,indexable:Boolean(url && rawIndexable === 'true' && validInvite)};
+}
+export function websiteSchema(url) {
+  return {'@context':'https://schema.org','@type':'WebSite',name:SITE_NAME,url,inLanguage:'ja',description:DESCRIPTION};
+}
+export function robotsText(config) {
+  return 'User-agent: *\nAllow: /\n' + (config.indexable ? 'Sitemap: '+new URL('/sitemap.xml',config.url).href+'\n' : '');
+}
+export function sitemapXml(config) {
+  const location=config.indexable?'<url><loc>'+config.url.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</loc></url>':'';
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+location+'</urlset>\n';
+}
+export const faq = [
+ {question:'イベント共有鯖とは何ですか？',answer:'IT・ソフトウェア開発に関連する技術イベントの情報を共有するDiscordコミュニティです。カンファレンス、勉強会、ハッカソン、学生支援などを扱います。'},
+ {question:'学生向けの技術イベントも探せますか？',answer:'学生向けハッカソンやカンファレンスの参加支援制度なども共有対象です。対象学年、応募締切、費用などは各イベント主催者の公式案内をご確認ください。'},
+ {question:'イベントの参加申し込みはどこで行いますか？',answer:'イベントごとの公式サイトや募集ページから申し込んでください。イベント共有鯖は情報共有の場で、各イベントの主催者とは限りません。'},
+ {question:'Discordコミュニティにはどうやって参加しますか？',answer:'公開招待リンクが表示されている場合は、このページの「Discordに参加する」から参加できます。'}
+];
