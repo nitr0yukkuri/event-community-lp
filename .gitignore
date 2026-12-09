@@ -10,3 +10,8 @@ test-results/
 .env.*
 !.env.example
 .dev.vars
+
+public/ogp.png
+workers/publisher/wrangler.toml
+workers/member-count/wrangler.toml
+geo-results.local.jsonl

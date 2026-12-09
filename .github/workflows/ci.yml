@@ -23,6 +23,7 @@ jobs:
       - run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - run: npm test
       - run: npm run build
+      - run: npm run check:pages
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Production-config build (synthetic URL; never deployed)

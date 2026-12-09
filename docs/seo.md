@@ -31,3 +31,6 @@ Track Search Console queries, impressions, clicks, CTR, indexed URLs and communi
 - https://developers.google.com/search/docs/appearance/structured-data/event
 - https://web.dev/articles/vitals
 - https://developers.cloudflare.com/pages/configuration/preview-deployments/
+
+## Publisher expansion
+Static guides and server-rendered approved event pages provide indexable text, direct official source links, and conservative event schema. A deterministic 1200x630 PNG is generated at build and referenced via absolute canonical-origin OGP URLs when configured. Verify actual X/Discord preview in production. See docs/publisher.md and geo/README.md; the 30-question benchmark has no measurements until real deployment.
