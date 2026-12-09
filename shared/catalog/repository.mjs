@@ -3,7 +3,6 @@ import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,
 const SELECT_PUBLIC='SELECT slug,payload,category,start_at,deadline_at,support_status,published_at,published_version FROM public_events';
 const primary=db=>{if(!db)throw Error('EVENTS_DB missing');return typeof db.withSession==='function'?db.withSession('first-primary'):db;};
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
-const count=result=>Number(result?.meta?.changes??0);
 const time=()=>new Date().toISOString();
 function checkContext(ctx){if(!/^\d{17,22}$/.test(ctx.operationId??'')||!/^\d{17,22}$/.test(ctx.actorId??''))throw new InputError('操作情報が不正です');}
 function target(slug,version){if(!validSlug(slug)||!validVersion(version))throw new InputError('イベントID・版番号を確認してください');}
@@ -79,6 +78,7 @@ export function catalog(db){return {
   if(!['upcoming','past','all'].includes(when)||!Number.isFinite(now))throw new InputError('期間が不正です');
   const endExpr="coalesce(json_extract(payload,'$.end_at'),start_at)";
   if(when!=='all'){parts.push(endExpr+(when==='upcoming'?'>=':'<')+'?');args.push(new Date(now).toISOString());}
+  if(when==='upcoming')parts.push("json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')");
   if(category!==null){parts.push('category=?');args.push(category);}
   if(support)parts.push("support_status='yes'");
   if(region!==null){if(region!=='kansai')throw new InputError('地域が不正です');parts.push("json_extract(payload,'$.address_region') IN ('大阪府','京都府','兵庫県','奈良県','滋賀県','和歌山県') AND json_extract(payload,'$.format') != 'online'");}

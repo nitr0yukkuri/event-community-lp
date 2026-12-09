@@ -219,3 +219,29 @@ test('candidate service is disabled by default and never publishes or retains me
  now+=8*86400000;assert.equal(await s.purgeExpired(),1);
  }finally{sqlite.close();}
 });
+
+test('candidate promotion atomically creates an unpublished review revision and is replay safe',async()=>{
+ const {db,sqlite}=database();try{
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);const s=discovery(db,{policy,enabled:true});
+ const candidate=await s.enqueue('https://events.example.net/conference'),job=await s.claim();
+ assert.equal(await s.complete(job,{requiresReview:true}),true);
+ const [review]=await s.review(),input=fixture({source_checked_at:'2026-12-10T10:00+09:00',tags:['go']});
+ await assert.rejects(s.promote(candidate.id,review.version,fixture(),context()),InputError);
+ const ctx=context();const p=await s.promote(candidate.id,review.version,input,ctx);
+ assert.equal((await s.promote(candidate.id,review.version,input,ctx)).slug,p.slug);
+ const c=catalog(db);assert.equal((await c.preview(p.slug)).state,'REVIEW');assert.equal(await c.get(p.slug),null);assert.equal((await s.review()).length,0);
+ await c.action('approve',p.slug,1,context());assert.deepEqual((await c.get(p.slug)).tags,['go']);
+ }finally{sqlite.close();}
+});
+test('category pages and sitemap share explicit editorial index gates',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),env=envFor(db);
+ for(let i=0;i<3;i++){const v=await c.add(fixture({url:'https://events.example.net/conference/'+i}),context());await c.action('approve',v.slug,1,context());}
+ const path='/conferences/',fixed={category:'conference'};
+ const hidden=await listPage(req(path),env,fixed);assert.match(hidden.headers.get('X-Robots-Tag'),/noindex/);
+ assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
+ const enabled={...env,CATALOG_INDEX_CATEGORIES:path};
+ const visible=await listPage(req(path),enabled,fixed);assert.equal(visible.headers.get('X-Robots-Tag'),null);
+ assert.ok((await (await sitemapResponse(req('/sitemap.xml'),enabled,()=>Response.error())).text()).includes(path));
+ }finally{sqlite.close();}
+});
