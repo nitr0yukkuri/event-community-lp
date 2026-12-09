@@ -1,0 +1,33 @@
+# SEO strategy
+
+## Goal and intent
+Optimize for actual Discord participation, not impressions alone. Search volume/competition have not been measured. Initial hypotheses:
+- "技術イベント Discord", "エンジニア 勉強会 Discord", "技術イベント 情報共有": homepage / community membership.
+- "技術カンファレンス 学生支援", "学生 スカラシップ カンファレンス": curated guide with official links and application caveats (future).
+- "ハッカソン 学生 探し方", "IT 勉強会 探し方": evergreen discovery guides (future).
+- "イベント共有鯖": branded homepage.
+Do not promise to rank or manufacture pages for every keyword. Build useful content only with verified official URLs, dates, original editorial notes and review dates. Do not copy private Discord messages. Clearly distinguish event organizers from this community. Expired listings should remain useful, be archived or removed with correct status; do not publish fake dates. Do not use Event markup on this generic community landing page.
+
+## Technical SEO
+- Static Astro HTML contains brand, purpose, member snapshot date, categories, FAQ and invitation. Canvas is decorative. No essential text depends on WASM, WebGPU or API success.
+- Title, description, og:site_name, locale, favicon, canonical (configured origin), WebSite JSON-LD (production only). FAQ is plain semantic HTML, not a promise of FAQ rich results. Social raster image remains a follow-up.
+- robots.txt allows crawling so noindex can be read; sitemap lists only canonical indexable production URLs. Unconfigured builds intentionally noindex. Production enablement must follow verified domain and invitation. Cloudflare Pages preview noindex HTTP header must be verified.
+- 404 page prevents default SPA fallback; verify actual HTTP 404 on Pages. Redirect duplicate production origins to canonical URL; do not block CSS/JS/WASM from crawler.
+- Search console ownership, URL inspection, sitemap submission and index status checks after deploy. No index guarantee.
+
+## Performance
+Targets at real-user p75: LCP <=2.5s, INP <=200ms, CLS <=0.1. Lighthouse lab tests are not equivalent to field metrics. Keep GPU optional, initialize after load/when visible (follow-up), limit DPR/count/FPS and reserve layout dimensions. Measure mobile and desktop with GPU enabled/disabled, cold/warm cache; track WASM transfer size, first render, main-thread long tasks and long sessions. Establish budgets from baseline, avoid fake scores.
+
+## Growth and measurement
+Track Search Console queries, impressions, clicks, CTR, indexed URLs and community join-link clicks via minimal aggregate metrics if adopted. Clicks are not actual joins; compare dated member snapshots separately. Link from portfolio, GitHub and relevant original articles. No purchased links, keyword stuffing or mass generated pages.
+
+## Official references
+- https://developers.google.com/search/docs/fundamentals/seo-starter-guide
+- https://developers.google.com/search/docs/fundamentals/creating-helpful-content
+- https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics
+- https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls
+- https://developers.google.com/search/docs/appearance/site-names
+- https://developers.google.com/search/docs/appearance/structured-data/sd-policies
+- https://developers.google.com/search/docs/appearance/structured-data/event
+- https://web.dev/articles/vitals
+- https://developers.cloudflare.com/pages/configuration/preview-deployments/
