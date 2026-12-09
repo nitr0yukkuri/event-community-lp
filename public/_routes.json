@@ -12,7 +12,11 @@
     "/hackathons/*",
     "/sitemap.xml",
     "/events.ics",
-    "/events.xml"
+    "/events.xml",
+    "/conferences",
+    "/conferences/*",
+    "/meetups",
+    "/meetups/*"
   ],
   "exclude": []
 }

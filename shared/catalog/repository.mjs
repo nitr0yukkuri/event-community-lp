@@ -1,3 +1,4 @@
+import {TAGS,AUDIENCES} from './taxonomy.mjs';
 import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed} from './domain.mjs';
 const SELECT_PUBLIC='SELECT slug,payload,category,start_at,deadline_at,support_status,published_at,published_version FROM public_events';
 const primary=db=>{if(!db)throw Error('EVENTS_DB missing');return typeof db.withSession==='function'?db.withSession('first-primary'):db;};
@@ -50,8 +51,8 @@ export function catalog(db){return {
     const at=time(),state={approve:'PUBLISHED',reject:'REJECTED',unpublish:'UNPUBLISHED'}[action];
     const publication=action==='approve'?'published_version=head_version,published_at=?,':action==='unpublish'?'published_version=NULL,published_at=NULL,':'';
     const args=[...(action==='approve'?[at]:[]),state,at,ctx.operationId,ctx.actorId,action,row.id,version,row.state,row.published_version];
-    const result=await stmt(d,'UPDATE events SET '+publication+'state=?,updated_at=?,last_operation_id=?,last_actor_id=?,last_action=? WHERE id=? AND head_version=? AND state=? AND published_version IS ?',...args).run();
-    if(count(result)!==1)throw new InputError('同時に状態が変更されました。再確認してください');
+    const result=await stmt(d,'UPDATE events SET '+publication+'state=?,updated_at=?,last_operation_id=?,last_actor_id=?,last_action=? WHERE id=? AND head_version=? AND state=? AND published_version IS ? RETURNING id',...args).first();
+    if(!result)throw new InputError('同時に状態が変更されました。再確認してください');
     return {slug,version,action};
   });
  },
@@ -72,7 +73,7 @@ export function catalog(db){return {
   const row=await stmt(primary(db),SELECT_PUBLIC+' WHERE slug=?',slug).first();
   return row?publicEvent(row):null;
  },
- async list({category=null,support=false,region=null,offset=0,limit=30,when='upcoming',now=Date.now()}={}){
+ async list({category=null,support=false,region=null,format=null,tag=null,audience=null,fee=null,networking=null,q=null,sort='date',offset=0,limit=30,when='upcoming',now=Date.now()}={}){
   if(!Number.isSafeInteger(offset)||offset<0||offset>100000||!Number.isSafeInteger(limit)||limit<1||limit>1000)throw new InputError('ページ指定が不正です');
   const parts=[],args=[];
   if(!['upcoming','past','all'].includes(when)||!Number.isFinite(now))throw new InputError('期間が不正です');
@@ -81,9 +82,22 @@ export function catalog(db){return {
   if(category!==null){parts.push('category=?');args.push(category);}
   if(support)parts.push("support_status='yes'");
   if(region!==null){if(region!=='kansai')throw new InputError('地域が不正です');parts.push("json_extract(payload,'$.address_region') IN ('大阪府','京都府','兵庫県','奈良県','滋賀県','和歌山県') AND json_extract(payload,'$.format') != 'online'");}
+  if(format!==null){if(!['online','offline','hybrid'].includes(format))throw new InputError('開催形式が不正です');parts.push("json_extract(payload,'$.format')=?");args.push(format);}
+  if(tag!==null){if(!Object.hasOwn(TAGS,tag))throw new InputError('技術タグが不正です');parts.push("EXISTS(SELECT 1 FROM json_each(payload,'$.tags') WHERE value=?)");args.push(tag);}
+  if(audience!==null){if(!Object.hasOwn(AUDIENCES,audience))throw new InputError('参加対象が不正です');parts.push("EXISTS(SELECT 1 FROM json_each(payload,'$.audiences') WHERE value=?)");args.push(audience);}
+  if(fee!==null){if(!['free','paid'].includes(fee))throw new InputError('費用が不正です');parts.push("json_extract(payload,'$.fee_kind')=?");args.push(fee);}
+  if(networking!==null){if(networking!=='yes')throw new InputError('交流条件が不正です');parts.push("json_extract(payload,'$.networking')='yes'");}
+  if(q!==null){if(typeof q!=='string'||q.length>80||!q.trim())throw new InputError('検索語が不正です');parts.push("instr(lower(coalesce(json_extract(payload,'$.name'),'')||' '||coalesce(json_extract(payload,'$.description'),'')||' '||coalesce(json_extract(payload,'$.organizer'),'')),lower(?))>0");args.push(q.trim());}
+  if(!['date','new','deadline'].includes(sort))throw new InputError('並び順が不正です');
+  const order=sort==='new'?'published_at DESC':sort==='deadline'?'deadline_at IS NULL ASC,deadline_at ASC':('start_at '+(when==='upcoming'?'ASC':'DESC'));
   const where=parts.length?' WHERE '+parts.join(' AND '):'';
-  const r=await stmt(primary(db),SELECT_PUBLIC+where+' ORDER BY start_at '+(when==='upcoming'?'ASC':'DESC')+',slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
+  const r=await stmt(primary(db),SELECT_PUBLIC+where+' ORDER BY '+order+',slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
   return (r.results??[]).map(row=>publicEvent(row,now));
+ },
+ async summary(now=Date.now()){
+  const d=primary(db),at=new Date(now).toISOString();
+  const row=await stmt(d,"SELECT count(*) AS total,coalesce(sum(category='conference'),0) AS conference,coalesce(sum(category='hackathon'),0) AS hackathon,coalesce(sum(category='meetup'),0) AS meetup,coalesce(sum(support_status='yes'),0) AS scholarship FROM public_events WHERE coalesce(json_extract(payload,'$.end_at'),start_at)>=? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')",at).first();
+  return {counts:row,latest:await this.list({when:'upcoming',sort:'new',limit:4,now})};
  },
  async sitemapRows(){
   const r=await stmt(primary(db),"SELECT slug,published_at FROM public_events WHERE json_extract(payload,'$.description') IS NOT NULL ORDER BY slug LIMIT 10001").all();

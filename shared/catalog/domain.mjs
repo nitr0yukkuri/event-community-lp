@@ -1,3 +1,4 @@
+import {TAGS,AUDIENCES,AXES,knownTags} from './taxonomy.mjs';
 const CATEGORIES = ['conference','hackathon','meetup','other'];
 const FORMATS = ['online','offline','hybrid'];
 const STATUSES = ['scheduled','postponed','cancelled','completed'];
@@ -23,6 +24,7 @@ export function officialUrl(raw,required=true) {
   let url;try{url=new URL(s);}catch{fail('公式URLが不正です');}
   const host=url.hostname.toLowerCase().replace(/\.$/,'');
   if(url.protocol!=='https:'||url.username||url.password||url.port||!host.includes('.')||/^\d+\.\d+\.\d+\.\d+$/.test(host)||host.includes(':')||host.endsWith('.local')||host.endsWith('.localhost')||host.endsWith('.internal')||host.endsWith('.test')||host.endsWith('.invalid')||host==='localhost')fail('公開HTTPS公式URLを指定してください');
+  if(['discord.gg','discord.com','cdn.discordapp.com','media.discordapp.net'].includes(host)||[...url.searchParams.keys()].some(k=>/^(?:token|access_token|auth|authorization|signature|sig|key|api_key|password|session|invite|code|credential|expires|x-amz-.+|x-goog-.+)$/i.test(k)))fail('限定・認証付きURLは公開できません');
   return url.href;
 }
 export function instant(raw,label,required=false) {
@@ -55,7 +57,12 @@ export function validateEvent(input) {
   const location=string(input.location,'開催地域・会場',150);
   if(format!=='online'&&!location)fail('現地・ハイブリッド開催は地域または会場を指定してください');
   const country=string(input.address_country,'国コード',2);if(country&&!/^[A-Z]{2}$/.test(country))fail('国コードはJPなどの2文字で入力してください');
+  let tags,audiences;try{tags=knownTags(input.tags,TAGS);audiences=knownTags(input.audiences,AUDIENCES);}catch{fail('タグまたは対象者が不正です');}
+  const axes=Object.fromEntries(Object.entries(AXES).map(([k,values])=>[k,choice(input[k],values,k,'unknown')]));
+  if(support!=='yes'&&['travel_support','lodging_support','ticket_support','vocational_eligible'].some(k=>axes[k]==='yes'))fail('学生支援の情報が矛盾しています');
+  const checked=instant(input.source_checked_at,'公式情報確認日時');
   return {
+    tags,audiences,...axes,source_checked_at:checked?.original??null,
     name,url,start:start.original,start_at:start.utc,end:end?.original??null,end_at:end?.utc??null,
     deadline:deadline?.original??null,deadline_at:deadline?.utc??null,
     category:choice(input.category,CATEGORIES,'カテゴリ'),format,location,
@@ -71,7 +78,7 @@ export function validateEvent(input) {
     support_deadline:supportDeadline?.original??null,support_deadline_at:supportDeadline?.utc??null
   };
 }
-export function identityKey(event) {return event.url+'\n'+event.start_at;}
+export function identityKey(event) {const u=new URL(event.url);u.hash='';for(const key of [...u.searchParams.keys()])if(/^utm_/i.test(key)||['gclid','fbclid'].includes(key.toLowerCase()))u.searchParams.delete(key);return u.href+'\n'+event.start_at;}
 export function validSlug(value){return typeof value==='string'&&/^event-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);}
 export function validVersion(value){return Number.isSafeInteger(value)&&value>0&&value<=1000000;}
 export function registrationStatus(e,now=Date.now()) {
@@ -90,8 +97,9 @@ export function transitionAllowed(action,state,hasPublished) {
   return false;
 }
 // Explicit public allowlist even if a future internal writer adds other fields.
+export function eventPhase(e,now=Date.now()){if(['cancelled','postponed','completed'].includes(e.event_status))return e.event_status;if(Date.parse(e.start_at)>now)return 'scheduled';if(e.end_at)return Date.parse(e.end_at)<=now?'completed':'ongoing';return 'started_unknown';}
 export function publicEvent(row,now=Date.now()){
   if(!row||!validSlug(row.slug))throw Error('invalid public row');
   const e=validateEvent(JSON.parse(row.payload));
-  return {...e,slug:row.slug,verified_at:row.published_at,revision:row.published_version??null,stale:!Number.isFinite(Date.parse(row.published_at))||now-Date.parse(row.published_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
+  return {...e,slug:row.slug,verified_at:row.published_at,published_at:row.published_at,event_phase:eventPhase(e,now),revision:row.published_version??null,stale:!Number.isFinite(Date.parse(row.published_at))||now-Date.parse(row.published_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
 }

@@ -9,6 +9,8 @@ const seoExtras = (seo.url ? '<link rel="canonical" href="'+seo.url+'"><meta pro
 const socialImage = seo.url ? new URL('/ogp.png',seo.url).href : null;
 const socialTags = socialImage ? '<meta property="og:image" content="'+socialImage+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:image" content="'+socialImage+'">' : '';
 const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
+const catalogPaths=['/conferences/','/hackathons/','/meetups/','/scholarships/'];
+const catalogKeys=['conference','hackathon','meetup','scholarship'];
 const categories = [
   ['01','CONFERENCE','カンファレンス','ソフトウェア開発、Web、クラウドなどの技術カンファレンスの開催・参加募集情報。'],
   ['02','HACKATHON','ハッカソン','学生向け・一般向けのハッカソンやチーム開発イベントを見つける。'],
@@ -54,13 +56,15 @@ const categories = [
   </div>
 </section>
 <section id="about" class="intro"><p class="eyebrow">01 / ABOUT US</p><h2>きっかけは、<br/>一つのイベントから。</h2><p>知らなかったカンファレンスや勉強会に出会える場所を作りたい。技術や経験年数に関わらず、イベント情報を共有するためのコミュニティです。学生やエンジニアが、興味のある分野のイベントや新しい学習機会を見つけるきっかけを目指しています。</p></section>
-<section id="events"><p class="eyebrow">02 / DISCOVER</p><h2>こんな情報を共有しています。</h2><p class="note"><a href="/guides/find-tech-events/">IT・技術イベントの探し方ガイド ↗</a>{catalogEnabled && <span> ／ <a href="/events/">公開イベント一覧 ↗</a></span>}</p><div class="cards">{categories.map(([n,en,title,desc]) => <article><span class="eyebrow">{n} / {en}</span><h3>{title}</h3><p>{desc}</p></article>)}</div></section>
+<section id="events"><p class="eyebrow">02 / DISCOVER</p><h2>こんな情報を共有しています。</h2><p class="note"><a href="/guides/find-tech-events/">IT・技術イベントの探し方ガイド ↗</a>{catalogEnabled && <span> ／ <a href="/events/">公開イベント一覧 ↗</a></span>}</p><div class="cards">{categories.map(([n,en,title,desc],i) => <article><span class="eyebrow">{n} / {en}</span><h3>{catalogEnabled ? <a href={catalogPaths[i]}>{title} ↗</a> : title}</h3><p>{desc}</p>{catalogEnabled && <p class="catalog-count" data-count={catalogKeys[i]}></p>}</article>)}</div></section>
+{catalogEnabled && <section class="intro" id="latest"><p class="eyebrow">03 / LATEST EVENTS</p><h2>新着イベント</h2><p class="note" id="latest-status">最新の公開情報はイベント一覧から確認できます。</p><div id="latest-events" class="cards"></div><p class="note"><a href="/events/?sort=new">新着イベントをもっと見る ↗</a></p>{invite && <a class="cta" href={invite}>最新の情報共有はDiscordへ ↗</a>}</section>}
 <section id="faq" class="intro"><p class="eyebrow">03 / FAQ</p><h2>イベント共有鯖についてよくある質問</h2><div class="faq">{faq.map(({question,answer})=><details><summary>{question}</summary><p>{answer}</p></details>)}</div></section>
 <section class="closing"><p class="eyebrow">04 / JOIN THE COMMUNITY</p><h2>次のイベントで、会おう。</h2>{invite ? <a class="cta" href={invite}>Discordに参加する <span aria-hidden="true">↗</span></a> : <p>招待リンク準備中</p>}</section>
 </main>
 <footer><span>EVENT SHARE COMMUNITY / SINCE 2026</span><a href="https://github.com/nitr0yukkuri/event-community-lp">Source code ↗</a><a href="https://github.com/nitr0yukkuri">Organizer ↗</a></footer>
 <script>
   import "../scripts/community";
+  import "../scripts/catalog-preview";
 </script>
 </body></html>
 

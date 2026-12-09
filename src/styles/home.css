@@ -4,3 +4,5 @@
 .faq{display:grid;gap:12px;margin-top:24px}.faq details{border:1px solid var(--line);padding:18px 22px;background:#151a15}.faq summary{cursor:pointer;font-weight:700;line-height:1.5}.faq summary:focus-visible{outline:2px solid var(--accent);outline-offset:5px}.faq p{margin-top:12px;line-height:1.85;color:var(--muted);font-size:15px}.counter strong{font-variant-numeric:tabular-nums;min-width:4ch;text-align:center}.counter>span:last-child{min-height:2em;text-align:center}
 
 .note a{text-decoration:underline;text-underline-offset:3px;color:var(--accent)}
+
+.catalog-count{color:var(--accent);font-weight:700;margin-top:12px}#latest .cards:empty{display:none}#latest .note{margin:12px 0}#events article a,#latest article a{text-decoration:underline;text-underline-offset:4px}
