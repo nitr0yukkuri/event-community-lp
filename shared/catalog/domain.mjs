@@ -93,5 +93,5 @@ export function transitionAllowed(action,state,hasPublished) {
 export function publicEvent(row,now=Date.now()){
   if(!row||!validSlug(row.slug))throw Error('invalid public row');
   const e=validateEvent(JSON.parse(row.payload));
-  return {...e,slug:row.slug,verified_at:row.published_at,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
+  return {...e,slug:row.slug,verified_at:row.published_at,revision:row.published_version??null,stale:!Number.isFinite(Date.parse(row.published_at))||now-Date.parse(row.published_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
 }

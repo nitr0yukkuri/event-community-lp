@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=readFileSync(new URL('../workers/publisher/migrations/0001_catalog.sql',import.meta.url),'utf8');
+const schema=['0001_catalog.sql','0002_maintenance.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
@@ -130,4 +130,43 @@ test('source fetching is allowlisted, bounded and never follows redirects',async
  const f=await fetchOfficial(url,policy,async()=>new Response('<script type="application/ld+json">{"@graph":[{"@type":"Event","name":"Synthetic","startDate":"2090-01-20"}]}</script>',{headers:{'Content-Type':'text/html'}}));
  assert.equal(extractCandidates(f.text,f.url)[0].name,'Synthetic');
  assert.deepEqual(extractCandidates('<script>alert(1)</script>',url),[]);
+});
+
+import {calendar,rss,fold,feed} from '../shared/catalog/feeds.mjs';
+import {checkSources,redactOldActors} from '../workers/publisher/maintenance.mjs';
+test('feeds escape text, use stable UIDs, and disappear on unpublish',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),env=envFor(db),v=await c.add(fixture({name:'テスト,日本語;イベント <a>',description:'A & B'}),context());
+ assert.equal((await (await feed(req('/events.ics'),env,'ics')).text()).includes(v.slug),false);
+ await c.action('approve',v.slug,1,context());
+ const e=await c.get(v.slug),ical=calendar([e],env.PUBLIC_SITE_URL),xml=rss([e],env.PUBLIC_SITE_URL);
+ assert.ok(ical.includes('UID:'+v.slug+'@community.example.net'));
+ assert.ok(ical.includes('SUMMARY:テスト\\,日本語\\;イベント'));
+ assert.ok(xml.includes('&lt;a&gt;'));assert.ok(xml.includes('A &amp; B'));
+ assert.ok(fold('日本語'.repeat(50)).split('\r\n').every(l=>Buffer.byteLength(l)<=75));
+ await c.action('unpublish',v.slug,1,context());
+ assert.ok(!(await (await feed(req('/events.xml'),env,'rss')).text()).includes(v.slug));
+ }finally{sqlite.close();}
+});
+test('scheduled checks are opt-in, record suggestions without publishing changes',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context());await c.action('approve',v.slug,1,context());
+ const env={EVENTS_DB:db,SOURCE_FETCH_ENABLED:'true',SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}])};
+ let called=0;
+ const upstream=async()=>{called++;return new Response('{"@type":"Event","name":"Different","startDate":"2090-01-20T11:00+09:00"}',{headers:{'Content-Type':'application/json'}});};
+ assert.deepEqual(await checkSources(env,upstream),[]);assert.equal(called,0);
+ assert.deepEqual(await checkSources({...env,SOURCE_CRON_ENABLED:'true'},upstream),['possible_change']);
+ assert.equal((await c.get(v.slug)).name,'Synthetic conference');assert.equal((await c.preview(v.slug)).version,1);
+ assert.deepEqual(await checkSources({...env,SOURCE_CRON_ENABLED:'true'},upstream),[]);assert.equal(called,1);
+ assert.equal(await redactOldActors(db,1),false);
+ assert.equal(await redactOldActors(db,30,Date.now()+31*86400000),true);
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM event_actions WHERE actor_id IS NOT NULL').get().n,0);
+ assert.equal((await c.get(v.slug)).name,'Synthetic conference');
+ }finally{sqlite.close();}
+});
+test('explicit message context only suggests public URL candidates',async()=>{
+ const i={type:2,data:{type:3,name:'公開イベントURLを確認',target_id:'selected',resolved:{messages:{selected:{content:'private commentary https://events.example.net/conference https://127.0.0.1/'}}}},member:{user:{id:actor}},id:'723456789012345678'};
+ const c=parseCommand(i),result=await execute(c,i,undefined);
+ assert.match(result,/https:\/\/events\.example\.net\/conference/);
+ assert.ok(!result.includes('private commentary'));assert.ok(!result.includes('127.0.0.1'));
 });

@@ -28,3 +28,9 @@
 
 ## Remaining
 Live Discord, Pages, D1 and WebGPU verification, retention enforcement, scheduled refresh, detailed per-field provenance, source adapter fixtures, AI comparison, feeds/region content, search measurements and operator approval are not implied by code or tests. Check Issue #39 and CI.
+
+## Optional extensions implemented, disabled or bounded
+- Migration 0002 adds published revision and source check history. Apply both migrations before enabling catalog. The context-menu command extracts up to five explicit URL candidates from a user-selected message, without persisting the text or author; it does not submit or approve an event. Review Discord's policy and enable only after operator acceptance.
+- SOURCE_CRON_ENABLED=true with SOURCE_FETCH_ENABLED=true checks at most five upcoming approved records every six hours, at most once per record/version per 24 hours. It checks only JSON-LD candidate name/start/status and logs aggregate result counts. It never updates event facts, and a failed check is not cancellation. The approval date is not refreshed automatically. Full per-field monitoring and moderator notifications are follow-up.
+- AUDIT_RETENTION_DAYS, if explicitly set to an integer 30–365, redacts older actor IDs from internal audit/revision/current rows. It does not delete event content or historical backups. Verify retention policy and deletion request workflow before enabling. Interaction IDs are retained for deduplication; their retention remains a policy decision.
+- /events.ics and /events.xml expose up to 200 upcoming approved events with stable calendar UIDs and no-store. /api/events remains a paginated JSON endpoint. Once unpublished, an event disappears from origin feeds, but subscriber caches may persist. /events/kansai/ uses exact approved address_region values, not free-text location guesses. Category pages remain noindex until editorial quality is reviewed.

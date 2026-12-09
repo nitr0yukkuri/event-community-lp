@@ -36,9 +36,14 @@ export const commands=[{
   sub('stats','内部の登録・公開・確認待ち件数を表示'),
   sub('refresh','許可済み公式サイトの情報候補を再確認（自動公開なし）',[id])
  ]
-}];
+},{type:3,name:'公開イベントURLを確認'}];
 export function parseCommand(interaction){
   const data=interaction.data;
+  if(interaction.type===2&&data?.type===3&&data.name==='公開イベントURLを確認'){
+    const selected=data.resolved?.messages?.[data.target_id];
+    if(!selected||typeof selected.content!=='string')throw Error('message unavailable');
+    return {name:'suggest',opts:{content:selected.content.slice(0,4000)}};
+  }
   if(interaction.type!==2||data?.type!==1||data?.name!=='event'||!Array.isArray(data.options)||data.options.length!==1)throw Error('unsupported command');
   const command=data.options[0];
   if(command.type!==1||!commands[0].options.some(x=>x.name===command.name))throw Error('unsupported command');

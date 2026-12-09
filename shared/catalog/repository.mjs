@@ -1,5 +1,5 @@
 import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed} from './domain.mjs';
-const SELECT_PUBLIC='SELECT slug,payload,category,start_at,deadline_at,support_status,published_at FROM public_events';
+const SELECT_PUBLIC='SELECT slug,payload,category,start_at,deadline_at,support_status,published_at,published_version FROM public_events';
 const primary=db=>{if(!db)throw Error('EVENTS_DB missing');return typeof db.withSession==='function'?db.withSession('first-primary'):db;};
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const count=result=>Number(result?.meta?.changes??0);
@@ -72,7 +72,7 @@ export function catalog(db){return {
   const row=await stmt(primary(db),SELECT_PUBLIC+' WHERE slug=?',slug).first();
   return row?publicEvent(row):null;
  },
- async list({category=null,support=false,offset=0,limit=30,when='upcoming',now=Date.now()}={}){
+ async list({category=null,support=false,region=null,offset=0,limit=30,when='upcoming',now=Date.now()}={}){
   if(!Number.isSafeInteger(offset)||offset<0||offset>100000||!Number.isSafeInteger(limit)||limit<1||limit>1000)throw new InputError('ページ指定が不正です');
   const parts=[],args=[];
   if(!['upcoming','past','all'].includes(when)||!Number.isFinite(now))throw new InputError('期間が不正です');
@@ -80,6 +80,7 @@ export function catalog(db){return {
   if(when!=='all'){parts.push(endExpr+(when==='upcoming'?'>=':'<')+'?');args.push(new Date(now).toISOString());}
   if(category!==null){parts.push('category=?');args.push(category);}
   if(support)parts.push("support_status='yes'");
+  if(region!==null){if(region!=='kansai')throw new InputError('地域が不正です');parts.push("json_extract(payload,'$.address_region') IN ('大阪府','京都府','兵庫県','奈良県','滋賀県','和歌山県') AND json_extract(payload,'$.format') != 'online'");}
   const where=parts.length?' WHERE '+parts.join(' AND '):'';
   const r=await stmt(primary(db),SELECT_PUBLIC+where+' ORDER BY start_at '+(when==='upcoming'?'ASC':'DESC')+',slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
   return (r.results??[]).map(row=>publicEvent(row,now));

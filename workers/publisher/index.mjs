@@ -1,5 +1,6 @@
 import {catalog} from '../../shared/catalog/repository.mjs';
-import {InputError} from '../../shared/catalog/domain.mjs';
+import {InputError,officialUrl} from '../../shared/catalog/domain.mjs';
+import {runMaintenance} from './maintenance.mjs';
 import {fetchOfficial,extractCandidates} from './sources.mjs';
 import {parseCommand} from './commands.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -62,6 +63,15 @@ export async function execute(command,i,db,env={},request=fetch){
   case 'review':{
    const rows=await c.reviewList();return limit(rows.length?rows.map(r=>esc(r.name)+' / '+r.slug+' / v'+r.version).join('\n'):'確認待ちはありません。');
   }
+  case 'suggest':{
+   // User explicitly selected a message. Do not retain or publish its text or author.
+   const candidates=new Set();
+   for(const match of opts.content.matchAll(/https:\/\/[^\s<>]+/gi)){
+     try{candidates.add(officialUrl(match[0].replace(/[)\]、。,.]+$/u,'')));}catch{}
+     if(candidates.size>=5)break;
+   }
+   return candidates.size?limit('公開候補URL（未登録・未確認）\n'+[...candidates].map(x=>'<'+x+'>').join('\n')+'\n公式公開情報であることを確認して /event add で登録してください。元の投稿は保存していません。'):'公開HTTPS URLの候補が見つかりませんでした。';
+  }
   case 'refresh':{
    if(env.SOURCE_FETCH_ENABLED!=='true')throw new InputError('公式情報の自動取得は未有効化です。');
    const v=await c.preview(opts.id);
@@ -107,4 +117,4 @@ export async function handle(request,env,ctx,upstream=fetch){
  })());
  return json({type:5,data:{flags:64}});
 }
-export default {fetch:handle};
+export default {fetch:handle,scheduled(_event,env,ctx){ctx.waitUntil(runMaintenance(env).catch(()=>console.warn('publisher_maintenance_failed')));}};

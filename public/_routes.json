@@ -10,7 +10,9 @@
     "/scholarships/*",
     "/hackathons",
     "/hackathons/*",
-    "/sitemap.xml"
+    "/sitemap.xml",
+    "/events.ics",
+    "/events.xml"
   ],
   "exclude": []
 }
