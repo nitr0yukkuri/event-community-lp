@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
@@ -225,7 +225,7 @@ test('candidate promotion atomically creates an unpublished review revision and 
  const {db,sqlite}=database();try{
  const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);const s=discovery(db,{policy,enabled:true});
  const candidate=await s.enqueue('https://events.example.net/conference'),job=await s.claim();
- assert.equal(await s.complete(job,{requiresReview:true}),true);
+ assert.equal(await s.complete(job,{candidates:[{fields:{name:'Synthetic'}}],requiresReview:true}),true);
  const [review]=await s.review(),input=fixture({source_checked_at:'2025-01-01T10:00+09:00',tags:['go']});
  await assert.rejects(s.promote(candidate.id,review.version,fixture({source_checked_at:null}),context()),InputError);
  const ctx=context();const p=await s.promote(candidate.id,review.version,input,ctx);
@@ -288,5 +288,31 @@ test('promotion receipt rejects changed inputs and survives candidate expiry',as
  await assert.rejects(s.promote(a.id,v.version,input,context()),InputError);
  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM revision_evidence').get().n,1);
  now+=8*86400000;await s.purgeExpired();assert.equal((await s.promote(a.id,v.version,input,ctx)).slug,p.slug);
+ }finally{sqlite.close();}
+});
+
+test('separate events on a single official page remain independently reviewable',async()=>{
+ const {db,sqlite}=database();try{
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
+ const s=discovery(db,{policy,enabled:true});const a=await s.enqueue('https://events.example.net/conference');
+ await s.complete(await s.claim(),{candidates:[{fields:{name:'First'}},{fields:{name:'Second'}}]});
+ const [review]=await s.review();const first=fixture({name:'First'}),second=fixture({name:'Second',start:'2090-01-21T10:00+09:00',end:'2090-01-21T18:00+09:00'});
+ await assert.rejects(s.promote(a.id,review.version,first,context()),InputError);
+ const firstCtx=context(),p=await s.promoteItem(a.id,review.version,0,first,firstCtx);
+ assert.equal((await s.review()).length,1);
+ const p2=await s.promoteItem(a.id,review.version,1,second,context());
+ assert.notEqual(p.slug,p2.slug);assert.equal((await s.review()).length,0);
+ assert.equal((await s.promoteItem(a.id,review.version,0,first,firstCtx)).slug,p.slug);
+ assert.equal((await catalog(db).stats()).total,2);assert.equal((await catalog(db).list()).length,0);
+ }finally{sqlite.close();}
+});
+test('host quota delays second request without consuming a retry',async()=>{
+ const {db,sqlite}=database();try{
+ let now=Date.now();const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
+ const s=discovery(db,{policy,enabled:true,clock:()=>now});
+ await s.enqueue('https://events.example.net/conference/1');await s.enqueue('https://events.example.net/conference/2');
+ const j=await s.claim();assert.equal(await s.reserveHost(j),true);await s.fail(j,'not_found');
+ const j2=await s.claim();assert.equal(await s.reserveHost(j2),false);assert.equal(await s.claim(),null);
+ now+=61000;const j3=await s.claim();assert.equal(j3.id,j2.id);assert.equal(j3.attempts,1);assert.equal(await s.reserveHost(j3),true);
  }finally{sqlite.close();}
 });

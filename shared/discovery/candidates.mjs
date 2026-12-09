@@ -4,6 +4,7 @@ const MAX_ATTEMPTS=3,TTL=7*86400000,LEASE=120000;
 const iso=n=>new Date(n).toISOString();
 const dbSession=db=>typeof db?.withSession==='function'?db.withSession('first-primary'):db;
 const q=(d,sql,...args)=>d.prepare(sql).bind(...args);
+const finalize=(d,id,version,at)=>q(d,`UPDATE discovery_candidates SET state=CASE WHEN EXISTS(SELECT 1 FROM discovery_items i WHERE i.candidate_id=? AND i.generation=? AND i.state='PROMOTED') THEN 'PROMOTED' ELSE 'REJECTED' END,promoted_event_id=(SELECT event_id FROM discovery_items i WHERE i.candidate_id=? AND i.generation=? AND i.state='PROMOTED' ORDER BY item_index LIMIT 1),result_json=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND state='REVIEW' AND expires_at>? AND NOT EXISTS(SELECT 1 FROM discovery_items i WHERE i.candidate_id=? AND i.generation=? AND i.state='REVIEW')`,id,version,id,version,at,id,version,at,id,version);
 export function candidateUrl(raw,policy){
  const u=new URL(officialUrl(raw));u.hash='';
  for(const key of [...u.searchParams.keys()])if(/^utm_/i.test(key)||['gclid','fbclid'].includes(key.toLowerCase()))u.searchParams.delete(key);
@@ -36,6 +37,7 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
   },
   async complete(job,result){
    const at=iso(clock()),body=JSON.stringify(result);
+   if(!Array.isArray(result?.candidates)||result.candidates.length<1||result.candidates.length>10||result.candidates.some(x=>!x||typeof x!=='object'))throw new InputError('invalid candidate items');
    if(typeof body!=='string'||body.length>24000)throw new InputError('candidate result too large');
    return Boolean(await q(d,"UPDATE discovery_candidates SET state='REVIEW',result_json=?,error_code=NULL,lease_id=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND lease_id=? AND state='PROCESSING' AND lease_until>? AND expires_at>? RETURNING id",body,at,job.id,job.version,job.lease_id,at,at).first());
   },
@@ -46,29 +48,36 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
   },
   async review(limit=20){
    if(!Number.isSafeInteger(limit)||limit<1||limit>50)throw new InputError('invalid limit');
-   return (await q(d,"SELECT id,canonical_url,version,result_json,updated_at FROM discovery_candidates WHERE state='REVIEW' AND expires_at>? ORDER BY updated_at,id LIMIT ?",iso(clock()),limit).all()).results??[];
+   return (await q(d,"SELECT c.id,c.canonical_url,c.version,c.result_json,c.updated_at,(SELECT json_group_array(json_object('index',i.item_index,'state',i.state)) FROM discovery_items i WHERE i.candidate_id=c.id AND i.generation=c.version) AS items_json FROM discovery_candidates c WHERE c.state='REVIEW' AND c.expires_at>? ORDER BY c.updated_at,c.id LIMIT ?",iso(clock()),limit).all()).results??[];
   },
   // Trusted editorial boundary: the caller must authenticate and authorize reviewer.
   // Promotion creates REVIEW only, never updates the public pointer.
   async promote(id,version,input,ctx){
+   const count=await q(d,'SELECT count(*) AS n FROM discovery_items WHERE candidate_id=? AND generation=?',id,version).first();
+   if(count.n>1)throw new InputError('select an individual event candidate');
+   return this.promoteItem(id,version,0,input,ctx);
+  },
+  async promoteItem(id,version,itemIndex,input,ctx){
+   if(!Number.isSafeInteger(itemIndex)||itemIndex<0||itemIndex>=10)throw new InputError('invalid candidate item');
    if(!enabled)throw new InputError('discovery disabled');
    if(!validActorId(ctx?.operationId)||!validActorId(ctx?.actorId))throw new InputError('invalid reviewer context');
-   const existing=await q(d,"SELECT c.state,c.version,c.canonical_url,c.promoted_event_id,c.result_json,e.slug FROM discovery_candidates c LEFT JOIN events e ON e.id=c.promoted_event_id WHERE c.id=?",id).first();
+   const existing=await q(d,"SELECT c.state,c.version,c.canonical_url,c.promoted_event_id,i.item_json,i.state AS item_state,e.slug FROM discovery_candidates c LEFT JOIN events e ON e.id=c.promoted_event_id LEFT JOIN discovery_items i ON i.candidate_id=c.id AND i.generation=c.version AND i.item_index=? WHERE c.id=?",itemIndex,id).first();
    const e=validateEvent(input);
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(e)))),x=>x.toString(16).padStart(2,'0')).join('');
-   const replay=async()=>{const receipt=await q(d,'SELECT p.candidate_id,p.candidate_version,p.actor_id,p.input_hash,e.slug FROM discovery_promotions p JOIN events e ON e.id=p.event_id WHERE p.operation_id=?',ctx.operationId).first();if(!receipt)return null;if(receipt.candidate_id!==id||receipt.candidate_version!==version||receipt.actor_id!==ctx.actorId||receipt.input_hash!==digest)throw new InputError('操作IDが別の変換に使用されています');return {slug:receipt.slug,replayed:true};};
+   const replay=async()=>{const receipt=await q(d,'SELECT p.candidate_id,p.candidate_version,p.item_index,p.actor_id,p.input_hash,e.slug FROM discovery_promotions p JOIN events e ON e.id=p.event_id WHERE p.operation_id=?',ctx.operationId).first();if(!receipt)return null;if(receipt.candidate_id!==id||receipt.candidate_version!==version||receipt.item_index!==itemIndex||receipt.actor_id!==ctx.actorId||receipt.input_hash!==digest)throw new InputError('操作IDが別の変換に使用されています');return {slug:receipt.slug,replayed:true};};
    const prior=await replay();if(prior)return prior;
-   if(!existing||existing.state!=='REVIEW'||existing.version!==version)throw new InputError('candidate is not current');
+   if(!existing||existing.state!=='REVIEW'||existing.version!==version||existing.item_state!=='REVIEW')throw new InputError('candidate is not current');
    if(candidateUrl(e.url,policy)!==existing.canonical_url||!e.source_checked_at)throw new InputError('reviewed official URL and confirmation time required');
    const at=iso(clock()),eventId=crypto.randomUUID(),slug='event-'+eventId;
-   const guard="id=? AND version=? AND state='REVIEW' AND expires_at>?";
+   const guard="id=? AND version=? AND state='REVIEW' AND expires_at>? AND EXISTS(SELECT 1 FROM discovery_items i WHERE i.candidate_id=discovery_candidates.id AND i.generation=discovery_candidates.version AND i.item_index=? AND i.state='REVIEW')";
    try{
     await d.batch([
-     q(d,"INSERT INTO events(id,slug,updated_at) SELECT ?,?,? FROM discovery_candidates WHERE "+guard,eventId,slug,at,id,version,at),
+     q(d,"INSERT INTO events(id,slug,updated_at) SELECT ?,?,? FROM discovery_candidates WHERE "+guard,eventId,slug,at,id,version,at,itemIndex),
      q(d,"INSERT INTO event_revisions(event_id,version,payload,identity_key,category,start_at,deadline_at,support_status,created_at,operation_id,actor_id) SELECT id,1,?,?,?,?,?,?,?,?,? FROM events WHERE id=?",JSON.stringify(e),identityKey(e),e.category,e.start_at,e.deadline_at,e.support,at,ctx.operationId,ctx.actorId,eventId),
-     q(d,"INSERT INTO discovery_promotions(operation_id,candidate_id,candidate_version,actor_id,input_hash,event_id) SELECT ?,?,?,?,?,id FROM events WHERE id=?",ctx.operationId,id,version,ctx.actorId,digest,eventId),
-     q(d,"INSERT INTO revision_evidence(event_id,version,source_url,checked_at,method,extraction_json) SELECT id,1,?,?,?,? FROM events WHERE id=?",existing.canonical_url,e.source_checked_at,'reviewed-discovery',existing.result_json??'{}',eventId),
-     q(d,"UPDATE discovery_candidates SET state='PROMOTED',promoted_event_id=?,result_json=NULL,version=version+1,updated_at=? WHERE "+guard+" AND EXISTS(SELECT 1 FROM events WHERE id=?)",eventId,at,id,version,at,eventId)
+     q(d,"INSERT INTO discovery_promotions(operation_id,candidate_id,candidate_version,actor_id,input_hash,item_index,event_id) SELECT ?,?,?,?,?,?,id FROM events WHERE id=?",ctx.operationId,id,version,ctx.actorId,digest,itemIndex,eventId),
+     q(d,"INSERT INTO revision_evidence(event_id,version,source_url,checked_at,method,extraction_json) SELECT id,1,?,?,?,? FROM events WHERE id=?",existing.canonical_url,e.source_checked_at,'reviewed-discovery',existing.item_json??'{}',eventId),
+     q(d,"UPDATE discovery_items SET state='PROMOTED',event_id=? WHERE candidate_id=? AND generation=? AND item_index=? AND state='REVIEW' AND EXISTS(SELECT 1 FROM events WHERE id=?)",eventId,id,version,itemIndex,eventId),
+     finalize(d,id,version,at)
     ]);
    }catch(err){
     const saved=await replay();if(saved)return saved;
@@ -77,11 +86,32 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
    }
    const saved=await replay();if(!saved)throw new InputError('candidate changed or expired');return {...saved,replayed:false};
   },
+  async rejectItem(id,version,itemIndex){
+   const at=iso(clock());
+   const result=await d.batch([q(d,"UPDATE discovery_items SET state='REJECTED' WHERE candidate_id=? AND generation=? AND item_index=? AND state='REVIEW' AND EXISTS(SELECT 1 FROM discovery_candidates c WHERE c.id=? AND c.version=? AND c.state='REVIEW' AND c.expires_at>?)",id,version,itemIndex,id,version,at),finalize(d,id,version,at)]);
+   return (result[0]?.meta?.changes??0)>0;
+  },
   async reject(id,version){
-   return Boolean(await q(d,"UPDATE discovery_candidates SET state='REJECTED',result_json=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND state='REVIEW' AND expires_at>? RETURNING id",iso(clock()),id,version,iso(clock())).first());
+   const at=iso(clock());
+   const result=await d.batch([q(d,"UPDATE discovery_items SET state='REJECTED' WHERE candidate_id=? AND generation=? AND state='REVIEW' AND EXISTS(SELECT 1 FROM discovery_candidates c WHERE c.id=? AND c.version=? AND c.state='REVIEW' AND c.expires_at>?)",id,version,id,version,at),finalize(d,id,version,at)]);
+   return (result[0]?.meta?.changes??0)>0;
+  },
+  async reserveHost(job){
+   const now=clock(),at=iso(now),origin=new URL(job.canonical_url).origin,day=at.slice(0,10);
+   const reserved=await q(d,"INSERT INTO discovery_host_limits(origin,next_at,day,requests) VALUES(?,?,?,1) ON CONFLICT(origin) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_host_limits.day=excluded.day THEN discovery_host_limits.requests+1 ELSE 1 END WHERE discovery_host_limits.next_at<=? AND (discovery_host_limits.day<>excluded.day OR discovery_host_limits.requests<24) RETURNING origin",origin,iso(now+60000),day,at).first();
+   if(reserved)return true;
+   const row=await q(d,'SELECT next_at,day,requests FROM discovery_host_limits WHERE origin=?',origin).first();
+   const available=row.day===day&&row.requests>=24?Math.max(Date.parse(row.next_at),Date.parse(day+'T00:00:00Z')+86400000):Date.parse(row.next_at);
+   await q(d,"UPDATE discovery_candidates SET state='DETECTED',attempts=attempts-1,available_at=?,lease_id=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND lease_id=? AND state='PROCESSING' AND lease_until>? AND expires_at>?",iso(Math.max(now+1000,available)),at,job.id,job.version,job.lease_id,at,at).run();
+   return false;
+  },
+  async deferHost(job,delay){
+   if(!Number.isFinite(delay)||delay<=0)return;
+   await q(d,'UPDATE discovery_host_limits SET next_at=max(next_at,?) WHERE origin=?',iso(clock()+Math.min(delay,86400000)),new URL(job.canonical_url).origin).run();
   },
   async purgeExpired(){
    await q(d,'DELETE FROM revision_reviews WHERE expires_at<=?',iso(clock())).run();
+   await q(d,'DELETE FROM discovery_host_limits WHERE next_at<?',iso(clock()-7*86400000)).run();
    const result=await q(d,'DELETE FROM discovery_candidates WHERE id IN (SELECT id FROM discovery_candidates WHERE expires_at<=? ORDER BY expires_at LIMIT 100)',iso(clock())).run();return result.meta?.changes??0;
   }
  };

@@ -6,7 +6,9 @@ export async function tick(env,request=fetch){
  const service=discovery(env.EVENTS_DB,{enabled,policy:env.SOURCE_RULES});
  await service.purgeExpired();
  if(!enabled)return {status:'disabled'};
- return processOne(service,{policy:env.SOURCE_RULES,request});
+ const outcomes=[];
+ for(let i=0;i<3;i++){const result=await processOne(service,{policy:env.SOURCE_RULES,request});outcomes.push(result.status);if(result.status==='idle')break;}
+ return {status:outcomes.join(',')};
 }
 export default {
  fetch(){return new Response('Not Found',{status:404});},

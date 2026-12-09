@@ -60,7 +60,7 @@ export function extractCandidates(body,source){
  while(stack.length&&inspected++<300&&out.length<10){
   const {v,depth}=stack.pop();if(!v||typeof v!=='object'||depth>8)continue;
   if(Array.isArray(v)){for(const item of v.slice(0,50))stack.push({v:item,depth:depth+1});continue;}
-  if(isEvent(v['@type']))out.push({name:short(v.name),description:short(v.description,2000),start:short(v.startDate,80),end:short(v.endDate,80),eventStatus:short(v.eventStatus),source});
+  if(isEvent(v['@type']))out.push({name:short(v.name),description:short(v.description,2000),start:short(v.startDate,80),end:short(v.endDate,80),eventStatus:short(v.eventStatus),venue_name:short(v.location?.name),organizer:short(v.organizer?.name),attendance_mode:short(v.eventAttendanceMode),offer_price:typeof v.offers?.price==='number'&&Number.isFinite(v.offers.price)?String(v.offers.price):short(v.offers?.price,80),offer_currency:short(v.offers?.priceCurrency,10),source});
   for(const key of ['@graph','mainEntity','itemListElement','item','subEvent'])if(v[key])stack.push({v:v[key],depth:depth+1});
  }
  return out;

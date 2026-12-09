@@ -1,18 +1,22 @@
 import {classifyOfficial} from '../catalog/taxonomy.mjs';
-import {fetchOfficial,extractCandidates} from '../../workers/publisher/sources.mjs';
+import {extractFromSource} from './source-adapters.mjs';
+import {fetchOfficial} from '../../workers/publisher/sources.mjs';
 // No Discord content, arbitrary HTML execution, AI, or public write access.
 export async function processOne(service,{policy,request=fetch}={}){
  const job=await service.claim();if(!job)return {status:'idle'};
+ if(!await service.reserveHost(job))return {status:'deferred'};
  let fetched;
  try{fetched=await fetchOfficial(job.canonical_url,policy,request);}catch(e){
+  if(e.retryAfterMs)await service.deferHost(job,e.retryAfterMs);
   const changed=await service.fail(job,e.code??'unavailable',e.retryable??true,e.retryAfterMs??0);
   return {status:changed?'retry_or_failed':'stale'};
  }
- const events=extractCandidates(fetched.text,fetched.url);
+ const events=extractFromSource(fetched);
  if(!events.length){const changed=await service.fail(job,'no_event');return {status:changed?'no_event':'stale'};}
  const candidates=events.map(e=>({
-  fields:{name:e.name,start:e.start,end:e.end,event_status:e.eventStatus},
+  fields:{name:e.name,start:e.start,end:e.end,event_status:e.eventStatus,venue_name:e.venue_name??null,organizer:e.organizer??null,attendance_mode:e.attendance_mode??null,offer_price:e.offer_price??null,offer_currency:e.offer_currency??null},
   provenance:{url:fetched.url,method:'json-ld',checked_at:new Date().toISOString()},
+  field_sources:Object.fromEntries(Object.entries({name:e.name,start:e.start,end:e.end,event_status:e.eventStatus,venue_name:e.venue_name,organizer:e.organizer,attendance_mode:e.attendance_mode,offer_price:e.offer_price,offer_currency:e.offer_currency}).filter(([,v])=>v!=null).map(([key])=>[key,{url:fetched.url,method:'json-ld',field:key}])),
   classification:classifyOfficial({name:e.name??'',description:e.description??''}),
   missing:['category confirmation','format','venue','registration','fee','student support','public access'],
   requiresReview:true

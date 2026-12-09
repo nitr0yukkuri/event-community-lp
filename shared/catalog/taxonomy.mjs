@@ -1,7 +1,7 @@
 export const TAGS=Object.freeze({go:'Go',typescript:'TypeScript',javascript:'JavaScript',rust:'Rust',python:'Python',ai:'AI・機械学習',cloud:'クラウド',sre:'SRE',backend:'バックエンド',frontend:'フロントエンド',security:'セキュリティ',mobile:'モバイル',iot:'IoT',oss:'OSS',kotlin:'Kotlin',php:'PHP',java:'Java',cpp:'C++',network:'ネットワーク',web:'Web',database:'データベース',graphics:'グラフィックス'});
 export const AUDIENCES=Object.freeze({student:'学生',professional:'社会人',beginner:'初心者'});
 export const AXES=Object.freeze({fee_kind:['free','paid','unknown'],networking:['yes','no','unknown'],public_access:['yes','no','unknown'],travel_support:['yes','no','unknown'],lodging_support:['yes','no','unknown'],ticket_support:['yes','no','unknown'],vocational_eligible:['yes','no','unknown']});
-export const TAXONOMY_VERSION=1;
+export const TAXONOMY_VERSION=2;
 export function knownTags(value,dict){
  if(value==null)return [];
  if(!Array.isArray(value)||value.length>20||value.some(x=>typeof x!=='string'||!Object.hasOwn(dict,x)))throw Error('invalid tags');
@@ -11,8 +11,9 @@ const rules={go:/(?:\bGolang\b|\bGo(?:\s+(?:Conference|言語|開発)|言語|エ
 // Suggestions only. No inferred eligibility, support, price or networking facts.
 export function classifyOfficial({name='',description=''}={}){
  const text=[name,description].filter(x=>typeof x==='string').join(' ').slice(0,6000);
- const matches=Object.entries({hackathon:/ハッカソン|\bhackathon\b/iu,conference:/カンファレンス|\bconference\b|技術会議/iu,meetup:/勉強会|\bmeetup\b|\bLT会\b/iu}).filter(([,re])=>re.test(text)).map(([k])=>k);
+ const categoryEvidence=Object.entries({hackathon:/ハッカソン|\bhackathon\b/iu,conference:/カンファレンス|\bconference\b|技術会議/iu,meetup:/勉強会|\bmeetup\b|\bLT会\b/iu}).flatMap(([k,re])=>{const n=re.exec(name),d=re.exec(description),m=n??d;return m?[{category:k,rule_id:'category:'+k,field:n?'name':'description',match:m[0]}]:[];});
+ const matches=categoryEvidence.map(x=>x.category);
  const evidence=Object.entries(rules).flatMap(([k,re])=>{const nameMatch=re.exec(name),descMatch=re.exec(description);const m=nameMatch??descMatch;return m?[{tag:k,rule_id:'tag:'+k,field:nameMatch?'name':'description',match:m[0]}]:[];});
  const tags=evidence.map(x=>x.tag);
- return {version:TAXONOMY_VERSION,category:matches.length===1?matches[0]:null,categoryCandidates:matches,tags,evidence,technicalRelevance:tags.length?'candidate':'unknown',confidence:matches.length===1?'candidate':'review',requiresReview:true};
+ return {version:TAXONOMY_VERSION,category:matches.length===1?matches[0]:null,categoryCandidates:matches,tags,evidence,categoryEvidence,technicalRelevance:tags.length?'candidate':'unknown',confidence:matches.length===1?'candidate':'review',requiresReview:true};
 }
