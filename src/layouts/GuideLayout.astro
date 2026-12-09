@@ -1,9 +1,12 @@
 ---
 import { SITE_NAME, siteConfig } from '../lib/seo.mjs';
+import {guides,guidePath,breadcrumbSchema} from '../lib/editorial.mjs';
 const { title, description, path } = Astro.props;
+const crumbs=[{name:SITE_NAME,path:'/'},...(path.startsWith('/guides/')&&path!=='/guides/'?[{name:'ガイド一覧',path:'/guides/'}]:[]),{name:title,path}];
 const code = import.meta.env.PUBLIC_DISCORD_INVITE_CODE || '';
 const site=siteConfig(import.meta.env.PUBLIC_SITE_URL,import.meta.env.PUBLIC_INDEXABLE,code);
 const canonical=site.url?new URL(path,site.url).href:null;
+const breadcrumb=site.indexable?JSON.stringify(breadcrumbSchema(site.url,crumbs)).replace(/</g,'\\u003c'):null;
 const metaTitle=title+' | '+SITE_NAME;
 const extra=canonical?'<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'">':'';
 const image=site.url?new URL('/ogp.png',site.url).href:null;
@@ -27,10 +30,11 @@ const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
   <meta property="og:site_name" content={SITE_NAME}>
   <meta property="og:locale" content="ja_JP">
   <Fragment set:html={extra + social} />
+  {breadcrumb && <script type="application/ld+json" set:html={breadcrumb} /> }
 </head>
 <body>
-<header><a href="/">イベント共有鯖</a><nav aria-label="主なページ"><a href="/guides/find-tech-events/">イベントの探し方</a><a href="/guides/student-support/">学生支援</a><a href="/about/">運営・掲載方針</a></nav></header>
-<main><p class="eyebrow">EVENT SHARE / GUIDE</p><h1>{title}</h1><p class="lead">{description}</p><slot /></main>
+<header><a href="/">イベント共有鯖</a><nav aria-label="主なページ"><a href="/guides/">ガイド一覧</a><a href="/guides/find-tech-events/">イベントの探し方</a><a href="/guides/student-support/">学生支援</a><a href="/about/">運営・掲載方針</a></nav></header>
+<main><nav aria-label="パンくずリスト" class="breadcrumbs">{crumbs.map((c,i)=>i===crumbs.length-1?<span aria-current="page">{c.name}</span>:<a href={c.path}>{c.name}</a>)}</nav><p class="eyebrow">EVENT SHARE / GUIDE</p><h1>{title}</h1><p class="lead">{description}</p><slot />{path!=="/guides/" && <section><h2>関連ガイド</h2><ul>{guides.filter(g=>guidePath(g.slug)!==path).map(g=><li><a href={guidePath(g.slug)}>{g.title}</a></li>)}</ul></section>}<p class="small">編集・掲載方針：<a href="/about/">イベント共有鯖</a>。各イベントの主催者ではありません。</p></main>
 <footer>
   <a href="/">コミュニティの紹介</a>
   {catalogEnabled && <a href="/events/">公開イベント一覧</a>}

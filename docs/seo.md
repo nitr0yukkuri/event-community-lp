@@ -34,3 +34,6 @@ Track Search Console queries, impressions, clicks, CTR, indexed URLs and communi
 
 ## Publisher expansion
 Static guides and server-rendered approved event pages provide indexable text, direct official source links, and conservative event schema. A deterministic 1200x630 PNG is generated at build and referenced via absolute canonical-origin OGP URLs when configured. Verify actual X/Discord preview in production. See docs/publisher.md and geo/README.md; the 30-question benchmark has no measurements until real deployment.
+
+## GEO editorial layer
+Six evergreen guides and a guide hub provide direct answers, comparison criteria and internal links. Guides are not current event listings and synthetic examples are labelled. The public catalog includes category-specific explanations and visible official source links; no internal field-evidence URLs or candidate data are exposed. BreadcrumbList describes visible guide navigation and event hierarchy; it is not an AI-ranking feature. Keep category indexing opt-in and do not seed fake records. Google official guide: https://developers.google.com/search/docs/fundamentals/ai-optimization-guide
