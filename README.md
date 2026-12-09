@@ -1,33 +1,164 @@
 # Event Community LP
 
-技術イベント共有鯖の公式LP。2026-12-09時点で160人。
+**国内の技術イベントとの出会いを、もっと身近に。**
 
-Astro static HTML + Rust/WASM + wgpu/WGSL compute/render + Dedicated Worker/OffscreenCanvas + Cloudflare Workers/KV + Pages.
+技術イベント共有Discordコミュニティを起点に、カンファレンス・勉強会・ハッカソン・学生支援などの情報を見つけやすくするための個人開発プロジェクトです。
+
+**Discord参加者: 180人（2026-12-10、運営者報告時点）**
+
+LPから、イベント情報の収集・確認・公開・検索・AIエージェント連携を担う情報プラットフォームへ段階的に発展させています。主な対象は日本国内の技術イベントです。
+
+> 開発中のプロジェクトです。以下の実装済み項目はリポジトリ上の実装を指し、本番稼働や実ユーザーによる検証を意味しません。Discord参加者数はWebサービスの利用者数ではありません。
+
+## 背景
+
+- 技術イベントの募集情報が複数のサイトやSNSに分散している。
+- 学生支援・交通費・宿泊費・懇親会・参加資格・登壇募集など、参加を判断するための情報を見つけにくい。
+- Discordのリアルタイムな情報共有と、Webの検索性・継続的な情報参照を両立したい。
+
+## Development status
+
+| 領域 | 状況 |
+| --- | --- |
+| Astro LP / Rust・WebGPU | 実装あり。静的HTML・GPU描画の分離・フォールバック。実機GPU性能の検証は残る |
+| Event Publisher / D1 | [PR #40](https://github.com/nitr0yukkuri/event-community-lp/pull/40) をmainへマージ済み。版管理・公開境界・承認用の内部処理 |
+| Discovery | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理の基盤を実装。自動公開なし |
+| 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。本番データ・公開設定は未整備 |
+| SEO / GEO | メタデータ・sitemap・構造化データ・評価用質問セットの基盤あり。実際の検索順位・AI引用は未検証 |
+| Discord通常投稿からの連携 | 計画中。許諾・Gateway・認可済みアダプター・管理者確認UIが必要 |
+| AI検索 / 特化型モデル | 日本語ルールベースの条件確認MVP。学習・推論比較は研究課題 |
+| MCP / Agent Skills | 読取専用MCP試験実装（無効）・4つのSkills。SDK・実クライアント検証・ライセンス確認は残る |
+| 英語対応 / 国際SEO・GEO | 低優先度の将来構想 |
+
+**本番公開の前提:** Cloudflare実リソース、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A["Discord community / official event sources"] --> B["Authorized ingestion (planned)"]
+    B --> C["Candidate discovery / extraction / classification"]
+    C --> D["Editorial review and approval"]
+    D --> E["D1: versioned events / public projection"]
+    E --> F["Shared search contract"]
+    F --> G["Web catalog / API / RSS / ICS"]
+    F -.-> H["Rule-based intent preview (experimental)"]
+    F -.-> I["Remote MCP (experimental, disabled)"]
+    I -.-> J["Agent Skills (draft distribution)"]
+    G --> K["SEO / GEO discovery"]
+    G --> L["Discord invite"]
+    K --> L
+```
+
+図は目標構成です。認可済みの投稿検知やAI/MCP連携を含む全体フローは未完成です。LPのGPU描画は情報配信から独立し、WebGPUが利用できない環境でも情報を読める設計を維持します。
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Web / rendering | Astro static HTML, Pages Functions |
+| Experimental graphics | Rust, WebAssembly, wgpu, WGSL compute/render |
+| Browser runtime | Dedicated Worker, OffscreenCanvas |
+| Backend / hosting | Cloudflare Workers, Pages |
+| Storage | D1, KV |
+| Verification | Node test runner, cargo test, Playwright, Wrangler / workerd |
+| AI search (planned) | Structured query interpretation, lightweight LLM API, rule-based fallback |
+| Model research (planned) | Python, PyTorch / Transformers, LoRA / QLoRA, ONNX / quantization candidates |
+| Agent integration (planned) | Remote MCP, Agent Skills (SKILL.md) |
+
+モデル・推論環境・MCP SDKなどの選定は比較検証後に決定します。
+
+## Roadmap
+
+国内向けの公開と情報品質を最優先にし、研究・拡張機能は公開の必須条件にしません。
+
+| Priority | Scope | Tracking |
+| --- | --- | --- |
+| P0 | 公開基盤・認可・承認・データ整合性・セキュリティ | [#39](https://github.com/nitr0yukkuri/event-community-lp/issues/39), [#41](https://github.com/nitr0yukkuri/event-community-lp/issues/41), [#42](https://github.com/nitr0yukkuri/event-community-lp/issues/42), [#52](https://github.com/nitr0yukkuri/event-community-lp/issues/52), [#60](https://github.com/nitr0yukkuri/event-community-lp/issues/60) |
+| P1 | 国内イベント検索・学生支援情報・鮮度・SEO・自然言語検索 | [#54](https://github.com/nitr0yukkuri/event-community-lp/issues/54), [#57](https://github.com/nitr0yukkuri/event-community-lp/issues/57), [#59](https://github.com/nitr0yukkuri/event-community-lp/issues/59), [#63](https://github.com/nitr0yukkuri/event-community-lp/issues/63), [#64](https://github.com/nitr0yukkuri/event-community-lp/issues/64) |
+| P2 | 特化型モデル研究・品質評価・MCP・Agent Skills | [#65](https://github.com/nitr0yukkuri/event-community-lp/issues/65)–[#67](https://github.com/nitr0yukkuri/event-community-lp/issues/67), [#69](https://github.com/nitr0yukkuri/event-community-lp/issues/69)–[#73](https://github.com/nitr0yukkuri/event-community-lp/issues/73) |
+| P3 | 英語ドキュメント・海外向けOSS配布・英語検索・国際SEO/GEO | [#74](https://github.com/nitr0yukkuri/event-community-lp/issues/74)–[#76](https://github.com/nitr0yukkuri/event-community-lp/issues/76) |
+
+詳細な完了条件は [Issues](https://github.com/nitr0yukkuri/event-community-lp/issues) を参照してください。
+
+### AI search & Event Search Model (experimental / research)
+
+自然言語の質問から限定された検索条件をルールで抽出し、確認後に承認済みイベントの通常検索へ移動する試験実装です。未対応条件は確認を求めます。 [ADR](docs/search-intent.md)
+
+例: 「関西で専門学生が応募できる、交通費支援付きのGoのイベント」
+
+- LLMは検索意図の抽出に限定し、イベントの事実やSQLを生成させない。
+- 通常検索・ルールベース・既存LLM APIを基準に、小型モデルの追加学習や量子化を比較する。
+- 独立評価セット、条件抽出精度、p95レイテンシ、費用、フォールバックを検証する。AI検索の初期性能目標はp95 3秒以下（未測定）。
+- 研究成果の優位性が確認できた場合にのみ独自モデルを本番採用する。
+
+### MCP & Agent Skills (experimental)
+
+読み取り専用のRemote MCP Server試験実装を追加。公開接続先は未確認で、公式SDK・互換性の検証前は無効にします。 [MCP ADR](docs/mcp.md)
+
+| Proposed tool | Purpose |
+| --- | --- |
+| `search_events` | 国内技術イベント検索 |
+| `search_scholarships` | 学生支援・応募条件検索 |
+| `get_event_details` | 公式出典付きイベント詳細 |
+
+Agent Skillsは `find-tech-events`、`find-student-scholarships`、`find-hackathons`、`find-conference-opportunities` の4つを [skills/](skills/README.md) に収録し、公式情報の確認手順とMCP未接続時の代替手段を提供します。実クライアント互換性と配布ライセンスは未確認です。
+
+MCPは既存検索ロジックを再利用し、サーバー側LLMなし・Cloudflare無料枠優先とする方針です。無料運用とクライアント互換性は実測・実機確認が必要です。
+
+### Discovery & growth
+
+SEO（検索エンジン）、GEO（生成AIの回答における発見・引用）、技術記事、コミュニティの口コミを異なる流入経路として検証します。MCPやSkillsはユーザーが導入する連携経路であり、公開による自動採用や検索順位の向上は保証しません。
+
+国内の情報品質・利用者価値を優先し、海外向けには英語README・MCP・Skills・日本国内イベントの英語検索を低優先度で検討します。海外イベントの全面収集は初期スコープ外です。
+
+## Data policy & operation
+
+- Discordの会話を無断で収集・転載しない。許諾されたURL候補と独立して確認した公式情報を対象とする。
+- 未承認情報は公開しない。学生限定・学生参加可・支援あり・募集中・未確認を区別する。
+- 出典、確認日時、募集状況、公開停止を尊重する。
+- 追加運用費は無料枠を優先し、上限・監視・停止手段を検証する。無償運用を保証するものではない。
 
 ## Local development
+
 Node 22, Rust stable (wasm32-unknown-unknown), wasm-pack.
+
 ```sh
-npm install
+npm ci
 npm run build:wasm
 npm run dev
 ```
-Set PUBLIC_DISCORD_INVITE_CODE in .env to a verified public invitation code. No token needed. Without configuration the invitation is intentionally disabled. Static snapshot and fallback remain visible without WebGPU.
+
+Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to a verified public invitation code. No token needed for the LP. Without configuration the invitation is intentionally disabled. Static snapshot and fallback remain visible without WebGPU.
 
 ## Verification
+
 ```sh
-cargo test --manifest-path graphics/Cargo.toml
+cargo test --locked --manifest-path graphics/Cargo.toml
 npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
+npm run check:pages
+npm run check:discovery
+npm run check:mcp
+npm run test:d1
 ```
-GPU tests are opt-in: GPU_TEST=1 npm run test:e2e. Do not treat static fallback tests as proof of GPU rendering. Build/runtime status: see Actions and Issues; deployment and real Discord verification are pending.
 
-## Deployment
-See [architecture](docs/architecture.md) and [deployment](docs/deployment.md). Cloudflare account resources and invite must be configured separately.
+GPU tests are opt-in: `GPU_TEST=1 npm run test:e2e`. Static fallback tests are not proof of GPU rendering. See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for actual CI results. Local D1 and Pages tests do not establish production or real Discord integration readiness.
 
-## Event Publisher (experimental, disabled by default)
-Separate Discord HTTP Interactions Worker, versioned D1 catalog, public HTML and APIs served through Pages Functions. See [Publisher architecture and runbook](docs/publisher.md), [privacy draft](docs/publisher-privacy.md), and [Roadmap #39](https://github.com/nitr0yukkuri/event-community-lp/issues/39). No Discord conversations are automatically exported. Configure a dedicated staging Discord application before testing. Real deployment is not performed by these commits.
+## Documentation & deployment
 
-## AI discovery integrations (experimental)
-See [MCP ADR and staging gate](docs/mcp.md) and [Agent Skills](skills/README.md). Three read-only MCP tools, disabled by default, limited legacy protocol profile; official SDK adoption and real-client verification outstanding. Skills are instructions only, no auto-install. No production endpoint or GEO uplift is claimed.
+- [Architecture](docs/architecture.md)
+- [Deployment](docs/deployment.md)
+- [SEO](docs/seo.md)
+- [Publisher architecture and runbook](docs/publisher.md)
+- [Discovery architecture](docs/discovery.md)
+- [Privacy draft](docs/publisher-privacy.md)
+
+Cloudflare resources, source permissions, verified invite/domain and dedicated staging Discord application must be configured separately. Keep production publishing disabled until all applicable release gates have been met. The review hardening requirements in the Discovery documentation and PR #40 apply to the earlier Publisher workflow.
+
+## English overview
+
+Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository includes an experimental Rust/WebGPU landing page and event publishing, discovery and search foundations. Experimental rule-based query interpretation, remote MCP, and Agent Skills are implemented in this branch but not released; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
+
