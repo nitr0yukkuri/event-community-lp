@@ -1,0 +1,98 @@
+import {catalog} from '../../shared/catalog/repository.mjs';
+import {InputError} from '../../shared/catalog/domain.mjs';
+import {parseCommand} from './commands.mjs';
+const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const ephemeral=content=>({type:4,data:{content,flags:64,allowed_mentions:{parse:[]}}});
+const ids=s=>typeof s==='string'?s.split(',').map(x=>x.trim()).filter(x=>/^\d{17,22}$/.test(x)):[];
+const snowflake=s=>typeof s==='string'&&/^\d{17,22}$/.test(s);
+const hex=(s,length)=>typeof s==='string'&&s.length===length*2&&/^[a-f\d]+$/i.test(s)?Uint8Array.from(s.match(/../g),x=>parseInt(x,16)):null;
+const enc=new TextEncoder();
+async function readBody(request,max=65536){
+ const length=request.headers.get('content-length');if(length&&Number(length)>max)throw Error('body too large');
+ const reader=request.body?.getReader();if(!reader)return new Uint8Array();
+ const chunks=[];let n=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw Error('body too large');}chunks.push(value);}}
+ finally{reader.releaseLock();}
+ const out=new Uint8Array(n);let offset=0;for(const c of chunks){out.set(c,offset);offset+=c.byteLength;}return out;
+}
+export async function verifyRequest(request,publicKey,now=Date.now()){
+ const signature=hex(request.headers.get('x-signature-ed25519'),64),key=hex(publicKey,32),ts=request.headers.get('x-signature-timestamp');
+ if(!signature||!key||!/^\d{10}$/.test(ts??'')||Math.abs(now-Number(ts)*1000)>300000)return null;
+ try{
+  const body=await readBody(request),prefix=enc.encode(ts),message=new Uint8Array(prefix.length+body.length);
+  message.set(prefix);message.set(body,prefix.length);
+  const k=await crypto.subtle.importKey('raw',key,{name:'Ed25519'},false,['verify']);
+  if(!await crypto.subtle.verify({name:'Ed25519'},k,signature,message))return null;
+  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body));
+ }catch{return null;}
+}
+export function authorized(i,env){
+ return env.PUBLISHER_ENABLED==='true'&&snowflake(env.DISCORD_GUILD_ID)&&i.guild_id===env.DISCORD_GUILD_ID
+  &&ids(env.PUBLISHER_CHANNEL_IDS).includes(i.channel_id??i.channel?.id)
+  &&snowflake(i.member?.user?.id)&&Array.isArray(i.member?.roles)
+  &&i.member.roles.some(role=>ids(env.PUBLISHER_ROLE_IDS).includes(role))
+  &&(i.context==null||i.context===0);
+}
+const esc=s=>String(s??'未確認').replace(/[\\*_~`>|\[\]()#]/g,'\\$&').replace(/@/g,'@\u200b');
+const limit=s=>[...s].slice(0,1850).join('');
+export async function execute(command,i,db){
+ const c=catalog(db),opts=command.opts,ctx={operationId:i.id,actorId:i.member.user.id};
+ switch(command.name){
+  case 'add':case 'edit':{
+   const result=command.name==='add'?await c.add(opts,ctx):await c.edit(opts.id,opts.version,opts,ctx);
+   return '確認待ちとして登録しました。公式情報を確認し、/event preview → /event approve で公開してください。\nID: '+result.slug+'\n版: '+result.version+(result.replayed?'（再送済み操作）':'');
+  }
+  case 'preview':{
+   const v=await c.preview(opts.id),e=v.event;
+   return limit(['ID: '+v.slug,'版: '+v.version+' / '+v.state+' / 公開版: '+(v.publishedVersion??'なし'),
+    'イベント: '+esc(e.name),'公式URL: <'+e.url+'>','開催: '+e.start+' ～ '+(e.end??'未確認'),
+    '形式: '+e.format+' / '+esc(e.location),'募集: '+e.registration+' / '+(e.deadline??'未確認'),
+    '参加費: '+esc(e.fee),'開催状況: '+e.event_status,'主催者: '+esc(e.organizer),
+    '学生支援: '+e.support+' / '+esc(e.support_details),'支援期限: '+(e.support_deadline??'未確認'),
+    '支援URL: '+(e.support_url?'<'+e.support_url+'>':'未確認'),'紹介: '+esc(e.description),
+    '承認するとこの版のイベント情報・公式URLがインターネットに公開されます。'].join('\n'));
+  }
+  case 'approve':case 'reject':case 'unpublish':{
+   const result=await c.action(command.name,opts.id,opts.version,ctx);
+   return ({approve:'承認済み版を公開しました。',reject:'確認待ちの版を却下しました。以前の公開版は維持されます。',unpublish:'公開を停止しました。検索サービスの既存キャッシュは別途対応が必要です。'}[command.name])+'\nID: '+result.slug+' / 版: '+result.version;
+  }
+  case 'review':{
+   const rows=await c.reviewList();return limit(rows.length?rows.map(r=>esc(r.name)+' / '+r.slug+' / v'+r.version).join('\n'):'確認待ちはありません。');
+  }
+  case 'stats':{const s=await c.stats();return '登録: '+s.total+' / 公開: '+s.published+' / 確認待ち: '+s.review;}
+ }
+ throw Error('unsupported command');
+}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+export async function complete(i,content,request=fetch){
+ if(!snowflake(i.application_id)||typeof i.token!=='string'||!i.token||i.token.length>512)return false;
+ const url='https://discord.com/api/v10/webhooks/'+i.application_id+'/'+encodeURIComponent(i.token)+'/messages/@original';
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const r=await request(url,{method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:limit(content),allowed_mentions:{parse:[]}}),signal:AbortSignal.timeout(3000)});
+   if(r.ok)return true;
+   if(r.status===429){const header=r.headers.get('retry-after');if(header===null)return false;const retry=Number(header);if(!Number.isFinite(retry)||retry<0||retry>2)return false;await sleep(Math.ceil(retry*1000));continue;}
+   if(r.status!==404&&r.status<500)return false;
+  }catch{}
+  if(attempt<2)await sleep(250*(attempt+1));
+ }
+ return false;
+}
+export async function handle(request,env,ctx){
+ const path=new URL(request.url).pathname;
+ if(path!=='/interactions')return new Response('Not Found',{status:404});
+ if(request.method!=='POST')return new Response('Method Not Allowed',{status:405,headers:{Allow:'POST'}});
+ const i=await verifyRequest(request,env.DISCORD_PUBLIC_KEY);
+ if(!i||!snowflake(env.DISCORD_APPLICATION_ID)||i.application_id!==env.DISCORD_APPLICATION_ID)return json({error:'unauthorized'},401);
+ if(i.type===1)return json({type:1});
+ if(!authorized(i,env)||!snowflake(i.id))return json(ephemeral('この操作は許可されていません。'));
+ let command;try{command=parseCommand(i);}catch{return json(ephemeral('未対応または不正なコマンドです。'));}
+ if(typeof i.token!=='string'||!i.token||i.token.length>512)return json(ephemeral('操作情報が不正です。'));
+ ctx.waitUntil((async()=>{
+  let message;
+  try{message=await execute(command,i,env.EVENTS_DB);}catch(e){message=e instanceof InputError?e.message:'処理に失敗しました。管理者に確認してください。';if(!(e instanceof InputError))console.warn('publisher_command_failed',command.name);}
+  if(!await complete(i,message))console.warn('publisher_response_failed',command.name);
+ })());
+ return json({type:5,data:{flags:64}});
+}
+export default {fetch:handle};

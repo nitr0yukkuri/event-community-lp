@@ -1,0 +1,89 @@
+import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed} from './domain.mjs';
+const SELECT_PUBLIC='SELECT slug,payload,category,start_at,deadline_at,support_status,published_at FROM public_events';
+const primary=db=>{if(!db)throw Error('EVENTS_DB missing');return typeof db.withSession==='function'?db.withSession('first-primary'):db;};
+const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
+const count=result=>Number(result?.meta?.changes??0);
+const time=()=>new Date().toISOString();
+function checkContext(ctx){if(!/^\d{17,22}$/.test(ctx.operationId??'')||!/^\d{17,22}$/.test(ctx.actorId??''))throw new InputError('操作情報が不正です');}
+function target(slug,version){if(!validSlug(slug)||!validVersion(version))throw new InputError('イベントID・版番号を確認してください');}
+async function receipt(db,ctx){
+  const row=await stmt(db,'SELECT a.version,a.action,a.actor_id,e.slug FROM event_actions a JOIN events e ON e.id=a.event_id WHERE a.operation_id=?',ctx.operationId).first();
+  if(row&&row.actor_id!==ctx.actorId)throw Error('operation owner mismatch');
+  return row?{slug:row.slug,version:row.version,action:row.action,replayed:true}:null;
+}
+async function mutation(db,ctx,fn){
+  checkContext(ctx);
+  const existing=await receipt(db,ctx);if(existing)return existing;
+  try{return await fn();}catch(e){
+    const saved=await receipt(db,ctx);if(saved)return saved;
+    if(/identity conflict|UNIQUE constraint failed: event_identities/i.test(String(e)))throw new InputError('同じ公式URL・開催日時のイベントが登録済みです。既存イベントを確認してください');
+    if(/version conflict|UNIQUE constraint failed: event_revisions.event_id/i.test(String(e)))throw new InputError('版が更新されました。プレビューしてやり直してください');
+    throw e;
+  }
+}
+const INSERT_REVISION='INSERT INTO event_revisions(event_id,version,payload,identity_key,category,start_at,deadline_at,support_status,created_at,operation_id,actor_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)';
+const revisionArgs=(id,v,e,at,ctx)=>[id,v,JSON.stringify(e),identityKey(e),e.category,e.start_at,e.deadline_at,e.support,at,ctx.operationId,ctx.actorId];
+export function catalog(db){return {
+ async add(input,ctx){
+  const d=primary(db);
+  return mutation(d,ctx,async()=>{
+    const e=validateEvent(input),id=crypto.randomUUID(),slug='event-'+id,at=time();
+    await d.batch([stmt(d,'INSERT INTO events(id,slug,updated_at) VALUES(?,?,?)',id,slug,at),stmt(d,INSERT_REVISION,...revisionArgs(id,1,e,at,ctx))]);
+    return {slug,version:1,action:'add'};
+  });
+ },
+ async edit(slug,version,input,ctx){
+  target(slug,version);const d=primary(db);
+  return mutation(d,ctx,async()=>{
+    const row=await stmt(d,'SELECT id,head_version FROM events WHERE slug=?',slug).first();
+    if(!row||row.head_version!==version)throw new InputError('イベントが存在しないか版が更新されました');
+    const e=validateEvent(input),next=version+1;if(!validVersion(next))throw new InputError('版番号の上限です');
+    await stmt(d,INSERT_REVISION,...revisionArgs(row.id,next,e,time(),ctx)).run();
+    return {slug,version:next,action:'edit'};
+  });
+ },
+ async action(action,slug,version,ctx){
+  target(slug,version);const d=primary(db);
+  return mutation(d,ctx,async()=>{
+    const row=await stmt(d,'SELECT id,state,head_version,published_version FROM events WHERE slug=?',slug).first();
+    if(!row||row.head_version!==version||!transitionAllowed(action,row.state,row.published_version!==null))throw new InputError('操作できない状態・版です。プレビューを確認してください');
+    const at=time(),state={approve:'PUBLISHED',reject:'REJECTED',unpublish:'UNPUBLISHED'}[action];
+    const publication=action==='approve'?'published_version=head_version,published_at=?,':action==='unpublish'?'published_version=NULL,published_at=NULL,':'';
+    const args=[...(action==='approve'?[at]:[]),state,at,ctx.operationId,ctx.actorId,action,row.id,version,row.state,row.published_version];
+    const result=await stmt(d,'UPDATE events SET '+publication+'state=?,updated_at=?,last_operation_id=?,last_actor_id=?,last_action=? WHERE id=? AND head_version=? AND state=? AND published_version IS ?',...args).run();
+    if(count(result)!==1)throw new InputError('同時に状態が変更されました。再確認してください');
+    return {slug,version,action};
+  });
+ },
+ async preview(slug){
+  if(!validSlug(slug))throw new InputError('イベントIDが不正です');
+  const r=await stmt(primary(db),'SELECT e.slug,e.state,e.head_version,e.published_version,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.slug=?',slug).first();
+  if(!r)throw new InputError('イベントが見つかりません');
+  return {slug:r.slug,state:r.state,version:r.head_version,publishedVersion:r.published_version,event:validateEvent(JSON.parse(r.payload))};
+ },
+ async reviewList(){
+  const r=await stmt(primary(db),"SELECT e.slug,e.head_version AS version,json_extract(r.payload,'$.name') AS name FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.state='REVIEW' ORDER BY e.updated_at,e.slug LIMIT 10").all();return r.results??[];
+ },
+ async stats(){
+  return await stmt(primary(db),"SELECT count(*) AS total,coalesce(sum(published_version IS NOT NULL),0) AS published,coalesce(sum(state='REVIEW'),0) AS review FROM events").first();
+ },
+ async get(slug){
+  if(!validSlug(slug))return null;
+  const row=await stmt(primary(db),SELECT_PUBLIC+' WHERE slug=?',slug).first();
+  return row?publicEvent(row):null;
+ },
+ async list({category=null,support=false,offset=0,limit=30}={}){
+  if(!Number.isSafeInteger(offset)||offset<0||offset>100000||!Number.isSafeInteger(limit)||limit<1||limit>1000)throw new InputError('ページ指定が不正です');
+  const parts=[],args=[];
+  if(category!==null){parts.push('category=?');args.push(category);}
+  if(support)parts.push("support_status='yes'");
+  const where=parts.length?' WHERE '+parts.join(' AND '):'';
+  const r=await stmt(primary(db),SELECT_PUBLIC+where+' ORDER BY start_at DESC,slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
+  return (r.results??[]).map(row=>publicEvent(row));
+ },
+ async sitemapRows(){
+  const r=await stmt(primary(db),'SELECT slug,published_at FROM public_events ORDER BY slug LIMIT 10001').all();
+  if((r.results??[]).length>10000)throw Error('sitemap partition required');
+  return r.results??[];
+ }
+};}

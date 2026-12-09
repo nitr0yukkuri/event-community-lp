@@ -1,0 +1,93 @@
+const CATEGORIES = ['conference','hackathon','meetup','other'];
+const FORMATS = ['online','offline','hybrid'];
+const STATUSES = ['scheduled','postponed','cancelled','completed'];
+export const categoryLabels = {conference:'カンファレンス',hackathon:'ハッカソン',meetup:'勉強会・LT',other:'その他'};
+export class InputError extends Error {}
+const fail = (message) => { throw new InputError(message); };
+function string(value,label,max,required=false) {
+  if(value==null || value==='') {if(required)fail(label+'は必須です');return null;}
+  if(typeof value!=='string')fail(label+'が不正です');
+  const s=value.trim();
+  if(!s && !required)return null;
+  if(!s || [...s].length>max || /[\u0000-\u001f\u007f]/u.test(s))fail(label+'の長さ・文字が不正です');
+  return s;
+}
+function choice(value,allowed,label,fallback) {
+  const v=value??fallback;
+  if(!allowed.includes(v))fail(label+'が不正です');
+  return v;
+}
+export function officialUrl(raw,required=true) {
+  const s=string(raw,'公式URL',1200,required);
+  if(s===null)return null;
+  let url;try{url=new URL(s);}catch{fail('公式URLが不正です');}
+  const host=url.hostname.toLowerCase().replace(/\.$/,'');
+  if(url.protocol!=='https:'||url.username||url.password||url.port||!host.includes('.')||/^\d+\.\d+\.\d+\.\d+$/.test(host)||host.includes(':')||host.endsWith('.local')||host.endsWith('.localhost')||host.endsWith('.internal')||host.endsWith('.test')||host.endsWith('.invalid')||host==='localhost')fail('公開HTTPS公式URLを指定してください');
+  return url.href;
+}
+export function instant(raw,label,required=false) {
+  const s=string(raw,label,40,required);
+  if(s===null)return null;
+  const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$/.exec(s);
+  if(!m)fail(label+'は2027-01-20T10:00+09:00形式で入力してください');
+  const [,y,mo,d,h,min,sec='00',offset]=m;
+  const year=Number(y),month=Number(mo),day=Number(d),hour=Number(h),minute=Number(min),second=Number(sec);
+  if(year<2000||year>2100||month<1||month>12||day<1||day>new Date(Date.UTC(year,month,0)).getUTCDate()||hour>23||minute>59||second>59)fail(label+'が不正です');
+  if(offset!=='Z'){const oh=Number(offset.slice(1,3)),om=Number(offset.slice(4,6));if(oh>14||om>59||(oh===14&&om!==0))fail(label+'のUTCオフセットが不正です');}
+  const at=Date.parse(s);if(!Number.isFinite(at))fail(label+'が不正です');
+  return {original:s,utc:new Date(at).toISOString()};
+}
+export function validateEvent(input) {
+  if(!input||typeof input!=='object')fail('入力が不正です');
+  const name=string(input.name,'イベント名',150,true);
+  const url=officialUrl(input.url);
+  const start=instant(input.start,'開催日時',true);
+  const end=instant(input.end,'終了日時');
+  const deadline=instant(input.deadline,'募集期限');
+  const supportDeadline=instant(input.support_deadline,'学生支援期限');
+  if(end&&end.utc<start.utc)fail('終了日時が開始日時より前です');
+  const support=choice(input.support,['yes','no','unknown'],'学生支援','unknown');
+  const supportDetails=string(input.support_details,'学生支援の条件・内容',500);
+  const supportUrl=officialUrl(input.support_url,false);
+  if(support==='yes'&&!supportUrl)fail('学生支援ありの場合は公式支援URLが必要です');
+  if(support==='no'&&(supportDeadline||supportDetails||supportUrl))fail('支援なしと支援情報が矛盾しています');
+  const format=choice(input.format,FORMATS,'開催形式');
+  const location=string(input.location,'開催地域・会場',150);
+  if(format!=='online'&&!location)fail('現地・ハイブリッド開催は地域または会場を指定してください');
+  return {
+    name,url,start:start.original,start_at:start.utc,end:end?.original??null,end_at:end?.utc??null,
+    deadline:deadline?.original??null,deadline_at:deadline?.utc??null,
+    category:choice(input.category,CATEGORIES,'カテゴリ'),format,location,
+    organizer:string(input.organizer,'主催者',150),
+    fee:string(input.fee,'参加費・通貨',120),
+    description:string(input.description,'独自の紹介文',600),
+    event_status:choice(input.event_status,STATUSES,'開催状況','scheduled'),
+    registration:choice(input.registration,['open','closed','unknown'],'募集状況','unknown'),
+    support,support_details:supportDetails,support_url:supportUrl,
+    support_deadline:supportDeadline?.original??null,support_deadline_at:supportDeadline?.utc??null
+  };
+}
+export function identityKey(event) {return event.url+'\n'+event.start_at;}
+export function validSlug(value){return typeof value==='string'&&/^event-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);}
+export function validVersion(value){return Number.isSafeInteger(value)&&value>0&&value<=1000000;}
+export function registrationStatus(e,now=Date.now()) {
+  if(e.event_status==='cancelled'||e.event_status==='completed'||e.event_status==='postponed')return 'closed';
+  if((e.deadline_at&&Date.parse(e.deadline_at)<=now)||Date.parse(e.end_at??e.start_at)<=now)return 'closed';
+  return e.registration;
+}
+export function supportStatus(e,now=Date.now()){
+  if(e.support!=='yes')return e.support==='no'?'none':'unknown';
+  if(e.event_status==='cancelled'||e.event_status==='completed'||e.event_status==='postponed'||Date.parse(e.end_at??e.start_at)<=now||(e.support_deadline_at&&Date.parse(e.support_deadline_at)<=now))return 'closed';
+  return e.support_deadline_at?'deadline_future':'unknown';
+}
+export function transitionAllowed(action,state,hasPublished) {
+  if(action==='approve'||action==='reject')return state==='REVIEW';
+  if(action==='unpublish')return hasPublished;
+  return false;
+}
+// Explicit public allowlist even if a future internal writer adds other fields.
+export function publicEvent(row,now=Date.now()){
+  if(!row||!validSlug(row.slug))throw Error('invalid public row');
+  const e=validateEvent(JSON.parse(row.payload));
+  return {...e,slug:row.slug,verified_at:row.published_at,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
+}

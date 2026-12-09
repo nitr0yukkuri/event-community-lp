@@ -1,0 +1,20 @@
+name = "event-community-publisher"
+main = "index.mjs"
+compatibility_date = "2026-12-09"
+workers_dev = true
+preview_urls = false
+
+[vars]
+DISCORD_APPLICATION_ID = "REPLACE_APPLICATION_ID"
+DISCORD_GUILD_ID = "REPLACE_GUILD_ID"
+PUBLISHER_CHANNEL_IDS = "REPLACE_CHANNEL_ID"
+PUBLISHER_ROLE_IDS = "REPLACE_ROLE_ID"
+PUBLISHER_ENABLED = "false"
+
+[[d1_databases]]
+binding = "EVENTS_DB"
+database_name = "event-community-catalog"
+database_id = "REPLACE_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Set DISCORD_PUBLIC_KEY as a Wrangler secret. No bot token required at runtime.
