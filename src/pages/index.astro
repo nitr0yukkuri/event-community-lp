@@ -3,6 +3,7 @@ const code = import.meta.env.PUBLIC_DISCORD_INVITE_CODE || '';
 const invite = /^[A-Za-z0-9-]{2,64}$/.test(code) ? 'https://discord.gg/' + code : '';
 import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, faq } from '../lib/seo.mjs';
 const seo = siteConfig(import.meta.env.PUBLIC_SITE_URL, import.meta.env.PUBLIC_INDEXABLE, code);
+const schemaJson = seo.indexable ? JSON.stringify(websiteSchema(seo.url)).replaceAll('<', '\\u003c') : '';
 const categories = [
   ['01','CONFERENCE','カンファレンス','ソフトウェア開発、Web、クラウドなどの技術カンファレンスの開催・参加募集情報。'],
   ['02','HACKATHON','ハッカソン','学生向け・一般向けのハッカソンやチーム開発イベントを見つける。'],
@@ -28,7 +29,7 @@ const categories = [
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content={TITLE} />
 <meta name="twitter:description" content={DESCRIPTION} />
-{seo.indexable && <script type="application/ld+json" is:inline set:html={JSON.stringify(websiteSchema(seo.url)).replace(/</g, '\\u003c')} />}
+{seo.indexable && <script type="application/ld+json" is:inline set:html={schemaJson}></script>}
 <meta name="theme-color" content="#101311" />
 <title>{TITLE}</title>
 </head>
