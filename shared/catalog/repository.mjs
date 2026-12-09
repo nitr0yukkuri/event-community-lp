@@ -85,7 +85,7 @@ export function catalog(db){return {
   return (r.results??[]).map(row=>publicEvent(row,now));
  },
  async sitemapRows(){
-  const r=await stmt(primary(db),'SELECT slug,published_at FROM public_events WHERE json_extract(payload,'$.description') IS NOT NULL ORDER BY slug LIMIT 10001').all();
+  const r=await stmt(primary(db),"SELECT slug,published_at FROM public_events WHERE json_extract(payload,'$.description') IS NOT NULL ORDER BY slug LIMIT 10001").all();
   if((r.results??[]).length>10000)throw Error('sitemap partition required');
   return r.results??[];
  }
