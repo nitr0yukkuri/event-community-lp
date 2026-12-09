@@ -1,3 +1,5 @@
+import {interpret,intentQuery} from '../search/intent.mjs';
+import {PREFECTURES,jstDate} from '../mcp/contract.mjs';
 import {categoryContent,guidePath,breadcrumbSchema} from '../../src/lib/editorial.mjs';
 import {TAGS,AUDIENCES} from './taxonomy.mjs';
 import {catalog} from './repository.mjs';
@@ -45,7 +47,7 @@ function listOptions(url,fixed={}){
  const p=baseQuery(url);
  if([...p.keys()].some(k=>p.getAll(k).length!==1))return null;
  for(const [k,v] of [...p])if(v==='')p.delete(k);
- const keys=['category','support','when','page','region','format','tag','audience','fee','networking','q','sort'];
+ const keys=['category','support','when','page','region','format','tag','audience','fee','networking','q','sort','country','prefecture','travelSupport','vocationalEligible','startDate','endDate'];
  if([...p.keys()].some(k=>!keys.includes(k)||p.getAll(k).length!==1))return null;
  if((fixed.category&&p.has('category')&&p.get('category')!==fixed.category)||(fixed.region&&p.has('region')&&p.get('region')!==fixed.region)||(fixed.format&&p.has('format')&&p.get('format')!==fixed.format))return null;
  const category=fixed.category??p.get('category')??null;
@@ -55,12 +57,15 @@ function listOptions(url,fixed={}){
  if((category!==null&&!CATEGORIES.includes(category))||!['upcoming','past','all'].includes(when)||!/^[1-9]\d{0,3}$/.test(pageNum)||Number(pageNum)>1000||(p.has('support')&&!['yes','deadline_future'].includes(p.get('support'))))return null;
  const region=fixed.region??p.get('region'),format=fixed.format??p.get('format'),tag=p.get('tag'),audience=p.get('audience'),fee=p.get('fee'),networking=p.get('networking'),q=p.get('q'),sort=p.get('sort')??'date';
  if((region!==null&&region!=='kansai')||(format!==null&&!['online','offline','hybrid'].includes(format))||(tag!==null&&!Object.hasOwn(TAGS,tag))||(audience!==null&&!Object.hasOwn(AUDIENCES,audience))||(fee!==null&&!['free','paid'].includes(fee))||(networking!==null&&networking!=='yes')||(q!==null&&(!q.trim()||q.length>80))||!['date','new','deadline'].includes(sort))return null;
- return {category,support:supportOnly,region,format,tag,audience,fee,networking,q,sort,when,page:Number(pageNum),offset:(Number(pageNum)-1)*PAGE_SIZE,limit:PAGE_SIZE+1};
+ const country=p.get('country'),prefecture=p.get('prefecture');if(country!==null&&country!=='JP'||prefecture!==null&&!PREFECTURES.includes(prefecture)||['travelSupport','vocationalEligible'].some(k=>p.has(k)&&p.get(k)!=='true'))return null;
+ let startFrom=null,startBefore=null;try{if(p.has('startDate'))startFrom=jstDate(p.get('startDate'));if(p.has('endDate'))startBefore=jstDate(p.get('endDate'));}catch{return null;}
+ if(startFrom&&startBefore&&startFrom>=startBefore)return null;
+ return {category,support:supportOnly,region,format,tag,audience,fee,networking,q,sort,country,prefecture,travelSupport:p.has('travelSupport')?true:null,vocationalEligible:p.has('vocationalEligible')?true:null,startFrom,startBefore,when,page:Number(pageNum),offset:(Number(pageNum)-1)*PAGE_SIZE,limit:PAGE_SIZE+1};
 }
 function pageLink(url,num){const p=baseQuery(url);if(num===1)p.delete('page');else p.set('page',String(num));return esc(canonicalPath(url.pathname)+(p.size?'?'+p.toString():''));}
-function listNav(){return '<nav class="filters"><a href="/events/">開催予定</a><a href="/events/?when=past">過去</a><a href="/conferences/">カンファレンス</a><a href="/hackathons/">ハッカソン</a><a href="/meetups/">勉強会</a><a href="/scholarships/">学生支援</a><a href="/events/kansai/">大阪・関西</a><a href="/events/online/">オンライン</a><a href="/events/?sort=new">新着</a><a href="/events/?sort=deadline">締切順</a></nav>';}
+function listNav(){return '<nav class="filters"><a href="/events/">開催予定</a><a href="/events/ai/">自然言語検索（試験）</a><a href="/events/?when=past">過去</a><a href="/conferences/">カンファレンス</a><a href="/hackathons/">ハッカソン</a><a href="/meetups/">勉強会</a><a href="/scholarships/">学生支援</a><a href="/events/kansai/">大阪・関西</a><a href="/events/online/">オンライン</a><a href="/events/?sort=new">新着</a><a href="/events/?sort=deadline">締切順</a></nav>';}
 function selectField(name,label,items,selected){return '<label>'+label+'<select name="'+name+'"><option value="">すべて</option>'+Object.entries(items).map(([k,v])=>'<option value="'+esc(k)+'"'+(k===selected?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>';}
-function filterForm(opts){return '<form class="search-form" action="/events/" method="get"><label>キーワード<input name="q" maxlength="80" value="'+esc(opts.q??'')+'" placeholder="イベント名・説明・主催者"></label>'+selectField('when','開催期間',{upcoming:'開催予定',past:'過去',all:'すべて'},opts.when)+selectField('category','形式',categoryLabels,opts.category)+selectField('format','開催形式',formats,opts.format)+selectField('region','地域',{kansai:'大阪・関西'},opts.region)+selectField('tag','技術',TAGS,opts.tag)+selectField('audience','対象',AUDIENCES,opts.audience)+selectField('fee','費用',{free:'無料',paid:'有料'},opts.fee)+selectField('sort','並び順',{date:'開催日',new:'新着',deadline:'募集締切'},opts.sort) +selectField('support','学生支援',{yes:'支援制度あり',deadline_future:'応募期限前（募集状況は要確認）'},opts.support===true?'yes':opts.support)+'<label><input type="checkbox" name="networking" value="yes"'+(opts.networking?' checked':'')+'> 懇親会あり</label><button type="submit">検索</button><a href="/events/">リセット</a></form>';}
+function filterForm(opts){return '<form class="search-form" action="/events/" method="get"><label>キーワード<input name="q" maxlength="80" value="'+esc(opts.q??'')+'" placeholder="イベント名・説明・主催者"></label>'+selectField('when','開催期間',{upcoming:'開催予定',past:'過去',all:'すべて'},opts.when)+selectField('category','形式',categoryLabels,opts.category)+selectField('format','開催形式',formats,opts.format)+selectField('region','地域',{kansai:'大阪・関西'},opts.region)+selectField('country','対象国',{JP:'日本（確認済み）'},opts.country)+selectField('prefecture','都道府県',Object.fromEntries(PREFECTURES.map(p=>[p,p])),opts.prefecture)+'<label>開催開始日（JST）<input type="date" name="startDate" value="'+esc(opts.startFrom?new Date(Date.parse(opts.startFrom)+9*3600000).toISOString().slice(0,10):'')+'"></label><label>開催開始日の上限（この日を含まない）<input type="date" name="endDate" value="'+esc(opts.startBefore?new Date(Date.parse(opts.startBefore)+9*3600000).toISOString().slice(0,10):'')+'"></label><label><input type="checkbox" name="travelSupport" value="true"'+(opts.travelSupport?' checked':'')+'> 交通費支援あり</label><label><input type="checkbox" name="vocationalEligible" value="true"'+(opts.vocationalEligible?' checked':'')+'> 専門学生が支援対象</label>'+selectField('tag','技術',TAGS,opts.tag)+selectField('audience','対象',AUDIENCES,opts.audience)+selectField('fee','費用',{free:'無料',paid:'有料'},opts.fee)+selectField('sort','並び順',{date:'開催日',new:'新着',deadline:'募集締切'},opts.sort) +selectField('support','学生支援',{yes:'支援制度あり',deadline_future:'応募期限前（募集状況は要確認）'},opts.support===true?'yes':opts.support)+'<label><input type="checkbox" name="networking" value="yes"'+(opts.networking?' checked':'')+'> 懇親会あり</label><button type="submit">検索</button><a href="/events/">リセット</a></form>';}
 function categoryIndex(env,path,rows){if(path==='/events/')return rows.length>0;const allow=(env.CATALOG_INDEX_CATEGORIES??'').split(',').map(x=>x.trim());return Object.hasOwn(categoryRoutes,path)&&allow.includes(path)&&rows.length>=3;}
 function editorialSection(path){const e=categoryContent[path];return e?'<section class="editorial-note"><h2>'+esc(e.heading)+'</h2><p>'+esc(e.text)+'</p><p><a href="'+guidePath(e.guide)+'">詳しい探し方・確認手順</a> ／ <a href="/about/">掲載方針</a></p></section>':'';}
 const crumbsFor=(title,path)=>[{name:SITE,path:'/'},...(path!=='/events/'&&path.startsWith('/events/')?[{name:'技術イベント一覧',path:'/events/'}]:[]),{name:title,path}];
@@ -123,4 +128,22 @@ export async function sitemapResponse(request,env,next){
   const xml=routes.map(path=>'<url><loc>'+esc(new URL(path,c.url).href)+'</loc></url>').concat(rows.map(row=>'<url><loc>'+esc(new URL(pathFor(row.slug),c.url).href)+'</loc><lastmod>'+esc(row.published_at)+'</lastmod></url>')).join('');
   return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+xml+'</urlset>',{headers:h});
  }catch{return new Response('Sitemap unavailable',{status:503,headers:headers('text/plain; charset=utf-8')});}
+}
+
+export async function naturalSearchPage(request,env){
+ const c=config(env,request);if(!c.enabled)return errorPage(404,'ページが見つかりません');
+ const title='自然言語で技術イベントを探す（試験）';
+ let formText='',analysis='';
+ if(request.method==='POST'){
+  const origin=request.headers.get('Origin');if(origin!==new URL(request.url).origin)return errorPage(403,'検索元が不正です');
+  if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return errorPage(415,'入力形式が不正です');
+  const reader=request.body?.getReader();if(!reader)return errorPage(400,'入力がありません');
+  let total=0,body='';const decoder=new TextDecoder();
+  try{while(true){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>4096){void reader.cancel().catch(()=>{});return errorPage(413,'入力が長すぎます');}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();}finally{reader.releaseLock();}
+  const params=new URLSearchParams(body);if(params.getAll('query').length!==1||[...params.keys()].some(k=>k!=='query'))return errorPage(400,'入力が不正です');
+  formText=params.get('query');const intent=interpret(formText);
+  analysis='<section aria-live="polite"><h2>検索条件の解釈</h2>'+ (intent.status==='ready'?'<p>条件を確認してから検索してください。元の入力は外部AIへ送信しません。</p><dl>'+Object.entries(intent.args).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl><p>対象国：日本と確認済みの公開イベント</p><a class="cta" href="/events/?'+esc(intentQuery(intent.args))+'">この条件で検索する</a>':'<p>条件を完全に解釈できませんでした。条件を勝手に緩和しません。</p><ul>'+intent.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>')+'</section>';
+ }
+ const content='<h1>'+title+'</h1><p>対応する条件をルールで抽出します。LLMは使用しません。未対応の条件があるときは通常検索・公式情報で確認してください。</p><form method="post" action="/events/ai/"><label for="query">探したいイベント</label><textarea id="query" name="query" rows="3" maxlength="240" required>'+esc(formText)+'</textarea><button type="submit">条件を確認する</button></form><p>例：来週大阪でGoの勉強会 ／ 交通費支援ありのカンファレンス</p>'+analysis+'<p><a href="/events/">通常検索へ戻る</a></p>';
+ return html(page({title,description:'日本語の検索条件を確認する試験機能',content,index:false,invite:c.invite}),{index:false});
 }
