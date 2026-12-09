@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   site-and-catalog:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       PUBLIC_DISCORD_INVITE_CODE: test-invite
@@ -35,7 +35,7 @@ jobs:
           name: site-test-results
           path: test-results
   graphics:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
