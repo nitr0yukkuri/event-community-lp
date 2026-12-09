@@ -16,7 +16,7 @@ export function calendar(events,origin){
   lines.push('BEGIN:VEVENT','UID:'+e.slug+'@'+host,'DTSTAMP:'+stamp(e.verified_at),'DTSTART:'+stamp(e.start_at));
   if(e.end_at)lines.push('DTEND:'+stamp(e.end_at));
   if(e.revision)lines.push('SEQUENCE:'+e.revision);
-  lines.push('SUMMARY:'+text(e.name),'DESCRIPTION:'+text([e.description,'公式情報: '+e.url,'確認日: '+e.verified_at].filter(Boolean).join('\n')),'URL:'+e.url);
+  lines.push('SUMMARY:'+text(e.name),'DESCRIPTION:'+text([e.description,'公式情報: '+e.url,'公式確認日: '+(e.source_checked_at??'未確認')].filter(Boolean).join('\n')),'URL:'+e.url);
   if(e.location)lines.push('LOCATION:'+text(e.location));
   lines.push('STATUS:'+(e.event_status==='cancelled'?'CANCELLED':e.event_status==='postponed'?'TENTATIVE':'CONFIRMED'),'END:VEVENT');
  }
@@ -30,5 +30,5 @@ export function rss(events,origin){
 export async function feed(request,env,type){
  const c=config(env,request),h={'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Type':type==='ics'?'text/calendar; charset=utf-8':'application/rss+xml; charset=utf-8'};
  if(!c.enabled||!c.url)return new Response('Not found',{status:404,headers:h});
- try{const rows=await catalog(env.EVENTS_DB).list({limit:200,when:'upcoming'});return new Response(type==='ics'?calendar(rows,c.url):rss(rows,c.url),{headers:h});}catch{return new Response('Unavailable',{status:503,headers:h});}
+ try{const rows=await catalog(env.EVENTS_DB).list({limit:200,when:'upcoming',sort:type==='rss'?'new':'date'});return new Response(type==='ics'?calendar(rows,c.url):rss(rows,c.url),{headers:h});}catch{return new Response('Unavailable',{status:503,headers:h});}
 }

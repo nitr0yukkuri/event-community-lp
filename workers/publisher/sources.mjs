@@ -25,13 +25,21 @@ async function boundedText(response){
  finally{reader.releaseLock();}
  return body;
 }
+export class SourceError extends Error {
+ constructor(code,retryable=false,retryAfterMs=0){super(code);this.code=code;this.retryable=retryable;this.retryAfterMs=retryAfterMs;}
+}
+export function retryDelay(value,now=Date.now()){
+ if(!value)return 0;
+ const n=/^\d+$/.test(value)?Number(value)*1000:Date.parse(value)-now;
+ return Number.isFinite(n)?Math.max(0,Math.min(86400000,n)):0;
+}
 export async function fetchOfficial(raw,policy,request=fetch){
- const url=allowedSource(raw,policy);
- const response=await request(url,{method:'GET',redirect:'manual',headers:{Accept:'text/html, application/xhtml+xml, application/json','User-Agent':'EventCommunityPublisher/0.1 (manual review)'},signal:AbortSignal.timeout(6000)});
- if(!response.ok)throw Error('upstream unavailable');
+ let url;try{url=allowedSource(raw,policy);}catch{throw new SourceError('invalid_source');}
+ let response;try{response=await request(url,{method:'GET',redirect:'manual',headers:{Accept:'text/html, application/xhtml+xml, application/json','User-Agent':'EventCommunityPublisher/0.1 (manual review)'},signal:AbortSignal.timeout(6000)});}catch{throw new SourceError('unavailable',true);}
+ if(!response.ok){void response.body?.cancel().catch(()=>{});throw new SourceError(response.status===429?'rate_limited':response.status===404?'not_found':response.status===401||response.status===403?'forbidden':response.status>=500?'unavailable':'unsupported',response.status===429||response.status>=500,retryDelay(response.headers.get('retry-after')));}
  const type=(response.headers.get('content-type')??'').toLowerCase().split(';')[0].trim();
- if(!['text/html','application/xhtml+xml','application/json','application/ld+json'].includes(type))throw Error('unsupported content type');
- return {url,text:await boundedText(response)};
+ if(!['text/html','application/xhtml+xml','application/json','application/ld+json'].includes(type))throw new SourceError('unsupported');
+ try{return {url,text:await boundedText(response)};}catch(e){throw new SourceError(e?.message==='source too large'?'too_large':'unavailable',e?.message!=='source too large');}
 }
 const short=(v,max=300)=>typeof v==='string'&&v.length<=max?v:null;
 const isEvent=v=>[v].flat().some(t=>typeof t==='string'&&/(^|\/)(Event|BusinessEvent|EducationEvent|SocialEvent|Festival)$/.test(t));
@@ -41,8 +49,9 @@ export function extractCandidates(body,source){
  const roots=[];
  if(/^\s*[\[{]/.test(body)){try{roots.push(JSON.parse(body));}catch{}}
  else{
+  const html=body.replace(/<!--[\s\S]*?-->/g,'');
   const re=/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;let match;let n=0;
-  while((match=re.exec(body))!==null&&n++<MAX_SCRIPTS){
+  while((match=re.exec(html))!==null&&n++<MAX_SCRIPTS){
    if(!/\btype\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json(?:\s|$))/i.test(match[1]))continue;
    try{roots.push(JSON.parse(match[2]));}catch{}
   }
@@ -51,8 +60,8 @@ export function extractCandidates(body,source){
  while(stack.length&&inspected++<300&&out.length<10){
   const {v,depth}=stack.pop();if(!v||typeof v!=='object'||depth>8)continue;
   if(Array.isArray(v)){for(const item of v.slice(0,50))stack.push({v:item,depth:depth+1});continue;}
-  if(isEvent(v['@type']))out.push({name:short(v.name),start:short(v.startDate,80),end:short(v.endDate,80),eventStatus:short(v.eventStatus),source});
-  if(v['@graph'])stack.push({v:v['@graph'],depth:depth+1});
+  if(isEvent(v['@type']))out.push({name:short(v.name),description:short(v.description,2000),start:short(v.startDate,80),end:short(v.endDate,80),eventStatus:short(v.eventStatus),source});
+  for(const key of ['@graph','mainEntity','itemListElement','item','subEvent'])if(v[key])stack.push({v:v[key],depth:depth+1});
  }
  return out;
 }

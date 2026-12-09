@@ -269,3 +269,24 @@ test('database rejects direct publication without a current full review',async()
  assert.throws(()=>sqlite.prepare("UPDATE events SET published_version=head_version,published_at=?,state='PUBLISHED' WHERE slug=?").run(new Date().toISOString(),v.slug),/publication review required/);
  }finally{sqlite.close();}
 });
+
+test('source errors preserve retry semantics and classification uses description',async()=>{
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]),url='https://events.example.net/conference';
+ await assert.rejects(fetchOfficial(url,policy,async()=>new Response('',{status:429,headers:{'Retry-After':'120'}})),e=>e.code==='rate_limited'&&e.retryable&&e.retryAfterMs===120000);
+ await assert.rejects(fetchOfficial(url,policy,async()=>new Response('',{status:404})),e=>e.code==='not_found'&&!e.retryable);
+ const parsed=extractCandidates('<!-- <script type="application/ld+json">{"@type":"Event","name":"Hidden"}</script> --><script type="application/ld+json">{"mainEntity":{"@type":"Event","name":"勉強会","description":"Kotlin と PHP"}}</script>',url);
+ assert.equal(parsed.length,1);assert.deepEqual(classifyOfficial(parsed[0]).tags,['kotlin','php']);
+});
+test('promotion receipt rejects changed inputs and survives candidate expiry',async()=>{
+ const {db,sqlite}=database();try{
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);let now=Date.now();
+ const s=discovery(db,{policy,enabled:true,clock:()=>now});
+ const a=await s.enqueue('https://events.example.net/conference');await s.complete(await s.claim(),{candidates:[{fields:{name:'Synthetic'}}]});
+ const [v]=await s.review(),ctx=context(),input=fixture();
+ const p=await s.promote(a.id,v.version,input,ctx);
+ await assert.rejects(s.promote(a.id,v.version,{...input,name:'different'},ctx),InputError);
+ await assert.rejects(s.promote(a.id,v.version,input,context()),InputError);
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM revision_evidence').get().n,1);
+ now+=8*86400000;await s.purgeExpired();assert.equal((await s.promote(a.id,v.version,input,ctx)).slug,p.slug);
+ }finally{sqlite.close();}
+});

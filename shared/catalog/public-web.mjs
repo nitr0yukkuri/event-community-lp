@@ -41,9 +41,11 @@ const baseQuery=url=>new URLSearchParams([...url.searchParams].filter(([k])=>!tr
 const categoryRoutes={'/conferences/':{category:'conference'},'/hackathons/':{category:'hackathon'},'/meetups/':{category:'meetup'},'/scholarships/':{support:true},'/events/kansai/':{region:'kansai'},'/events/online/':{format:'online'}};
 function listOptions(url,fixed={}){
  const p=baseQuery(url);
+ if([...p.keys()].some(k=>p.getAll(k).length!==1))return null;
  for(const [k,v] of [...p])if(v==='')p.delete(k);
  const keys=['category','support','when','page','region','format','tag','audience','fee','networking','q','sort'];
  if([...p.keys()].some(k=>!keys.includes(k)||p.getAll(k).length!==1))return null;
+ if((fixed.category&&p.has('category')&&p.get('category')!==fixed.category)||(fixed.region&&p.has('region')&&p.get('region')!==fixed.region)||(fixed.format&&p.has('format')&&p.get('format')!==fixed.format))return null;
  const category=fixed.category??p.get('category')??null;
  const supportOnly=fixed.support??(p.get('support')==='yes');
  const when=p.get('when')??'upcoming';
@@ -56,7 +58,7 @@ function listOptions(url,fixed={}){
 function pageLink(url,num){const p=baseQuery(url);if(num===1)p.delete('page');else p.set('page',String(num));return esc(canonicalPath(url.pathname)+(p.size?'?'+p.toString():''));}
 function listNav(){return '<nav class="filters"><a href="/events/">開催予定</a><a href="/events/?when=past">過去</a><a href="/conferences/">カンファレンス</a><a href="/hackathons/">ハッカソン</a><a href="/meetups/">勉強会</a><a href="/scholarships/">学生支援</a><a href="/events/kansai/">大阪・関西</a><a href="/events/online/">オンライン</a><a href="/events/?sort=new">新着</a><a href="/events/?sort=deadline">締切順</a></nav>';}
 function selectField(name,label,items,selected){return '<label>'+label+'<select name="'+name+'"><option value="">すべて</option>'+Object.entries(items).map(([k,v])=>'<option value="'+esc(k)+'"'+(k===selected?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>';}
-function filterForm(opts){return '<form class="search-form" action="/events/" method="get"><label>キーワード<input name="q" maxlength="80" value="'+esc(opts.q??'')+'" placeholder="イベント名・説明・主催者"></label>'+selectField('category','形式',categoryLabels,opts.category)+selectField('format','開催形式',formats,opts.format)+selectField('region','地域',{kansai:'大阪・関西'},opts.region)+selectField('tag','技術',TAGS,opts.tag)+selectField('audience','対象',AUDIENCES,opts.audience)+selectField('fee','費用',{free:'無料',paid:'有料'},opts.fee)+selectField('sort','並び順',{date:'開催日',new:'新着',deadline:'募集締切'},opts.sort)+'<label><input type="checkbox" name="support" value="yes"'+(opts.support?' checked':'')+'> 学生支援あり</label><label><input type="checkbox" name="networking" value="yes"'+(opts.networking?' checked':'')+'> 懇親会あり</label><button type="submit">検索</button><a href="/events/">リセット</a></form>';}
+function filterForm(opts){return '<form class="search-form" action="/events/" method="get"><label>キーワード<input name="q" maxlength="80" value="'+esc(opts.q??'')+'" placeholder="イベント名・説明・主催者"></label>'+selectField('when','開催期間',{upcoming:'開催予定',past:'過去',all:'すべて'},opts.when)+selectField('category','形式',categoryLabels,opts.category)+selectField('format','開催形式',formats,opts.format)+selectField('region','地域',{kansai:'大阪・関西'},opts.region)+selectField('tag','技術',TAGS,opts.tag)+selectField('audience','対象',AUDIENCES,opts.audience)+selectField('fee','費用',{free:'無料',paid:'有料'},opts.fee)+selectField('sort','並び順',{date:'開催日',new:'新着',deadline:'募集締切'},opts.sort)+'<label><input type="checkbox" name="support" value="yes"'+(opts.support?' checked':'')+'> 学生支援あり</label><label><input type="checkbox" name="networking" value="yes"'+(opts.networking?' checked':'')+'> 懇親会あり</label><button type="submit">検索</button><a href="/events/">リセット</a></form>';}
 function categoryIndex(env,path,rows){if(path==='/events/')return rows.length>0;const allow=(env.CATALOG_INDEX_CATEGORIES??'').split(',').map(x=>x.trim());return Object.hasOwn(categoryRoutes,path)&&allow.includes(path)&&rows.length>=3;}
 function discordCTA(invite){return invite?'<aside class="discord-cta"><h2>最新のイベント情報はDiscordで。</h2><p>新着イベントの共有や、参加者同士の交流はコミュニティへ。公式の参加申し込みは各イベントページで確認できます。</p><a class="cta" href="'+esc(invite)+'" rel="noopener noreferrer">Discordコミュニティに参加する ↗</a></aside>':'';}
 export async function summaryApi(request,env){const c=config(env,request);const h=headers('application/json; charset=utf-8');if(!c.enabled)return Response.json({error:'not found'},{status:404,headers:h});try{return Response.json(await catalog(env.EVENTS_DB).summary(),{headers:h});}catch{return Response.json({error:'unavailable'},{status:503,headers:h});}}
@@ -78,7 +80,7 @@ export async function listPage(request,env,fixed={}){
 }
 export function eventSchema(e,canonical){
  // Google's Event feature requires a real physical location and a specific event page.
- if(e.public_access!=='yes'||e.format==='online'||!e.venue_name||!e.street_address||!e.address_locality||!e.address_region||!e.address_country||!e.description||!canonical||e.event_status==='postponed')return null;
+ if(e.public_access!=='yes'||e.format!=='offline'||!e.venue_name||!e.street_address||!e.address_locality||!e.address_region||!e.address_country||!e.description||!canonical||e.event_status==='postponed')return null;
  const address={'@type':'PostalAddress',streetAddress:e.street_address,addressLocality:e.address_locality,addressRegion:e.address_region,addressCountry:e.address_country,...(e.postal_code?{postalCode:e.postal_code}:{})};
  const schema={'@context':'https://schema.org','@type':'Event',name:e.name,startDate:e.start,url:canonical,description:e.description,location:{'@type':'Place',name:e.venue_name,address},...(e.end?{endDate:e.end}:{}),...(e.organizer?{organizer:{'@type':'Organization',name:e.organizer}}:{})};
  if(e.event_status==='cancelled')schema.eventStatus='https://schema.org/EventCancelled';

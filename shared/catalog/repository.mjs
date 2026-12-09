@@ -47,6 +47,18 @@ export function catalog(db){return {
     return {slug,version:next,action:'edit'};
   });
  },
+ // Trusted editorial port; caller authenticates and authorizes the reviewer.
+ async confirmReview(slug,version,reviewedEvent,ctx){
+  target(slug,version);checkContext(ctx);const d=primary(db);
+  const current=await stmt(d,'SELECT e.id,e.head_version,e.state,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.slug=?',slug).first();
+  if(!current||current.state!=='REVIEW'||current.head_version!==version)throw new InputError('現在の確認待ち版を取得してください');
+  const e=requirePublishable(validateEvent(JSON.parse(current.payload)));
+  if(JSON.stringify(validateEvent(reviewedEvent))!==JSON.stringify(e))throw new InputError('プレビューと確認内容が一致しません');
+  const now=Date.now(),at=new Date(now).toISOString(),expires=new Date(now+15*60000).toISOString();
+  const result=await stmt(d,"INSERT INTO revision_reviews(event_id,version,actor_id,reviewed_at,expires_at) SELECT id,head_version,?,?,? FROM events WHERE id=? AND head_version=? AND state='REVIEW' ON CONFLICT(event_id,version,actor_id) DO UPDATE SET reviewed_at=excluded.reviewed_at,expires_at=excluded.expires_at RETURNING event_id",ctx.actorId,at,expires,current.id,version).first();
+  if(!result)throw new InputError('版が変更されました');
+  return {slug,version,expiresAt:expires};
+ },
  async action(action,slug,version,ctx){
   target(slug,version);const d=primary(db);
   return mutation(d,ctx,async()=>{
@@ -67,6 +79,10 @@ export function catalog(db){return {
     return {slug,version,action};
   });
  },
+ async emergencyUnpublish(slug,ctx){
+  if(!validSlug(slug))throw new InputError('イベントIDが不正です');const d=primary(db);
+  return mutation(d,ctx,async()=>{const row=await stmt(d,"UPDATE events SET published_version=NULL,published_at=NULL,state='UNPUBLISHED',updated_at=?,last_operation_id=?,last_actor_id=?,last_action='unpublish' WHERE slug=? AND published_version IS NOT NULL RETURNING head_version",time(),ctx.operationId,ctx.actorId,slug).first();if(!row)throw new InputError('公開中のイベントがありません');return {slug,version:row.head_version,action:'unpublish'};});
+ },
  async preview(slug){
   if(!validSlug(slug))throw new InputError('イベントIDが不正です');
   const r=await stmt(primary(db),'SELECT e.slug,e.state,e.head_version,e.published_version,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.slug=?',slug).first();
@@ -77,7 +93,7 @@ export function catalog(db){return {
   const r=await stmt(primary(db),"SELECT e.slug,e.head_version AS version,json_extract(r.payload,'$.name') AS name FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.state='REVIEW' ORDER BY e.updated_at,e.slug LIMIT 10").all();return r.results??[];
  },
  async stats(){
-  return await stmt(primary(db),"SELECT count(*) AS total,coalesce(sum(published_version IS NOT NULL),0) AS published,coalesce(sum(state='REVIEW'),0) AS review FROM events").first();
+  return await stmt(primary(db),"SELECT count(*) AS total,(SELECT count(*) FROM public_events) AS published,coalesce(sum(state='REVIEW'),0) AS review FROM events").first();
  },
  async get(slug){
   if(!validSlug(slug))return null;
@@ -91,7 +107,7 @@ export function catalog(db){return {
   const endExpr="coalesce(json_extract(payload,'$.end_at'),start_at)";
   if(when!=='all'){parts.push(endExpr+(when==='upcoming'?'>=':'<')+'?');args.push(new Date(now).toISOString());}
   if(when==='upcoming')parts.push("json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')");
-  if(category!==null){parts.push('category=?');args.push(category);}
+  if(category!==null){if(!['conference','hackathon','meetup','other'].includes(category))throw new InputError('カテゴリが不正です');parts.push('category=?');args.push(category);}
   if(support)parts.push("support_status='yes'");
   if(region!==null){if(region!=='kansai')throw new InputError('地域が不正です');parts.push("json_extract(payload,'$.address_region') IN ('大阪府','京都府','兵庫県','奈良県','滋賀県','和歌山県') AND json_extract(payload,'$.format') != 'online'");}
   if(format!==null){if(!['online','offline','hybrid'].includes(format))throw new InputError('開催形式が不正です');parts.push("json_extract(payload,'$.format')=?");args.push(format);}
@@ -101,8 +117,9 @@ export function catalog(db){return {
   if(networking!==null){if(networking!=='yes')throw new InputError('交流条件が不正です');parts.push("json_extract(payload,'$.networking')='yes'");}
   if(q!==null){if(typeof q!=='string'||q.length>80||!q.trim())throw new InputError('検索語が不正です');parts.push("instr(lower(coalesce(json_extract(payload,'$.name'),'')||' '||coalesce(json_extract(payload,'$.description'),'')||' '||coalesce(json_extract(payload,'$.organizer'),'')),lower(?))>0");args.push(q.trim());}
   if(!['date','new','deadline'].includes(sort))throw new InputError('並び順が不正です');
-  const order=sort==='new'?'published_at DESC':sort==='deadline'?'deadline_at IS NULL ASC,deadline_at ASC':('start_at '+(when==='upcoming'?'ASC':'DESC'));
+  const order=sort==='new'?'published_at DESC':sort==='deadline'?"CASE WHEN deadline_at IS NULL OR deadline_at<=? THEN 1 ELSE 0 END, deadline_at ASC":('start_at '+(when==='upcoming'?'ASC':'DESC'));
   const where=parts.length?' WHERE '+parts.join(' AND '):'';
+   if(sort==='deadline')args.push(new Date(now).toISOString());
   const r=await stmt(primary(db),SELECT_PUBLIC+where+' ORDER BY '+order+',slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
   return (r.results??[]).map(row=>publicEvent(row,now));
  },

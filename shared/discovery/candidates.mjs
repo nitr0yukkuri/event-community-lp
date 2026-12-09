@@ -22,6 +22,12 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
    if(!row)throw new InputError('candidate capacity exceeded');
    return {...row,created:row.id===id};
   },
+  // Explicit refresh is rate-limited and never overwrites an active review.
+  async refresh(id,version){
+   if(!enabled)throw new InputError('discovery disabled');
+   const now=clock(),at=iso(now);
+   return Boolean(await q(d,"UPDATE discovery_candidates SET state='DETECTED',version=version+1,attempts=0,available_at=?,updated_at=?,expires_at=?,error_code=NULL,result_json=NULL,promoted_event_id=NULL WHERE id=? AND version=? AND state IN ('FAILED','REJECTED','PROMOTED') AND updated_at<=? RETURNING id",at,at,iso(now+TTL),id,version,iso(now-3600000)).first());
+  },
   async claim(){
    if(!enabled)return null;
    const now=clock(),at=iso(now),lease=crypto.randomUUID();
@@ -33,10 +39,10 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
    if(typeof body!=='string'||body.length>24000)throw new InputError('candidate result too large');
    return Boolean(await q(d,"UPDATE discovery_candidates SET state='REVIEW',result_json=?,error_code=NULL,lease_id=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND lease_id=? AND state='PROCESSING' AND lease_until>? AND expires_at>? RETURNING id",body,at,job.id,job.version,job.lease_id,at,at).first());
   },
-  async fail(job,code,retryable=false){
+  async fail(job,code,retryable=false,retryAfterMs=0){
    const now=clock(),at=iso(now),retry=retryable&&job.attempts<MAX_ATTEMPTS;
-   const reason=['unavailable','no_event','ambiguous','invalid_source','attempt_limit'].includes(code)?code:'unavailable';
-   return Boolean(await q(d,"UPDATE discovery_candidates SET state=?,error_code=?,available_at=?,lease_id=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND lease_id=? AND state='PROCESSING' AND lease_until>? AND expires_at>? RETURNING id",retry?'DETECTED':'FAILED',reason,iso(now+Math.min(3600000,60000*2**job.attempts)),at,job.id,job.version,job.lease_id,at,at).first());
+   const reason=['unavailable','no_event','ambiguous','invalid_source','attempt_limit','rate_limited','not_found','forbidden','unsupported','too_large','result_too_large'].includes(code)?code:'unavailable';
+   return Boolean(await q(d,"UPDATE discovery_candidates SET state=?,error_code=?,available_at=?,lease_id=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND lease_id=? AND state='PROCESSING' AND lease_until>? AND expires_at>? RETURNING id",retry?'DETECTED':'FAILED',reason,iso(now+Math.max(Math.min(3600000,60000*2**job.attempts),Math.min(86400000,Math.max(0,Number(retryAfterMs)||0)))),at,job.id,job.version,job.lease_id,at,at).first());
   },
   async review(limit=20){
    if(!Number.isSafeInteger(limit)||limit<1||limit>50)throw new InputError('invalid limit');
@@ -72,9 +78,10 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
    const saved=await replay();if(!saved)throw new InputError('candidate changed or expired');return {...saved,replayed:false};
   },
   async reject(id,version){
-   return Boolean(await q(d,"UPDATE discovery_candidates SET state='REJECTED',result_json=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND state='REVIEW' RETURNING id",iso(clock()),id,version).first());
+   return Boolean(await q(d,"UPDATE discovery_candidates SET state='REJECTED',result_json=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND state='REVIEW' AND expires_at>? RETURNING id",iso(clock()),id,version,iso(clock())).first());
   },
   async purgeExpired(){
+   await q(d,'DELETE FROM revision_reviews WHERE expires_at<=?',iso(clock())).run();
    const result=await q(d,'DELETE FROM discovery_candidates WHERE id IN (SELECT id FROM discovery_candidates WHERE expires_at<=? ORDER BY expires_at LIMIT 100)',iso(clock())).run();return result.meta?.changes??0;
   }
  };
