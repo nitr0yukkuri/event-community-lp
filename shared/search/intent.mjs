@@ -14,6 +14,7 @@ export function interpret(raw,now=Date.now()){
  // Explicitly reject negation, OR, exclusive eligibility, dates/deadlines, amounts,
  // CfP and social fee before matching overlapping positive words.
  if(/(?:または|もしくは|どちらか|\bOR\b|以外|除外|不要|なし|ない|じゃない|ではない|限定|だけ|のみ|必須でない|登壇|\bCfP\b|スタッフ|懇親会.{0,8}(?:無料|有料|円)|(?:無料|有料).{0,8}懇親会|\d[\d,]*\s*(?:円|万円)|支援額|今月|来月|再来週|週末|\d{1,4}[年月日/]|締切.{0,8}(?:今日|明日|来週|今週))/iu.test(s))return {version:INTENT_VERSION,status:'clarify',args:{},reasons:['否定・OR・限定条件・登壇募集・金額・複雑な期間などは公式情報で個別に確認してください。条件を緩和して検索しません。']};
+ if(/専門(?:学校)?学生?でも(?:応募|参加|対象)/u.test(s)&&!/(?:支援|スカラシップ|補助|助成)/u.test(s))return {version:INTENT_VERSION,status:'clarify',args:{},reasons:['専門学校生の一般参加資格は検索条件として未対応です。公式募集要項を確認してください。']};
  take('vocationalEligible',true,/専門(?:学校)?学生?でも(?:応募|支援対象|対象)|専門学生(?:の)?(?:支援|スカラシップ)(?:対象)?/gu);
  take('travelSupport',true,/交通費(?:の)?(?:支援|補助|助成)(?:あり|付き)?/gu);
  take('support','deadline_future',/学生支援(?:の)?(?:応募)?期限前/gu);

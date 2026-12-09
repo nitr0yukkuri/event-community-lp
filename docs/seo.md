@@ -45,3 +45,6 @@ Six evergreen guides and a guide hub provide direct answers, comparison criteria
 - Verify Google Search Console ownership and its generative AI inclusion/performance settings where available. Verify Bing Webmaster Tools ownership and AI Performance citations. https://blogs.bing.com/webmaster/2026/2/Introducing-AI-Performance-in-Bing-Webmaster-Tools-Public-Preview/
 - GEO experiment validation now separates model, region, language, search setting and experiment; exact-origin citations, repeated trial deduplication, question-level averaging and factual error evaluation. No measurements until launch.
 - Do not add llms.txt or special markup merely to claim AI optimization; prioritize useful publicly verified content and crawlability. No ranking or citation guarantee.
+
+## First-hand and primary source editorial evidence
+The student support guide includes dated closed recruitment examples from SRE Kaigi and ABEMA, and an official CloudNative Days student LT record. They are editorial comparisons, not current open listings; no automatic D1 seeding or approval bypass. The organizer's published Qiita article and official session page are linked. After a verified canonical site is launched, the article author may add a relevant reference to the matching guide/catalog. No external article or profile edited and no backlink claimed. See docs/launch-distribution.md.

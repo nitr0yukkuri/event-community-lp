@@ -5,6 +5,7 @@ workers_dev = false
 preview_urls = false
 [vars]
 MCP_ENABLED = "false"
+MCP_RELEASE_APPROVED = "false"
 CATALOG_ENABLED = "false"
 PUBLIC_INDEXABLE = "false"
 PUBLIC_SITE_URL = ""

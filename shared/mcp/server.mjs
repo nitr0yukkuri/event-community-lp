@@ -27,14 +27,15 @@ export async function executeTool(name,args,db,origin){
 }
 export async function handleMcp(req,env){
  const url=new URL(req.url);const site=siteConfig(env.PUBLIC_SITE_URL,env.PUBLIC_INDEXABLE,env.PUBLIC_DISCORD_INVITE_CODE);
- if(env.MCP_ENABLED!=='true'||env.CATALOG_ENABLED!=='true'||!site.indexable||!env.EVENTS_DB)return plain(404);
+ if(env.MCP_ENABLED!=='true'||env.MCP_RELEASE_APPROVED!=='true'||env.CATALOG_ENABLED!=='true'||!site.indexable||!env.EVENTS_DB)return plain(404);
  let host;try{host=new URL(env.MCP_PUBLIC_ORIGIN);if(host.protocol!=='https:'||host.origin!==env.MCP_PUBLIC_ORIGIN||url.origin!==host.origin)return plain(404);}catch{return plain(404);}
+ if(req.headers.has('host')&&req.headers.get('host')!==host.host)return plain(403);
  if(url.pathname!=='/mcp'||url.search)return plain(404);
  const origin=req.headers.get('Origin');
  // Native/server clients generally omit Origin; browser origins require exact opt-in.
  if(origin!==null&&!String(env.MCP_ALLOWED_ORIGINS??'').split(',').map(x=>x.trim()).filter(Boolean).includes(origin))return plain(403);
  if(req.method!=='POST')return plain(405,{Allow:'POST'});
- if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return plain(415);
+ if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return plain(415);
  const accept=req.headers.get('accept')??'';if(!accept.split(',').some(x=>x.trim().split(';')[0]==='application/json')||!accept.split(',').some(x=>x.trim().split(';')[0]==='text/event-stream'))return plain(406);
  if(req.headers.has('Mcp-Session-Id'))return plain(400);
  const protocol=req.headers.get('MCP-Protocol-Version');if(protocol&&!PROTOCOLS.includes(protocol))return err(null,-32600,'Unsupported protocol version',400);

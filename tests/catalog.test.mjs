@@ -374,7 +374,7 @@ test('MCP read-only protocol and public projection lifecycle',async()=>{
  const {db,sqlite}=database();try{
  const c=catalog(db),v=await c.add(fixture({tags:['go'],travel_support:'yes',vocational_eligible:'yes'}),context());
  const limiter={limit:async()=>({success:true})};
- const env={...envFor(db),MCP_ENABLED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
+ const env={...envFor(db),MCP_ENABLED:'true',MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
  const call=(method,params={},extra={},id=1)=>handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream',...extra},body:JSON.stringify({jsonrpc:'2.0',id,method,params})}),env);
  const hello=await (await call('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}})).json();assert.equal(hello.result.protocolVersion,'2025-11-25');
  const list=await (await call('tools/list')).json();assert.equal(list.result.tools.length,3);
@@ -393,4 +393,16 @@ test('MCP read-only protocol and public projection lifecycle',async()=>{
 test('MCP input dates and limits fail closed',()=>{
  assert.equal(jstDate('2027-01-01'),'2026-12-31T15:00:00.000Z');assert.throws(()=>jstDate('2027-02-30'));
  for(const x of [{limit:100},{page:21},{travelSupport:false},{prefecture:'大阪'},{q:" "},{startDate:'2027-02-01',endDate:'2027-01-01'}])assert.throws(()=>validateArgs('search_events',x));
+});
+
+import {naturalSearchPage} from '../shared/catalog/public-web.mjs';
+test('natural language preview never silently relaxes unsupported constraints or enables by default',async()=>{
+ const {db,sqlite}=database();try{
+ const env={...envFor(db),NATURAL_SEARCH_ENABLED:'true'};
+ const post=q=>new Request('https://community.example.net/events/ai/',{method:'POST',headers:{Origin:'https://community.example.net','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({query:q})});
+ assert.equal((await naturalSearchPage(req('/events/ai/'),envFor(db))).status,404);
+ const yes=await naturalSearchPage(post('大阪でGoの勉強会'),env);assert.equal(yes.status,200);assert.match(yes.headers.get('X-Robots-Tag'),/noindex/);assert.match(await yes.text(),/country=JP/);
+ const no=await naturalSearchPage(post('学生限定のハッカソン'),env);assert.doesNotMatch(await no.text(),/この条件で検索する/);
+ const xss=await naturalSearchPage(post('<script>alert(1)</script>'),env);assert.doesNotMatch(await xss.text(),/<script>alert/);
+ }finally{sqlite.close();}
 });
