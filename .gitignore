@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.astro/
+public/wasm/
+graphics/target/
+playwright-report/
+test-results/
+.wrangler/
+.env
+.env.*
+!.env.example
+.dev.vars
