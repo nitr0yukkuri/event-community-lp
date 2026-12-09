@@ -37,3 +37,11 @@ Static guides and server-rendered approved event pages provide indexable text, d
 
 ## GEO editorial layer
 Six evergreen guides and a guide hub provide direct answers, comparison criteria and internal links. Guides are not current event listings and synthetic examples are labelled. The public catalog includes category-specific explanations and visible official source links; no internal field-evidence URLs or candidate data are exposed. BreadcrumbList describes visible guide navigation and event hierarchy; it is not an AI-ranking feature. Keep category indexing opt-in and do not seed fake records. Google official guide: https://developers.google.com/search/docs/fundamentals/ai-optimization-guide
+
+## AI search launch gate and measurement (#13 #14)
+- OpenAI OAI-SearchBot supports search discovery; GPTBot is a separate training preference. Existing robots policy remains unchanged; decide training policy explicitly before launch. https://developers.openai.com/api/docs/bots
+- Check Googlebot, Bingbot, OAI-SearchBot and PerplexityBot in Cloudflare AI Crawl Control, bot policies and WAF. Use verified bot signals or official published IP ranges, not user-agent-only security exemptions. Maintain rate limits and do not expose previews. https://developers.cloudflare.com/ai-crawl-control/features/manage-ai-crawlers/
+- Confirm canonical domain and redirects, noindex headers for preview and unpublished records, sitemap and real crawler HTTP responses. The operator diagnostic is not proof of indexing. No Cloudflare account settings have been changed.
+- Verify Google Search Console ownership and its generative AI inclusion/performance settings where available. Verify Bing Webmaster Tools ownership and AI Performance citations. https://blogs.bing.com/webmaster/2026/2/Introducing-AI-Performance-in-Bing-Webmaster-Tools-Public-Preview/
+- GEO experiment validation now separates model, region, language, search setting and experiment; exact-origin citations, repeated trial deduplication, question-level averaging and factual error evaluation. No measurements until launch.
+- Do not add llms.txt or special markup merely to claim AI optimization; prioritize useful publicly verified content and crawlability. No ranking or citation guarantee.

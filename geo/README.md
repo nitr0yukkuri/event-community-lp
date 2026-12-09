@@ -1,9 +1,10 @@
-# AI Search Visibility Benchmark
+# AI search visibility experiments
+Use the 30 non-branded questions in questions.json in independent fresh conversations under comparable conditions. No automated mass querying, no personal chat exports and no fabricated citations.
 
-30 non-branded Japanese questions in questions.json. Run manually after the real site is public and indexed. Use new conversations under comparable conditions; record actual results and verification date. Do not add this site's brand to non-branded questions or publish fake mentions.
+JSONL record: questionId, experimentId, engine, model, region, language, searchEnabled (boolean), measuredAt (ISO timestamp), trial (positive integer), mentioned, recommended, cited (booleans), citationUrls (array of actual cited HTTPS URLs, including third-party sources if desired), accuracy (correct / incorrect / unknown / not_applicable). cited means at least one actual citation matches the exact canonical origin. Check that URLs genuinely appeared in the answer; the script cannot verify that fact. Compare factual claims against official sources, not mere presence of a citation. Keep repeated trials consistent; each question contributes equally to mention/recommendation/citation rates. Accuracy is measured across assessed trials only. Report sample size, question coverage and cohorts separately. Do not compare incomplete cohorts as if equivalent.
 
-Each JSONL record: questionId, engine, measuredAt (ISO timestamp), searchEnabled (boolean), mentioned, recommended, cited (booleans), citationUrls (array of URLs actually citing this site; verify hostname manually). Record product/model/version/region where appropriate in separate non-personal notes. Use citationUrls only for verified citations to the production site; the script validates shape, not factual truth. Do not export user-identifying conversation history.
+Usage: npm run geo:report -- geo-results.local.jsonl https://your-domain.example/
 
-Usage: npm run geo:report -- geo-results.local.jsonl
+No real results are included. Run after public launch and indexing. Capture baseline before changes and repeat comparable trials after changes. Use Search Console and Bing Webmaster Tools AI Performance when ownership is verified and features are available. Citation, referral, invitation clicks and actual joins are separate outcomes.
 
-No measurements exist yet. Compare only comparable cohorts; report sample sizes. Search impressions, click-throughs, invite link clicks, and actual joins are distinct. Do not infer causality from counts. Use Search Console and Bing Webmaster Tools when operator verifies ownership. Terms and availability vary by provider. Avoid automated mass querying.
+Operator-only diagnostic: npm run geo:probe -- https://your-domain.example/ . This checks public HTTP, canonical, robots/sitemap and HTML; it cannot verify actual crawler access, index inclusion, WAF treatment or citation. Verify real bot requests in Cloudflare logs and vendor webmaster tools. Never allow access by user-agent alone.
