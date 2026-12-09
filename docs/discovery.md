@@ -19,3 +19,6 @@ Apply migration 0003 before enabling the discovery worker; it uses the same cata
 
 ## Local integration test
 `npm run test:d1` uses Wrangler local migrations and getPlatformProxy against a disposable workerd D1 binding. It validates candidate→review→promotion→approval→public HTML/search/sitemap→unpublish. This is not a deployed Pages route test, Discord integration or production database test. No real event data or remote credentials are used.
+
+## Review hardening
+Migration 0004 fails closed: legacy publications without explicit listing_permission=yes are hidden. Every new approval requires a trusted reviewer to confirm the complete current snapshot (15 minute receipt, same actor) using catalog.confirmReview; the existing Discord commands cannot do this yet and must not be enabled for approval. The adapter must authorize the reviewer; the library is not a public authentication endpoint. Candidate promotion saves a restricted source snapshot and operation receipt. Source snapshots/receipts require retention review before production. Partial edits preserve omitted fields; explicit new confirmation is required for reapproval. Emergency unpublish is an internal port.

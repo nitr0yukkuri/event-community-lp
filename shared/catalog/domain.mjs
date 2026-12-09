@@ -25,6 +25,9 @@ export function officialUrl(raw,required=true) {
   const host=url.hostname.toLowerCase().replace(/\.$/,'');
   if(url.protocol!=='https:'||url.username||url.password||url.port||!host.includes('.')||/^\d+\.\d+\.\d+\.\d+$/.test(host)||host.includes(':')||host.endsWith('.local')||host.endsWith('.localhost')||host.endsWith('.internal')||host.endsWith('.test')||host.endsWith('.invalid')||host==='localhost')fail('公開HTTPS公式URLを指定してください');
   if(['discord.gg','discord.com','cdn.discordapp.com','media.discordapp.net'].includes(host)||[...url.searchParams.keys()].some(k=>/^(?:token|access_token|auth|authorization|signature|sig|key|api_key|password|session|invite|code|credential|expires|x-amz-.+|x-goog-.+)$/i.test(k)))fail('限定・認証付きURLは公開できません');
+  if(url.hash&&/(?:token|auth|secret|signature|password|invite|access)[=:]/i.test(url.hash))fail('限定URLは公開できません');
+  if(/\/(?:private|invite|secret|token|auth|share-token)(?:\/|$)/i.test(url.pathname))fail('限定URLは公開できません');
+  url.hash='';
   return url.href;
 }
 export function instant(raw,label,required=false) {
@@ -61,8 +64,9 @@ export function validateEvent(input) {
   const axes=Object.fromEntries(Object.entries(AXES).map(([k,values])=>[k,choice(input[k],values,k,'unknown')]));
   if(support!=='yes'&&['travel_support','lodging_support','ticket_support','vocational_eligible'].some(k=>axes[k]==='yes'))fail('学生支援の情報が矛盾しています');
   const checked=instant(input.source_checked_at,'公式情報確認日時');
+  const listing_permission=choice(input.listing_permission,['yes','no','unknown'],'外部掲載許可','unknown');
   return {
-    tags,audiences,...axes,source_checked_at:checked?.original??null,
+    tags,audiences,...axes,listing_permission,source_checked_at:checked?.original??null,
     name,url,start:start.original,start_at:start.utc,end:end?.original??null,end_at:end?.utc??null,
     deadline:deadline?.original??null,deadline_at:deadline?.utc??null,
     category:choice(input.category,CATEGORIES,'カテゴリ'),format,location,
@@ -78,6 +82,11 @@ export function validateEvent(input) {
     support_deadline:supportDeadline?.original??null,support_deadline_at:supportDeadline?.utc??null
   };
 }
+export function requirePublishable(e,now=Date.now()){
+ if(e.listing_permission!=='yes'||!e.source_checked_at||Date.parse(e.source_checked_at)>now+60000)fail('外部掲載可否と公式情報確認日時を確定してください');
+ return e;
+}
+export function validActorId(s){return typeof s==='string'&&/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(s);}
 export function identityKey(event) {const u=new URL(event.url);u.hash='';for(const key of [...u.searchParams.keys()])if(/^utm_/i.test(key)||['gclid','fbclid'].includes(key.toLowerCase()))u.searchParams.delete(key);return u.href+'\n'+event.start_at;}
 export function validSlug(value){return typeof value==='string'&&/^event-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);}
 export function validVersion(value){return Number.isSafeInteger(value)&&value>0&&value<=1000000;}
@@ -101,5 +110,5 @@ export function eventPhase(e,now=Date.now()){if(['cancelled','postponed','comple
 export function publicEvent(row,now=Date.now()){
   if(!row||!validSlug(row.slug))throw Error('invalid public row');
   const e=validateEvent(JSON.parse(row.payload));
-  return {...e,slug:row.slug,verified_at:row.published_at,published_at:row.published_at,event_phase:eventPhase(e,now),revision:row.published_version??null,stale:!Number.isFinite(Date.parse(row.published_at))||now-Date.parse(row.published_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
+  return {...e,slug:row.slug,verified_at:row.published_at,published_at:row.published_at,event_phase:eventPhase(e,now),revision:row.published_version??null,stale:!Number.isFinite(Date.parse(e.source_checked_at))||now-Date.parse(e.source_checked_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
 }

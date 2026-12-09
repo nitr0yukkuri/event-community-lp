@@ -8,16 +8,17 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
  return {db,sqlite};
 }
-const fixture=(changes={})=>({name:'Synthetic conference',url:'https://events.example.net/conference',start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'offline',location:'大阪府',description:'Synthetic description for testing',venue_name:'Test Venue',street_address:'1-2-3',address_locality:'大阪市',address_region:'大阪府',address_country:'JP',public_access:'yes',support:'yes',support_url:'https://events.example.net/support',support_deadline:'2089-12-20T23:59+09:00',registration:'open',...changes});
+const fixture=(changes={})=>({name:'Synthetic conference',url:'https://events.example.net/conference',start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'offline',location:'大阪府',description:'Synthetic description for testing',venue_name:'Test Venue',street_address:'1-2-3',address_locality:'大阪市',address_region:'大阪府',address_country:'JP',public_access:'yes',listing_permission:'yes',source_checked_at:'2025-01-01T10:00+09:00',support:'yes',support_url:'https://events.example.net/support',support_deadline:'2089-12-20T23:59+09:00',registration:'open',...changes});
 const actor='123456789012345678';
 let id=0;const context=()=>({operationId:String(223456789012345678n+BigInt(++id)),actorId:actor});
 const envFor=db=>({EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-code'});
+const approve=async(c,slug,version,ctx)=>{const v=await c.preview(slug);if(v.version!==version)throw new InputError('version');await c.confirmReview(slug,version,v.event,ctx);return c.action('approve',slug,version,ctx);};
 const req=path=>new Request('https://community.example.net'+path);
 test('input rejects unsafe URLs, invalid calendar dates, conflicts and unknown values',()=>{
  for(const u of ['http://example.net','https://localhost','https://127.0.0.1','https://a.internal','https://user:password@example.net','javascript:alert(1)'])assert.throws(()=>officialUrl(u),InputError);
@@ -43,7 +44,7 @@ test('revision and publish lifecycle: draft invisible, edit preserves public rev
  assert.equal((await c.add(fixture(),addCtx)).replayed,true);
  assert.equal((await c.stats()).total,1);
  await assert.rejects(c.add(fixture(),context()),InputError);
- const approved=await c.action('approve',created.slug,1,context());assert.equal(approved.version,1);
+ const approved=await approve(c,created.slug,1,context());assert.equal(approved.version,1);
  assert.equal((await c.get(created.slug)).name,'Synthetic conference');
  await c.edit(created.slug,1,fixture({name:'Edited'}),context());
  assert.equal((await c.get(created.slug)).name,'Synthetic conference');
@@ -51,7 +52,7 @@ test('revision and publish lifecycle: draft invisible, edit preserves public rev
  await c.action('reject',created.slug,2,context());
  assert.equal((await c.get(created.slug)).name,'Synthetic conference');
  await c.edit(created.slug,2,fixture({name:'Approved correction'}),context());
- await c.action('approve',created.slug,3,context());
+ await approve(c,created.slug,3,context());
  assert.equal((await c.get(created.slug)).name,'Approved correction');
  const stopped=context();await c.action('unpublish',created.slug,3,stopped);
  assert.equal((await c.action('unpublish',created.slug,3,stopped)).replayed,true);
@@ -75,7 +76,7 @@ test('public HTML, API and sitemap never expose drafts or internal IDs; stop is 
  const c=catalog(db),env=envFor(db),event=await c.add(fixture({name:'<script>alert(1)</script>',description:'</script><img src=x onerror=alert(1)>'}),context());
  const path='/events/'+event.slug+'/';
  assert.equal((await detailPage(req(path),env,event.slug)).status,404);
- await c.action('approve',event.slug,1,context());
+ await approve(c,event.slug,1,context());
  const res=await detailPage(req(path),env,event.slug),html=await res.text();
  assert.equal(res.status,200);assert.equal(res.headers.get('Cache-Control'),'no-store');
  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));assert.ok(!html.includes('<img src=x'));assert.ok(!html.includes(actor));assert.ok(!html.includes('operation_id'));
@@ -138,7 +139,7 @@ test('feeds escape text, use stable UIDs, and disappear on unpublish',async()=>{
  const {db,sqlite}=database();try{
  const c=catalog(db),env=envFor(db),v=await c.add(fixture({name:'テスト,日本語;イベント <a>',description:'A & B'}),context());
  assert.equal((await (await feed(req('/events.ics'),env,'ics')).text()).includes(v.slug),false);
- await c.action('approve',v.slug,1,context());
+ await approve(c,v.slug,1,context());
  const e=await c.get(v.slug),ical=calendar([e],env.PUBLIC_SITE_URL),xml=rss([e],env.PUBLIC_SITE_URL);
  assert.ok(ical.includes('UID:'+v.slug+'@community.example.net'));
  assert.ok(ical.includes('SUMMARY:テスト\\,日本語\\;イベント'));
@@ -150,7 +151,7 @@ test('feeds escape text, use stable UIDs, and disappear on unpublish',async()=>{
 });
 test('scheduled checks are opt-in, record suggestions without publishing changes',async()=>{
  const {db,sqlite}=database();try{
- const c=catalog(db),v=await c.add(fixture(),context());await c.action('approve',v.slug,1,context());
+ const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());
  const env={EVENTS_DB:db,SOURCE_FETCH_ENABLED:'true',SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}])};
  let called=0;
  const upstream=async()=>{called++;return new Response('{"@type":"Event","name":"Different","startDate":"2090-01-20T11:00+09:00"}',{headers:{'Content-Type':'application/json'}});};
@@ -186,7 +187,7 @@ test('classification proposals do not infer sensitive eligibility or support',()
 test('catalog search and summary use only approved revisions and allowlisted categories',async()=>{
  const {db,sqlite}=database();try{
  const c=catalog(db),env=envFor(db),v=await c.add(fixture({tags:['go'],audiences:['student'],fee_kind:'free',networking:'yes'}),context());
- assert.equal((await c.list({tag:'go'})).length,0);await c.action('approve',v.slug,1,context());
+ assert.equal((await c.list({tag:'go'})).length,0);await approve(c,v.slug,1,context());
  assert.equal((await c.list({tag:'go',audience:'student',fee:'free',networking:'yes',q:'Synthetic'})).length,1);
  assert.equal((await c.list({tag:'rust'})).length,0);
  const result=await (await summaryApi(req('/api/events/summary'),env)).json();assert.equal(result.counts.conference,1);
@@ -225,23 +226,46 @@ test('candidate promotion atomically creates an unpublished review revision and 
  const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);const s=discovery(db,{policy,enabled:true});
  const candidate=await s.enqueue('https://events.example.net/conference'),job=await s.claim();
  assert.equal(await s.complete(job,{requiresReview:true}),true);
- const [review]=await s.review(),input=fixture({source_checked_at:'2026-12-10T10:00+09:00',tags:['go']});
- await assert.rejects(s.promote(candidate.id,review.version,fixture(),context()),InputError);
+ const [review]=await s.review(),input=fixture({source_checked_at:'2025-01-01T10:00+09:00',tags:['go']});
+ await assert.rejects(s.promote(candidate.id,review.version,fixture({source_checked_at:null}),context()),InputError);
  const ctx=context();const p=await s.promote(candidate.id,review.version,input,ctx);
  assert.equal((await s.promote(candidate.id,review.version,input,ctx)).slug,p.slug);
  const c=catalog(db);assert.equal((await c.preview(p.slug)).state,'REVIEW');assert.equal(await c.get(p.slug),null);assert.equal((await s.review()).length,0);
- await c.action('approve',p.slug,1,context());assert.deepEqual((await c.get(p.slug)).tags,['go']);
+ await approve(c,p.slug,1,context());assert.deepEqual((await c.get(p.slug)).tags,['go']);
  }finally{sqlite.close();}
 });
 test('category pages and sitemap share explicit editorial index gates',async()=>{
  const {db,sqlite}=database();try{
  const c=catalog(db),env=envFor(db);
- for(let i=0;i<3;i++){const v=await c.add(fixture({url:'https://events.example.net/conference/'+i}),context());await c.action('approve',v.slug,1,context());}
+ for(let i=0;i<3;i++){const v=await c.add(fixture({url:'https://events.example.net/conference/'+i}),context());await approve(c,v.slug,1,context());}
  const path='/conferences/',fixed={category:'conference'};
  const hidden=await listPage(req(path),env,fixed);assert.match(hidden.headers.get('X-Robots-Tag'),/noindex/);
  assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
  const enabled={...env,CATALOG_INDEX_CATEGORIES:path};
  const visible=await listPage(req(path),enabled,fixed);assert.equal(visible.headers.get('X-Robots-Tag'),null);
  assert.ok((await (await sitemapResponse(req('/sitemap.xml'),enabled,()=>Response.error())).text()).includes(path));
+ }finally{sqlite.close();}
+});
+
+test('publication requires explicit listing permission, exact version review and reviewer identity',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture({listing_permission:'unknown'}),context());
+ await assert.rejects(c.confirmReview(v.slug,1,(await c.preview(v.slug)).event,context()),InputError);
+ await assert.rejects(c.action('approve',v.slug,1,context()),InputError);
+ await c.edit(v.slug,1,fixture({tags:['go']}),context());
+ const current=await c.preview(v.slug);const reviewer=context();
+ await assert.rejects(c.confirmReview(v.slug,2,{...current.event,name:'wrong'},reviewer),InputError);
+ await c.confirmReview(v.slug,2,current.event,reviewer);
+ await assert.rejects(c.action('approve',v.slug,2,{...context(),actorId:'other-reviewer'}),InputError);
+ await c.action('approve',v.slug,2,reviewer);
+ await c.edit(v.slug,2,{name:'partial'},context());
+ const edited=await c.preview(v.slug);assert.deepEqual(edited.event.tags,['go']);assert.equal(edited.event.source_checked_at,null);
+ await c.emergencyUnpublish(v.slug,context());assert.equal(await c.get(v.slug),null);
+ }finally{sqlite.close();}
+});
+test('database rejects direct publication without a current full review',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context());
+ assert.throws(()=>sqlite.prepare("UPDATE events SET published_version=head_version,published_at=?,state='PUBLISHED' WHERE slug=?").run(new Date().toISOString(),v.slug),/publication review required/);
  }finally{sqlite.close();}
 });

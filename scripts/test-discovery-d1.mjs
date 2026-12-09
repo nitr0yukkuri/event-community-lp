@@ -13,7 +13,7 @@ const persist=await mkdtemp(join(tmpdir(),'event-catalog-d1-'));
 const configPath=resolve('workers/discovery/wrangler.example.toml');
 let proxy;
 try{
- execFileSync(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'d1','migrations','apply','00000000-0000-0000-0000-000000000000','--local','--persist-to',persist,'--config',configPath],{stdio:'inherit',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+ execFileSync(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'d1','migrations','apply','EVENTS_DB','--local','--persist-to',persist,'--config',configPath],{stdio:'inherit',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
  proxy=await getPlatformProxy({configPath,persist:{path:join(persist,'v3')}});
  const db=proxy.env.EVENTS_DB;
  const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
@@ -24,14 +24,15 @@ try{
  const outcome=await processOne(service,{policy,request:async()=>new Response('{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',{headers:{'Content-Type':'application/json'}})});
  assert.equal(outcome.status,'review');
  const [review]=await service.review();
- const event={name:'Go Conference',url,start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'online',description:'Synthetic integration fixture',tags:['go'],public_access:'yes',source_checked_at:'2026-12-10T10:00+09:00'};
+ const event={name:'Go Conference',url,start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'online',description:'Synthetic integration fixture',tags:['go'],public_access:'yes',listing_permission:'yes',source_checked_at:'2025-01-01T10:00+09:00'};
  const actorId='123456789012345678';let i=0;
  const context=()=>({actorId,operationId:String(223456789012345678n+BigInt(++i))});
  const promoted=await service.promote(a.id,review.version,event,context());
  const c=catalog(db),env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-invite'};
  const req=path=>new Request('https://community.example.net'+path),path='/events/'+promoted.slug+'/';
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
- await c.action('approve',promoted.slug,1,context());
+ const reviewCtx=context();await c.confirmReview(promoted.slug,1,(await c.preview(promoted.slug)).event,reviewCtx);
+ await c.action('approve',promoted.slug,1,reviewCtx);
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,200);
  assert.match(await (await listPage(req('/events/?tag=go'),env)).text(),/Go Conference/);
  assert.ok((await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));

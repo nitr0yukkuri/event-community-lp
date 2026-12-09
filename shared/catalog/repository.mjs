@@ -1,10 +1,10 @@
 import {TAGS,AUDIENCES} from './taxonomy.mjs';
-import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed} from './domain.mjs';
+import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed,requirePublishable,validActorId} from './domain.mjs';
 const SELECT_PUBLIC='SELECT slug,payload,category,start_at,deadline_at,support_status,published_at,published_version FROM public_events';
 const primary=db=>{if(!db)throw Error('EVENTS_DB missing');return typeof db.withSession==='function'?db.withSession('first-primary'):db;};
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const time=()=>new Date().toISOString();
-function checkContext(ctx){if(!/^\d{17,22}$/.test(ctx.operationId??'')||!/^\d{17,22}$/.test(ctx.actorId??''))throw new InputError('操作情報が不正です');}
+function checkContext(ctx){if(!validActorId(ctx?.operationId)||!validActorId(ctx?.actorId))throw new InputError('操作情報が不正です');}
 function target(slug,version){if(!validSlug(slug)||!validVersion(version))throw new InputError('イベントID・版番号を確認してください');}
 async function receipt(db,ctx){
   const row=await stmt(db,'SELECT a.version,a.action,a.actor_id,e.slug FROM event_actions a JOIN events e ON e.id=a.event_id WHERE a.operation_id=?',ctx.operationId).first();
@@ -17,7 +17,8 @@ async function mutation(db,ctx,fn){
   try{return await fn();}catch(e){
     const saved=await receipt(db,ctx);if(saved)return saved;
     if(/identity conflict|UNIQUE constraint failed: event_identities/i.test(String(e)))throw new InputError('同じ公式URL・開催日時のイベントが登録済みです。既存イベントを確認してください');
-    if(/version conflict|UNIQUE constraint failed: event_revisions.event_id/i.test(String(e)))throw new InputError('版が更新されました。プレビューしてやり直してください');
+    if(/publication review required/i.test(String(e)))throw new InputError('公開条件・確認の有効期限を確認してください');
+     if(/version conflict|UNIQUE constraint failed: event_revisions.event_id/i.test(String(e)))throw new InputError('版が更新されました。プレビューしてやり直してください');
     throw e;
   }
 }
@@ -35,9 +36,13 @@ export function catalog(db){return {
  async edit(slug,version,input,ctx){
   target(slug,version);const d=primary(db);
   return mutation(d,ctx,async()=>{
-    const row=await stmt(d,'SELECT id,head_version FROM events WHERE slug=?',slug).first();
+    const row=await stmt(d,'SELECT e.id,e.head_version,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.slug=?',slug).first();
     if(!row||row.head_version!==version)throw new InputError('イベントが存在しないか版が更新されました');
-    const e=validateEvent(input),next=version+1;if(!validVersion(next))throw new InputError('版番号の上限です');
+    const previous=validateEvent(JSON.parse(row.payload));
+     const merged={...previous,...input};
+     if(input.url!==undefined&&input.url!==previous.url||input.support_url!==undefined&&input.support_url!==previous.support_url){merged.listing_permission=input.listing_permission??'unknown';}
+     if(input.source_checked_at===undefined)merged.source_checked_at=null;
+     const e=validateEvent(merged),next=version+1;if(!validVersion(next))throw new InputError('版番号の上限です');
     await stmt(d,INSERT_REVISION,...revisionArgs(row.id,next,e,time(),ctx)).run();
     return {slug,version:next,action:'edit'};
   });
@@ -47,7 +52,14 @@ export function catalog(db){return {
   return mutation(d,ctx,async()=>{
     const row=await stmt(d,'SELECT id,state,head_version,published_version FROM events WHERE slug=?',slug).first();
     if(!row||row.head_version!==version||!transitionAllowed(action,row.state,row.published_version!==null))throw new InputError('操作できない状態・版です。プレビューを確認してください');
-    const at=time(),state={approve:'PUBLISHED',reject:'REJECTED',unpublish:'UNPUBLISHED'}[action];
+    const at=time();
+     if(action==='approve'){
+      const revision=await stmt(d,'SELECT payload FROM event_revisions WHERE event_id=? AND version=?',row.id,version).first();
+      requirePublishable(validateEvent(JSON.parse(revision.payload)));
+      const review=await stmt(d,'SELECT 1 AS ok FROM revision_reviews WHERE event_id=? AND version=? AND actor_id=? AND expires_at>?',row.id,version,ctx.actorId,at).first();
+      if(!review)throw new InputError('全項目の確認が必要です');
+     }
+     const state={approve:'PUBLISHED',reject:'REJECTED',unpublish:'UNPUBLISHED'}[action];
     const publication=action==='approve'?'published_version=head_version,published_at=?,':action==='unpublish'?'published_version=NULL,published_at=NULL,':'';
     const args=[...(action==='approve'?[at]:[]),state,at,ctx.operationId,ctx.actorId,action,row.id,version,row.state,row.published_version];
     const result=await stmt(d,'UPDATE events SET '+publication+'state=?,updated_at=?,last_operation_id=?,last_actor_id=?,last_action=? WHERE id=? AND head_version=? AND state=? AND published_version IS ? RETURNING id',...args).first();
