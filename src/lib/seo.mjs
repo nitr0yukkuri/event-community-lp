@@ -17,7 +17,7 @@ export function websiteSchema(url) {
 export function robotsText(config) {
   return 'User-agent: *\nAllow: /\n' + (config.indexable ? 'Sitemap: '+new URL('/sitemap.xml',config.url).href+'\n' : '');
 }
-export const staticRoutes = ['/','/guides/',...guides.map(g=>guidePath(g.slug)),'/about/'];
+export const staticRoutes = ['/','/guides/',...guides.map(g=>guidePath(g.slug)),'/about/','/ai-tools/'];
 export function sitemapXml(config) {
   const location=config.indexable?staticRoutes.map(path=>'<url><loc>'+new URL(path,config.url).href.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</loc></url>').join(''):'';
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+location+'</urlset>\n';
