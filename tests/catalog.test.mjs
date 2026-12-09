@@ -389,6 +389,14 @@ test('MCP read-only protocol and public projection lifecycle',async()=>{
  const detail=await readRpc(await call('tools/call',{name:'get_event_details',arguments:{slug:v.slug}}));assert.equal(detail.result.isError,true);
  assert.equal((await handleMcp(new Request('https://mcp.example.net/mcp'),{...env,MCP_ENABLED:'false'})).status,404);
  assert.equal((await handleMcp(new Request('https://mcp.example.net/mcp'),env)).status,405);
+ const post=(body,headers={})=>new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',...headers},body});
+ const rpc=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'});
+ assert.equal((await handleMcp(post(rpc),{...env,MCP_RELEASE_APPROVED:'false'})).status,404);
+ assert.equal((await handleMcp(post(rpc),{...env,MCP_RATE_LIMIT:undefined})).status,503);
+ assert.equal((await handleMcp(post(rpc),{...env,MCP_CLIENT_LIMIT:{limit:async()=>({success:false})}})).status,429);
+ assert.equal((await handleMcp(post(rpc,{Host:'evil.example'}),env)).status,403);
+ assert.equal((await handleMcp(post(' '.repeat(16385)),env)).status,413);
+ assert.equal((await handleMcp(post(rpc,{'Content-Type':'text/plain'}),env)).status,415);
  }finally{sqlite.close();}
 });
 test('MCP input dates and limits fail closed',()=>{
