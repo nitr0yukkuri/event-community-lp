@@ -15,3 +15,6 @@ Cloudflare Pages Functions and cron Worker are separate deployment units; the Wo
 
 ## Publisher (optional)
 Follow docs/publisher.md. Static Astro builds do not require EVENTS_DB. Enable catalog navigation at build with PUBLIC_CATALOG_ENABLED=true only after Pages Functions and the runtime CATALOG_ENABLED=true/D1 binding are verified. Configure PUBLIC_SITE_URL, PUBLIC_INDEXABLE and PUBLIC_DISCORD_INVITE_CODE as runtime variables as well as build variables. Keep preview bindings and production bindings separate. No shared public HTTP endpoint can write events.
+
+## Required production abuse controls (not deployed)
+Before enabling catalog, configure Cloudflare zone WAF/rate limiting for dynamic event/category/API/feed/sitemap routes, inspect default pages.dev and preview access paths, and test that alternate hosts cannot bypass controls. Bound request rates according to measured D1 rows read, not only HTTP request count. Review verified crawler behavior and quota alerts; do not add an in-memory limiter that resets per isolate or promise that a WAF rule is deployed. Keep catalog off until production controls and recovery have been verified. https://developers.cloudflare.com/waf/rate-limiting-rules/

@@ -12,7 +12,7 @@ if(target&&status){
   }
   const nodes:HTMLElement[]=[];
   for(const e of data.latest.slice(0,4)){
-   if(typeof e.name!=='string'||typeof e.slug!=='string'||!/^event-[a-f0-9-]{36}$/.test(e.slug))continue;
+   if(!e||typeof e.name!=='string'||typeof e.slug!=='string'||!/^event-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(e.slug))continue;
    const card=document.createElement('article'),title=document.createElement('h3'),link=document.createElement('a'),info=document.createElement('p');
    link.href='/events/'+e.slug+'/';link.textContent=e.name+' ↗';title.append(link);
    info.textContent=[e.start,e.location].filter(x=>typeof x==='string').join(' / ');card.append(title,info);nodes.push(card);
