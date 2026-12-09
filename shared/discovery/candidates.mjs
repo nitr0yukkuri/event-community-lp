@@ -1,4 +1,5 @@
 import {officialUrl,InputError,validateEvent,identityKey,validActorId} from '../catalog/domain.mjs';
+import {requireCapability} from '../catalog/review.mjs';
 import {allowedSource} from '../../workers/publisher/sources.mjs';
 const MAX_ATTEMPTS=3,TTL=7*86400000,LEASE=120000;
 const iso=n=>new Date(n).toISOString();
@@ -15,12 +16,14 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
  const d=dbSession(db);
  return {
   // Internal service contract only. Caller must establish consent/authorization.
-  async enqueue(raw){
+  async enqueue(raw,{refreshTerminal=false}={}){
    if(!enabled)throw new InputError('discovery disabled');
    const url=candidateUrl(raw,policy),now=clock(),at=iso(now),id=crypto.randomUUID();
+   await q(d,'DELETE FROM discovery_candidates WHERE canonical_url=? AND expires_at<=?',url,at).run();
    await q(d,"INSERT INTO discovery_candidates(id,canonical_url,state,detected_at,updated_at,expires_at,available_at) SELECT ?,?,'DETECTED',?,?,?,? WHERE (SELECT count(*) FROM discovery_candidates)<1000 ON CONFLICT(canonical_url) DO NOTHING",id,url,at,at,iso(now+TTL),at).run();
    const row=await q(d,'SELECT id,state,version FROM discovery_candidates WHERE canonical_url=?',url).first();
    if(!row)throw new InputError('candidate capacity exceeded');
+   if(row.id!==id&&refreshTerminal&&await this.refresh(row.id,row.version))return {id:row.id,state:'DETECTED',version:row.version+1,created:false,refreshed:true};
    return {...row,created:row.id===id};
   },
   // Explicit refresh is rate-limited and never overwrites an active review.
@@ -61,6 +64,7 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
    if(!Number.isSafeInteger(itemIndex)||itemIndex<0||itemIndex>=10)throw new InputError('invalid candidate item');
    if(!enabled)throw new InputError('discovery disabled');
    if(!validActorId(ctx?.operationId)||!validActorId(ctx?.actorId))throw new InputError('invalid reviewer context');
+   requireCapability(ctx,'catalog:review');
    const existing=await q(d,"SELECT c.state,c.version,c.canonical_url,c.promoted_event_id,i.item_json,i.state AS item_state,e.slug FROM discovery_candidates c LEFT JOIN events e ON e.id=c.promoted_event_id LEFT JOIN discovery_items i ON i.candidate_id=c.id AND i.generation=c.version AND i.item_index=? WHERE c.id=?",itemIndex,id).first();
    const e=validateEvent(input);
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(e)))),x=>x.toString(16).padStart(2,'0')).join('');

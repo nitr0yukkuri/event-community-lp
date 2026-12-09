@@ -10,8 +10,9 @@ export function knownTags(value,dict){
 const rules={go:/(?:\bGolang\b|\bGo(?:\s+(?:Conference|言語|開発)|言語|エンジニア)|^Go$)/iu,typescript:/\bTypeScript\b|TSKaigi/iu,javascript:/\bJavaScript\b/iu,rust:/\bRust\b/iu,python:/\bPython\b/iu,ai:/\bAI\b|機械学習|生成AI/iu,cloud:/クラウド|\bKubernetes\b|\bcloud(?:native)?\b/iu,sre:/\bSRE\b/iu,backend:/バックエンド|\bbackend\b/iu,frontend:/フロントエンド|\bfrontend\b/iu,security:/セキュリティ|\bsecurity\b/iu,mobile:/モバイル|\bAndroid\b|\biOS(?:DC)?\b/iu,iot:/\bIoT\b/iu,oss:/\bOSS\b|オープンソース/iu,kotlin:/\bKotlin\b/iu,php:/\bPHP\b/iu,java:/\bJava\b/iu,cpp:/C\+\+/u,network:/ネットワーク|\bnetworking\b|\bJANOG\b/iu,web:/\bWeb\b|Web開発/iu,database:/データベース|\bdatabase\b/iu,graphics:/WebGPU|WebGL|グラフィックス/iu};
 // Suggestions only. No inferred eligibility, support, price or networking facts.
 export function classifyOfficial({name='',description=''}={}){
- const text=[name,description].filter(x=>typeof x==='string').join(' ').slice(0,6000);
- const categoryEvidence=Object.entries({hackathon:/ハッカソン|\bhackathon\b/iu,conference:/カンファレンス|\bconference\b|技術会議/iu,meetup:/勉強会|\bmeetup\b|\bLT会\b/iu}).flatMap(([k,re])=>{const n=re.exec(name),d=re.exec(description),m=n??d;return m?[{category:k,rule_id:'category:'+k,field:n?'name':'description',match:m[0]}]:[];});
+ name=typeof name==='string'?name.normalize('NFKC').slice(0,300):'';
+ description=typeof description==='string'?description.normalize('NFKC').slice(0,6000):'';
+ const categoryEvidence=Object.entries({hackathon:/ハッカソン|\bhackathon\b/iu,conference:/カンファレンス|\bconference\b|技術会議|TSKaigi|iOSDC|SRE\s*Kaigi|CloudNative\s*Days/iu,meetup:/勉強会|\bmeetup\b|\bLT会\b/iu}).flatMap(([k,re])=>{const n=re.exec(name),d=re.exec(description),m=n??d;return m?[{category:k,rule_id:'category:'+k,field:n?'name':'description',match:m[0]}]:[];});
  const matches=categoryEvidence.map(x=>x.category);
  const evidence=Object.entries(rules).flatMap(([k,re])=>{const nameMatch=re.exec(name),descMatch=re.exec(description);const m=nameMatch??descMatch;return m?[{tag:k,rule_id:'tag:'+k,field:nameMatch?'name':'description',match:m[0]}]:[];});
  const tags=evidence.map(x=>x.tag);

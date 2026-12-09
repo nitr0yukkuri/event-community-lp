@@ -8,17 +8,19 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
  return {db,sqlite};
 }
-const fixture=(changes={})=>({name:'Synthetic conference',url:'https://events.example.net/conference',start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'offline',location:'大阪府',description:'Synthetic description for testing',venue_name:'Test Venue',street_address:'1-2-3',address_locality:'大阪市',address_region:'大阪府',address_country:'JP',public_access:'yes',listing_permission:'yes',source_checked_at:'2025-01-01T10:00+09:00',support:'yes',support_url:'https://events.example.net/support',support_deadline:'2089-12-20T23:59+09:00',registration:'open',...changes});
+const fixture=(changes={})=>({name:'Synthetic conference',url:'https://events.example.net/conference',start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'offline',location:'大阪府',description:'Synthetic description for testing',venue_name:'Test Venue',street_address:'1-2-3',address_locality:'大阪市',address_region:'大阪府',address_country:'JP',public_access:'yes',listing_permission:'yes',technical_relevance:'yes',source_checked_at:'2025-01-01T10:00+09:00',support:'yes',support_url:'https://events.example.net/support',support_deadline:'2089-12-20T23:59+09:00',registration:'open',...changes});
 const actor='123456789012345678';
-let id=0;const context=()=>({operationId:String(223456789012345678n+BigInt(++id)),actorId:actor});
+let id=0;const context=()=>({operationId:String(223456789012345678n+BigInt(++id)),actorId:actor,capabilities:['catalog:review','catalog:approve','catalog:unpublish']});
 const envFor=db=>({EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-code'});
-const approve=async(c,slug,version,ctx)=>{const v=await c.preview(slug);if(v.version!==version)throw new InputError('version');await c.confirmReview(slug,version,v.event,ctx);return c.action('approve',slug,version,ctx);};
+import {evidenceKeys} from '../shared/catalog/review.mjs';
+const evidence=e=>Object.fromEntries(evidenceKeys(e).map(k=>[k,{url:k.startsWith('support')&&e.support_url?e.support_url:e.url,checked_at:e.source_checked_at}]));
+const approve=async(c,slug,version,ctx)=>{const v=await c.preview(slug);if(v.version!==version)throw new InputError('version');await c.confirmReview(slug,version,v.event,ctx,evidence(v.event));return c.action('approve',slug,version,ctx);};
 const req=path=>new Request('https://community.example.net'+path);
 test('input rejects unsafe URLs, invalid calendar dates, conflicts and unknown values',()=>{
  for(const u of ['http://example.net','https://localhost','https://127.0.0.1','https://a.internal','https://user:password@example.net','javascript:alert(1)'])assert.throws(()=>officialUrl(u),InputError);
@@ -209,7 +211,7 @@ test('candidate service is disabled by default and never publishes or retains me
  assert.equal(a.id,b.id);assert.equal(b.created,false);
  const job=await s.claim();assert.equal(await s.claim(),null);
  now+=121000;const next=await s.claim();assert.equal(next.id,job.id);assert.notEqual(next.version,job.version);
- assert.equal(await s.complete(job,{bad:true}),false);
+ assert.equal(await s.complete(job,{candidates:[{fields:{name:'stale'}}]}),false);
  assert.equal(await s.fail(next,'unavailable',true),true);assert.equal(await s.claim(),null);
  now+=600000;
  const outcome=await processOne(s,{policy,request:async()=>new Response('{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',{headers:{'Content-Type':'application/json'}})});
@@ -255,7 +257,7 @@ test('publication requires explicit listing permission, exact version review and
  await c.edit(v.slug,1,fixture({tags:['go']}),context());
  const current=await c.preview(v.slug);const reviewer=context();
  await assert.rejects(c.confirmReview(v.slug,2,{...current.event,name:'wrong'},reviewer),InputError);
- await c.confirmReview(v.slug,2,current.event,reviewer);
+ await c.confirmReview(v.slug,2,current.event,reviewer,evidence(current.event));
  await assert.rejects(c.action('approve',v.slug,2,{...context(),actorId:'other-reviewer'}),InputError);
  await c.action('approve',v.slug,2,reviewer);
  await c.edit(v.slug,2,{name:'partial'},context());
@@ -314,5 +316,29 @@ test('host quota delays second request without consuming a retry',async()=>{
  const j=await s.claim();assert.equal(await s.reserveHost(j),true);await s.fail(j,'not_found');
  const j2=await s.claim();assert.equal(await s.reserveHost(j2),false);assert.equal(await s.claim(),null);
  now+=61000;const j3=await s.claim();assert.equal(j3.id,j2.id);assert.equal(j3.attempts,1);assert.equal(await s.reserveHost(j3),true);
+ }finally{sqlite.close();}
+});
+
+test('approval evidence is field-level, capability gated, and retained after review expiry',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context()),snap=await c.preview(v.slug),ctx=context();
+ await assert.rejects(c.confirmReview(v.slug,1,snap.event,{...ctx,capabilities:[]},evidence(snap.event)),InputError);
+ const incomplete=evidence(snap.event);delete incomplete.name;
+ await assert.rejects(c.confirmReview(v.slug,1,snap.event,ctx,incomplete),InputError);
+ await c.confirmReview(v.slug,1,snap.event,ctx,evidence(snap.event));
+ await assert.rejects(c.action('approve',v.slug,1,{...ctx,capabilities:['catalog:review']}),InputError);
+ await c.action('approve',v.slug,1,ctx);
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM publication_evidence').get().n,1);
+ assert.throws(()=>sqlite.prepare("UPDATE event_revisions SET payload='{}'").run(),/immutable revision/);
+ await assert.rejects(c.add(fixture({name:'wrong'}),ctx),InputError);
+ }finally{sqlite.close();}
+});
+test('reusing add or edit operation id with a different payload fails',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),ctx=context(),v=await c.add(fixture(),ctx);
+ await assert.rejects(c.add(fixture({name:'different'}),ctx),InputError);
+ const editCtx=context();await c.edit(v.slug,1,{name:'edit'},editCtx);
+ assert.equal((await c.edit(v.slug,1,{name:'edit'},editCtx)).replayed,true);
+ await assert.rejects(c.edit(v.slug,1,{name:'other'},editCtx),InputError);
  }finally{sqlite.close();}
 });

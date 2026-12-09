@@ -64,9 +64,10 @@ export function validateEvent(input) {
   const axes=Object.fromEntries(Object.entries(AXES).map(([k,values])=>[k,choice(input[k],values,k,'unknown')]));
   if(support!=='yes'&&['travel_support','lodging_support','ticket_support','vocational_eligible'].some(k=>axes[k]==='yes'))fail('学生支援の情報が矛盾しています');
   const checked=instant(input.source_checked_at,'公式情報確認日時');
+  const technical_relevance=choice(input.technical_relevance,['yes','no','unknown'],'技術イベント対象','unknown');
   const listing_permission=choice(input.listing_permission,['yes','no','unknown'],'外部掲載許可','unknown');
   return {
-    tags,audiences,...axes,listing_permission,source_checked_at:checked?.original??null,
+    tags,audiences,...axes,technical_relevance,listing_permission,source_checked_at:checked?.original??null,
     name,url,start:start.original,start_at:start.utc,end:end?.original??null,end_at:end?.utc??null,
     deadline:deadline?.original??null,deadline_at:deadline?.utc??null,
     category:choice(input.category,CATEGORIES,'カテゴリ'),format,location,
@@ -83,7 +84,7 @@ export function validateEvent(input) {
   };
 }
 export function requirePublishable(e,now=Date.now()){
- if(e.listing_permission!=='yes'||!e.source_checked_at||Date.parse(e.source_checked_at)>now+60000)fail('外部掲載可否と公式情報確認日時を確定してください');
+ if(e.listing_permission!=='yes'||e.technical_relevance!=='yes'||!e.source_checked_at||Date.parse(e.source_checked_at)>now+60000)fail('外部掲載可否・技術イベント対象・公式情報確認日時を確定してください');
  return e;
 }
 export function validActorId(s){return typeof s==='string'&&/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(s);}

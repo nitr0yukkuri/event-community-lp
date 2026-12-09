@@ -1,3 +1,4 @@
+import {requireCapability,evidenceKeys,validateReviewEvidence} from './review.mjs';
 import {TAGS,AUDIENCES} from './taxonomy.mjs';
 import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed,requirePublishable,validActorId} from './domain.mjs';
 const SELECT_PUBLIC='SELECT slug,payload,category,start_at,deadline_at,support_status,published_at,published_version FROM public_events';
@@ -6,16 +7,23 @@ const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const time=()=>new Date().toISOString();
 function checkContext(ctx){if(!validActorId(ctx?.operationId)||!validActorId(ctx?.actorId))throw new InputError('操作情報が不正です');}
 function target(slug,version){if(!validSlug(slug)||!validVersion(version))throw new InputError('イベントID・版番号を確認してください');}
-async function receipt(db,ctx){
+function mergeRevision(previous,input){const merged={...previous,...input};if((input.url!==undefined&&input.url!==previous.url)||(input.support_url!==undefined&&input.support_url!==previous.support_url))merged.listing_permission=input.listing_permission??'unknown';if(input.source_checked_at===undefined)merged.source_checked_at=null;return validateEvent(merged);}
+async function receipt(db,ctx,expected){
   const row=await stmt(db,'SELECT a.version,a.action,a.actor_id,e.slug FROM event_actions a JOIN events e ON e.id=a.event_id WHERE a.operation_id=?',ctx.operationId).first();
-  if(row&&row.actor_id!==ctx.actorId)throw Error('operation owner mismatch');
+  if(row){
+   if(row.actor_id!==ctx.actorId||row.action!==expected.action||(expected.slug&&row.slug!==expected.slug)||(expected.version!==undefined&&row.version!==expected.version))throw new InputError('操作IDが別の操作に使用されています');
+   if(expected.input){const current=await stmt(db,'SELECT r.payload FROM event_revisions r JOIN events e ON e.id=r.event_id WHERE e.slug=? AND r.version=?',row.slug,row.version).first();let wanted;
+    if(expected.action==='edit'){const prev=await stmt(db,'SELECT r.payload FROM event_revisions r JOIN events e ON e.id=r.event_id WHERE e.slug=? AND r.version=?',row.slug,row.version-1).first();wanted=mergeRevision(validateEvent(JSON.parse(prev.payload)),expected.input);}else wanted=validateEvent(expected.input);
+    if(!current||JSON.stringify(validateEvent(JSON.parse(current.payload)))!==JSON.stringify(wanted))throw new InputError('操作IDが異なる入力に使用されています');
+   }
+  }
   return row?{slug:row.slug,version:row.version,action:row.action,replayed:true}:null;
 }
-async function mutation(db,ctx,fn){
+async function mutation(db,ctx,expected,fn){
   checkContext(ctx);
-  const existing=await receipt(db,ctx);if(existing)return existing;
+  const existing=await receipt(db,ctx,expected);if(existing)return existing;
   try{return await fn();}catch(e){
-    const saved=await receipt(db,ctx);if(saved)return saved;
+    const saved=await receipt(db,ctx,expected);if(saved)return saved;
     if(/identity conflict|UNIQUE constraint failed: event_identities/i.test(String(e)))throw new InputError('同じ公式URL・開催日時のイベントが登録済みです。既存イベントを確認してください');
     if(/publication review required/i.test(String(e)))throw new InputError('公開条件・確認の有効期限を確認してください');
      if(/version conflict|UNIQUE constraint failed: event_revisions.event_id/i.test(String(e)))throw new InputError('版が更新されました。プレビューしてやり直してください');
@@ -27,7 +35,7 @@ const revisionArgs=(id,v,e,at,ctx)=>[id,v,JSON.stringify(e),identityKey(e),e.cat
 export function catalog(db){return {
  async add(input,ctx){
   const d=primary(db);
-  return mutation(d,ctx,async()=>{
+  return mutation(d,ctx,{action:'add',input},async()=>{
     const e=validateEvent(input),id=crypto.randomUUID(),slug='event-'+id,at=time();
     await d.batch([stmt(d,'INSERT INTO events(id,slug,updated_at) VALUES(?,?,?)',id,slug,at),stmt(d,INSERT_REVISION,...revisionArgs(id,1,e,at,ctx))]);
     return {slug,version:1,action:'add'};
@@ -35,33 +43,31 @@ export function catalog(db){return {
  },
  async edit(slug,version,input,ctx){
   target(slug,version);const d=primary(db);
-  return mutation(d,ctx,async()=>{
+  return mutation(d,ctx,{action:'edit',slug,version:version+1,input},async()=>{
     const row=await stmt(d,'SELECT e.id,e.head_version,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.slug=?',slug).first();
     if(!row||row.head_version!==version)throw new InputError('イベントが存在しないか版が更新されました');
     const previous=validateEvent(JSON.parse(row.payload));
-     const merged={...previous,...input};
-     if(input.url!==undefined&&input.url!==previous.url||input.support_url!==undefined&&input.support_url!==previous.support_url){merged.listing_permission=input.listing_permission??'unknown';}
-     if(input.source_checked_at===undefined)merged.source_checked_at=null;
-     const e=validateEvent(merged),next=version+1;if(!validVersion(next))throw new InputError('版番号の上限です');
+    const e=mergeRevision(previous,input),next=version+1;if(!validVersion(next))throw new InputError('版番号の上限です');
     await stmt(d,INSERT_REVISION,...revisionArgs(row.id,next,e,time(),ctx)).run();
     return {slug,version:next,action:'edit'};
   });
  },
  // Trusted editorial port; caller authenticates and authorizes the reviewer.
- async confirmReview(slug,version,reviewedEvent,ctx){
-  target(slug,version);checkContext(ctx);const d=primary(db);
+ async confirmReview(slug,version,reviewedEvent,ctx,fieldSources){
+  target(slug,version);checkContext(ctx);requireCapability(ctx,'catalog:review');const d=primary(db);
   const current=await stmt(d,'SELECT e.id,e.head_version,e.state,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.slug=?',slug).first();
   if(!current||current.state!=='REVIEW'||current.head_version!==version)throw new InputError('現在の確認待ち版を取得してください');
   const e=requirePublishable(validateEvent(JSON.parse(current.payload)));
   if(JSON.stringify(validateEvent(reviewedEvent))!==JSON.stringify(e))throw new InputError('プレビューと確認内容が一致しません');
-  const now=Date.now(),at=new Date(now).toISOString(),expires=new Date(now+15*60000).toISOString();
-  const result=await stmt(d,"INSERT INTO revision_reviews(event_id,version,actor_id,reviewed_at,expires_at) SELECT id,head_version,?,?,? FROM events WHERE id=? AND head_version=? AND state='REVIEW' ON CONFLICT(event_id,version,actor_id) DO UPDATE SET reviewed_at=excluded.reviewed_at,expires_at=excluded.expires_at RETURNING event_id",ctx.actorId,at,expires,current.id,version).first();
+  const now=Date.now(),at=new Date(now).toISOString(),expires=new Date(now+15*60000).toISOString(),evidence=validateReviewEvidence(e,fieldSources,now);
+  const result=await stmt(d,"INSERT INTO revision_reviews(event_id,version,actor_id,reviewed_at,expires_at,evidence_json) SELECT id,head_version,?,?,?,? FROM events WHERE id=? AND head_version=? AND state='REVIEW' ON CONFLICT(event_id,version,actor_id) DO UPDATE SET reviewed_at=excluded.reviewed_at,expires_at=excluded.expires_at,evidence_json=excluded.evidence_json RETURNING event_id",ctx.actorId,at,expires,JSON.stringify(evidence),current.id,version).first();
   if(!result)throw new InputError('版が変更されました');
   return {slug,version,expiresAt:expires};
  },
  async action(action,slug,version,ctx){
   target(slug,version);const d=primary(db);
-  return mutation(d,ctx,async()=>{
+  if(action==='approve')requireCapability(ctx,'catalog:approve');
+  return mutation(d,ctx,{action,slug,version},async()=>{
     const row=await stmt(d,'SELECT id,state,head_version,published_version FROM events WHERE slug=?',slug).first();
     if(!row||row.head_version!==version||!transitionAllowed(action,row.state,row.published_version!==null))throw new InputError('操作できない状態・版です。プレビューを確認してください');
     const at=time();
@@ -80,14 +86,14 @@ export function catalog(db){return {
   });
  },
  async emergencyUnpublish(slug,ctx){
-  if(!validSlug(slug))throw new InputError('イベントIDが不正です');const d=primary(db);
-  return mutation(d,ctx,async()=>{const row=await stmt(d,"UPDATE events SET published_version=NULL,published_at=NULL,state='UNPUBLISHED',updated_at=?,last_operation_id=?,last_actor_id=?,last_action='unpublish' WHERE slug=? AND published_version IS NOT NULL RETURNING head_version",time(),ctx.operationId,ctx.actorId,slug).first();if(!row)throw new InputError('公開中のイベントがありません');return {slug,version:row.head_version,action:'unpublish'};});
+  if(!validSlug(slug))throw new InputError('イベントIDが不正です');requireCapability(ctx,'catalog:unpublish');const d=primary(db);
+  return mutation(d,ctx,{action:'unpublish',slug},async()=>{const row=await stmt(d,"UPDATE events SET published_version=NULL,published_at=NULL,state='UNPUBLISHED',updated_at=?,last_operation_id=?,last_actor_id=?,last_action='unpublish' WHERE slug=? AND published_version IS NOT NULL RETURNING head_version",time(),ctx.operationId,ctx.actorId,slug).first();if(!row)throw new InputError('公開中のイベントがありません');return {slug,version:row.head_version,action:'unpublish'};});
  },
  async preview(slug){
   if(!validSlug(slug))throw new InputError('イベントIDが不正です');
   const r=await stmt(primary(db),'SELECT e.slug,e.state,e.head_version,e.published_version,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.slug=?',slug).first();
   if(!r)throw new InputError('イベントが見つかりません');
-  return {slug:r.slug,state:r.state,version:r.head_version,publishedVersion:r.published_version,event:validateEvent(JSON.parse(r.payload))};
+  return {slug:r.slug,state:r.state,version:r.head_version,publishedVersion:r.published_version,event:validateEvent(JSON.parse(r.payload)),requiredEvidence:evidenceKeys(validateEvent(JSON.parse(r.payload)))};
  },
  async reviewList(){
   const r=await stmt(primary(db),"SELECT e.slug,e.head_version AS version,json_extract(r.payload,'$.name') AS name FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.state='REVIEW' ORDER BY e.updated_at,e.slug LIMIT 10").all();return r.results??[];
