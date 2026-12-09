@@ -16,3 +16,6 @@ Full per-field extraction/adapters, human candidate promotion, host quotas and s
 
 ## Deployment notes
 Apply migration 0003 before enabling the discovery worker; it uses the same catalog D1 migration directory and must use staging D1 first. Copy the example config locally, replace the placeholder database ID and review SOURCE_RULES. Dry-run compilation is added to CI. No HTTP ingestion API is exposed. Promotion is a library operation, not a public endpoint; existing approve remains mandatory. Older manual event rows have unknown access/structured tags; they do not emit Event JSON-LD until explicitly confirmed. The bot implementation is intentionally untouched.
+
+## Local integration test
+`npm run test:d1` uses Wrangler local migrations and getPlatformProxy against a disposable workerd D1 binding. It validates candidate→review→promotion→approval→public HTML/search/sitemap→unpublish. This is not a deployed Pages route test, Discord integration or production database test. No real event data or remote credentials are used.

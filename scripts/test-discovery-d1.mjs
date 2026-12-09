@@ -1,0 +1,42 @@
+// Real local D1 binding via Wrangler/workerd, no production access or Discord.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {getPlatformProxy} from 'wrangler';
+import {discovery} from '../shared/discovery/candidates.mjs';
+import {processOne} from '../shared/discovery/extract.mjs';
+import {catalog} from '../shared/catalog/repository.mjs';
+import {listPage,detailPage,sitemapResponse} from '../shared/catalog/public-web.mjs';
+const persist=await mkdtemp(join(tmpdir(),'event-catalog-d1-'));
+const configPath=resolve('workers/discovery/wrangler.example.toml');
+let proxy;
+try{
+ execFileSync(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'d1','migrations','apply','00000000-0000-0000-0000-000000000000','--local','--persist-to',persist,'--config',configPath],{stdio:'inherit',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+ proxy=await getPlatformProxy({configPath,persist:{path:join(persist,'v3')}});
+ const db=proxy.env.EVENTS_DB;
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
+ const service=discovery(db,{enabled:true,policy});
+ const url='https://events.example.net/conference';
+ const a=await service.enqueue(url),b=await service.enqueue(url+'?utm_source=test');
+ assert.equal(a.id,b.id);
+ const outcome=await processOne(service,{policy,request:async()=>new Response('{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',{headers:{'Content-Type':'application/json'}})});
+ assert.equal(outcome.status,'review');
+ const [review]=await service.review();
+ const event={name:'Go Conference',url,start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'online',description:'Synthetic integration fixture',tags:['go'],public_access:'yes',source_checked_at:'2026-12-10T10:00+09:00'};
+ const actorId='123456789012345678';let i=0;
+ const context=()=>({actorId,operationId:String(223456789012345678n+BigInt(++i))});
+ const promoted=await service.promote(a.id,review.version,event,context());
+ const c=catalog(db),env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-invite'};
+ const req=path=>new Request('https://community.example.net'+path),path='/events/'+promoted.slug+'/';
+ assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
+ await c.action('approve',promoted.slug,1,context());
+ assert.equal((await detailPage(req(path),env,promoted.slug)).status,200);
+ assert.match(await (await listPage(req('/events/?tag=go'),env)).text(),/Go Conference/);
+ assert.ok((await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
+ await c.action('unpublish',promoted.slug,1,context());
+ assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
+ assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
+ console.log('Local workerd D1 migrations, candidate promotion, approval, public search and unpublish passed.');
+}finally{try{await proxy?.dispose();}finally{await rm(persist,{recursive:true,force:true});}}
