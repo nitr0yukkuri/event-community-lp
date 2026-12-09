@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync('dist/'+p,'utf8');
+const html=read('index.html');
+assert.match(html,/name="robots" content="index, follow, max-image-preview:large"/);
+assert.match(html,/rel="canonical" href="https:\/\/community\.example\.net\//);
+assert.match(html,/application\/ld\+json/);
+assert.match(read('robots.txt'),/Sitemap: https:\/\/community\.example\.net\/sitemap\.xml/);
+assert.match(read('sitemap.xml'),/guides\/find-tech-events\//);
+assert.match(read('guides/find-tech-events/index.html'),/IT・技術イベントの探し方/);
+assert.match(read('404.html'),/noindex/);
+console.log('Production configuration SEO assertions passed (synthetic build).');

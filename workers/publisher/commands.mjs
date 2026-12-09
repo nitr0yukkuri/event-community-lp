@@ -33,7 +33,8 @@ export const commands=[{
   sub('reject','確認待ちの版を却下',[id,version]),
   sub('unpublish','イベントの公開を停止',[id,version]),
   sub('review','確認待ちのイベントを最大10件表示'),
-  sub('stats','内部の登録・公開・確認待ち件数を表示')
+  sub('stats','内部の登録・公開・確認待ち件数を表示'),
+  sub('refresh','許可済み公式サイトの情報候補を再確認（自動公開なし）',[id])
  ]
 }];
 export function parseCommand(interaction){

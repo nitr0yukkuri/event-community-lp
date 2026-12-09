@@ -1,6 +1,6 @@
 import {catalog} from './repository.mjs';
 import {categoryLabels,validSlug} from './domain.mjs';
-import {siteConfig,websiteSchema} from '../../src/lib/seo.mjs';
+import {siteConfig,staticRoutes} from '../../src/lib/seo.mjs';
 const SITE='イベント共有鯖';
 const PAGE_SIZE=30;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -93,7 +93,7 @@ export async function sitemapResponse(request,env,next){
  if(!c.indexable)return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',{headers:h});
  try{
   const db=catalog(env.EVENTS_DB),rows=await db.sitemapRows(),upcoming=await db.list({limit:1});
-  const routes=['/','/guides/find-tech-events/','/guides/student-support/','/guides/first-conference/','/about/',...(upcoming.length?['/events/']:[])];
+  const routes=[...staticRoutes,...(upcoming.length?['/events/']:[])];
   const xml=routes.map(path=>'<url><loc>'+esc(new URL(path,c.url).href)+'</loc></url>').concat(rows.map(row=>'<url><loc>'+esc(new URL(pathFor(row.slug),c.url).href)+'</loc><lastmod>'+esc(row.published_at)+'</lastmod></url>')).join('');
   return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+xml+'</urlset>',{headers:h});
  }catch{return new Response('Sitemap unavailable',{status:503,headers:headers('text/plain; charset=utf-8')});}

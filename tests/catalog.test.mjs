@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {validateEvent,officialUrl,instant,registrationStatus,supportStatus,InputError} from '../shared/catalog/domain.mjs';
+import {catalog} from '../shared/catalog/repository.mjs';
+import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from '../shared/catalog/public-web.mjs';
+import {commands,parseCommand} from '../workers/publisher/commands.mjs';
+import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
+import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
+const schema=readFileSync(new URL('../workers/publisher/migrations/0001_catalog.sql',import.meta.url),'utf8');
+function database(){
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
+ const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
+ return {db,sqlite};
+}
+const fixture=(changes={})=>({name:'Synthetic conference',url:'https://events.example.net/conference',start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'offline',location:'大阪府',description:'Synthetic description for testing',venue_name:'Test Venue',street_address:'1-2-3',address_locality:'大阪市',address_region:'大阪府',address_country:'JP',support:'yes',support_url:'https://events.example.net/support',support_deadline:'2089-12-20T23:59+09:00',registration:'open',...changes});
+const actor='123456789012345678';
+let id=0;const context=()=>({operationId:String(223456789012345678n+BigInt(++id)),actorId:actor});
+const envFor=db=>({EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-code'});
+const req=path=>new Request('https://community.example.net'+path);
+test('input rejects unsafe URLs, invalid calendar dates, conflicts and unknown values',()=>{
+ for(const u of ['http://example.net','https://localhost','https://127.0.0.1','https://a.internal','https://user:password@example.net','javascript:alert(1)'])assert.throws(()=>officialUrl(u),InputError);
+ assert.throws(()=>instant('2027-02-29T10:00+09:00','start'),InputError);
+ assert.throws(()=>instant('2027-01-01T10:00+14:30','start'),InputError);
+ assert.throws(()=>validateEvent(fixture({end:'2089-01-01T10:00Z'})),InputError);
+ assert.throws(()=>validateEvent(fixture({support_url:null})),InputError);
+ assert.throws(()=>validateEvent(fixture({address_country:'JPN'})),InputError);
+ const e=validateEvent(fixture({support:'unknown',support_url:null,support_deadline:null}));assert.equal(e.support,'unknown');
+ assert.equal(e.start_at,'2090-01-20T01:00:00.000Z');
+});
+test('deadline and event state are separate and unknown is not false',()=>{
+ const e=validateEvent(fixture({deadline:'2089-12-10T12:00+09:00'}));
+ assert.equal(registrationStatus(e,Date.parse('2089-12-01')), 'open');
+ assert.equal(registrationStatus(e,Date.parse('2089-12-11')), 'closed');
+ assert.equal(supportStatus(e,Date.parse('2089-12-21')), 'closed');
+ assert.equal(registrationStatus({...e,event_status:'cancelled'},Date.parse('2089-01-01')),'closed');
+});
+test('revision and publish lifecycle: draft invisible, edit preserves public revision, rejection and unpublish',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),addCtx=context(),created=await c.add(fixture(),addCtx);
+ assert.equal(await c.get(created.slug),null);assert.equal((await c.list()).length,0);
+ assert.equal((await c.add(fixture(),addCtx)).replayed,true);
+ assert.equal((await c.stats()).total,1);
+ await assert.rejects(c.add(fixture(),context()),InputError);
+ const approved=await c.action('approve',created.slug,1,context());assert.equal(approved.version,1);
+ assert.equal((await c.get(created.slug)).name,'Synthetic conference');
+ await c.edit(created.slug,1,fixture({name:'Edited'}),context());
+ assert.equal((await c.get(created.slug)).name,'Synthetic conference');
+ await assert.rejects(c.action('approve',created.slug,1,context()),InputError);
+ await c.action('reject',created.slug,2,context());
+ assert.equal((await c.get(created.slug)).name,'Synthetic conference');
+ await c.edit(created.slug,2,fixture({name:'Approved correction'}),context());
+ await c.action('approve',created.slug,3,context());
+ assert.equal((await c.get(created.slug)).name,'Approved correction');
+ const stopped=context();await c.action('unpublish',created.slug,3,stopped);
+ assert.equal((await c.action('unpublish',created.slug,3,stopped)).replayed,true);
+ assert.equal(await c.get(created.slug),null);assert.equal((await c.sitemapRows()).length,0);
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM events').get().n,1);
+ }finally{sqlite.close();}
+});
+test('concurrent add and edit converge without duplicate rows',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),a=context(),results=await Promise.allSettled([c.add(fixture(),a),c.add(fixture(),a),c.add(fixture(),context())]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,2);
+ assert.equal((await c.stats()).total,1);
+ const slug=results.find(x=>x.status==='fulfilled').value.slug;
+ const edits=await Promise.allSettled([c.edit(slug,1,fixture({name:'A'}),context()),c.edit(slug,1,fixture({name:'B'}),context())]);
+ assert.equal(edits.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal((await c.preview(slug)).version,2);
+ }finally{sqlite.close();}
+});
+test('public HTML, API and sitemap never expose drafts or internal IDs; stop is immediately reflected',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),env=envFor(db),event=await c.add(fixture({name:'<script>alert(1)</script>',description:'</script><img src=x onerror=alert(1)>'}),context());
+ const path='/events/'+event.slug+'/';
+ assert.equal((await detailPage(req(path),env,event.slug)).status,404);
+ await c.action('approve',event.slug,1,context());
+ const res=await detailPage(req(path),env,event.slug),html=await res.text();
+ assert.equal(res.status,200);assert.equal(res.headers.get('Cache-Control'),'no-store');
+ assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));assert.ok(!html.includes('<img src=x'));assert.ok(!html.includes(actor));assert.ok(!html.includes('operation_id'));
+ assert.ok(html.includes('application/ld+json'));assert.ok(html.includes('\\u003c/script>'));
+ const listed=await listApi(req('/api/events/'),env),body=await listed.json();
+ assert.equal(body.events.length,1);assert.ok(!('actor_id' in body.events[0]));
+ assert.equal((await detailApi(req(path),env,event.slug)).status,200);
+ const sitemap=await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text();assert.ok(sitemap.includes(path));
+ const preview=await detailPage(new Request('https://preview.example.net'+path),env,event.slug);assert.match(preview.headers.get('X-Robots-Tag'),/noindex/);
+ await c.action('unpublish',event.slug,1,context());
+ assert.equal((await detailPage(req(path),env,event.slug)).status,404);
+ assert.equal((await detailApi(req(path),env,event.slug)).status,404);
+ assert.equal((await (await listApi(req('/api/events/'),env)).json()).events.length,0);
+ assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
+ assert.equal((await listPage(req('/events/'),{...env,EVENTS_DB:undefined})).status,503);
+ }finally{sqlite.close();}
+});
+test('schema is conservative and only emits real complete physical venue candidates',()=>{
+ const e=validateEvent(fixture());assert.equal(eventSchema(e,'https://community.example.net/events/test/')['@type'],'Event');
+ assert.equal(eventSchema({...e,format:'online'},'https://community.example.net/events/test/'),null);
+ assert.equal(eventSchema({...e,street_address:null},'https://community.example.net/events/test/'),null);
+ assert.equal(eventSchema({...e,event_status:'postponed'},'https://community.example.net/events/test/'),null);
+});
+test('Discord signature, timestamp, role, channel, guild and command schema',async()=>{
+ const keys=await crypto.subtle.generateKey('Ed25519',true,['sign','verify']);
+ const hex=b=>Buffer.from(b).toString('hex');const publicKey=hex(await crypto.subtle.exportKey('raw',keys.publicKey));
+ const now=Date.now(),ts=String(Math.floor(now/1000)),app='323456789012345678',guild='423456789012345678',channel='523456789012345678',role='623456789012345678';
+ const env={DISCORD_PUBLIC_KEY:publicKey,DISCORD_APPLICATION_ID:app,DISCORD_GUILD_ID:guild,PUBLISHER_CHANNEL_IDS:channel,PUBLISHER_ROLE_IDS:role,PUBLISHER_ENABLED:'true'};
+ async function signed(payload,override){const body=JSON.stringify(payload),sig=hex(await crypto.subtle.sign('Ed25519',keys.privateKey,new TextEncoder().encode(ts+body)));return new Request('https://bot.example.net/interactions',{method:'POST',headers:{'x-signature-ed25519':sig,'x-signature-timestamp':ts},body:override??body});}
+ const ping={type:1,application_id:app};
+ assert.equal((await verifyRequest(await signed(ping),publicKey,now)).type,1);
+ assert.equal(await verifyRequest(await signed(ping,'{}'),publicKey,now),null);
+ assert.equal(await verifyRequest(await signed(ping),publicKey,now+301000),null);
+ assert.deepEqual(await (await handle(await signed(ping),env,{})).json(),{type:1});
+ const i={type:2,application_id:app,id:'723456789012345678',guild_id:guild,channel_id:channel,member:{user:{id:actor},roles:[role]},context:0,data:{type:1,name:'event',options:[{type:1,name:'stats'}]},token:'test-token'};
+ assert.equal(authorized(i,env),true);assert.equal(authorized({...i,guild_id:'other'},env),false);assert.equal(authorized({...i,member:{user:{id:actor},roles:[]}},env),false);
+ assert.equal(parseCommand(i).name,'stats');
+ assert.ok(commands[0].options.every(c=>c.options.length<=25));
+ const {db,sqlite}=database();try{
+ const waits=[];let response;
+ const initial=await handle(await signed(i),{...env,EVENTS_DB:db},{waitUntil(p){waits.push(p);}},async(url,options)=>{assert.equal(new URL(url).hostname,'discord.com');response=JSON.parse(options.body);return new Response('',{status:200});});
+ assert.deepEqual(await initial.json(),{type:5,data:{flags:64}});await Promise.all(waits);assert.match(response.content,/登録: 0/);assert.deepEqual(response.allowed_mentions,{parse:[]});
+ }finally{sqlite.close();}
+});
+test('source fetching is allowlisted, bounded and never follows redirects',async()=>{
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
+ assert.equal(allowedSource('https://events.example.net/conference/123#details',policy),'https://events.example.net/conference/123');
+ for(const url of ['https://evil.example.net/conference','https://events.example.net/conference-evil','https://events.example.net/conference?token=x','https://events.example.net/conference/%2fprivate','https://127.0.0.1/conference'])assert.throws(()=>allowedSource(url,policy));
+ const url='https://events.example.net/conference/123';
+ await assert.rejects(fetchOfficial(url,policy,async(_,opts)=>{assert.equal(opts.redirect,'manual');return new Response('',{status:302,headers:{location:'http://127.0.0.1/'}});}));
+ await assert.rejects(fetchOfficial(url,policy,async()=>new Response('x',{headers:{'Content-Type':'text/html','Content-Length':String(600000)}})));
+ const f=await fetchOfficial(url,policy,async()=>new Response('<script type="application/ld+json">{"@graph":[{"@type":"Event","name":"Synthetic","startDate":"2090-01-20"}]}</script>',{headers:{'Content-Type':'text/html'}}));
+ assert.equal(extractCandidates(f.text,f.url)[0].name,'Synthetic');
+ assert.deepEqual(extractCandidates('<script>alert(1)</script>',url),[]);
+});

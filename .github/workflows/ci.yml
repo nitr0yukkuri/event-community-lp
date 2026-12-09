@@ -5,12 +5,38 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  test:
+  site-and-catalog:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     env:
       PUBLIC_DISCORD_INVITE_CODE: test-invite
+      PUBLIC_INDEXABLE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Production-config build (synthetic URL; never deployed)
+        run: |
+          PUBLIC_SITE_URL=https://community.example.net PUBLIC_INDEXABLE=true npm run build
+          node scripts/check-production-seo.mjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: site-test-results
+          path: test-results
+  graphics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,16 +45,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - run: npm install --no-audit --no-fund
       - run: cargo test --manifest-path graphics/Cargo.toml
       - run: cargo install wasm-pack --locked
-      - run: npm test
       - run: npm run build:wasm
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: test -s public/wasm/graphics_bg.wasm && test -s public/wasm/graphics.js
       - uses: actions/upload-artifact@v4
-        if: failure()
         with:
-          name: test-results
-          path: test-results
+          name: wasm-build
+          path: public/wasm/
