@@ -28,6 +28,7 @@ jobs:
       - run: npm run build
       - run: npm run check:pages
       - run: npm run check:discovery
+      - run: npm run check:mcp
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Production-config build (synthetic URL; never deployed)

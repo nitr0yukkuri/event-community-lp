@@ -367,3 +367,30 @@ test('support deadline filtering, publication date and cancelled calendar entrie
  assert.ok((await (await feed(req('/events.ics'),envFor(db),'ics')).text()).includes('STATUS:CANCELLED'));
  }finally{sqlite.close();}
 });
+
+import {handleMcp} from '../shared/mcp/server.mjs';
+import {validateArgs,jstDate} from '../shared/mcp/contract.mjs';
+test('MCP read-only protocol and public projection lifecycle',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture({tags:['go'],travel_support:'yes',vocational_eligible:'yes'}),context());
+ const limiter={limit:async()=>({success:true})};
+ const env={...envFor(db),MCP_ENABLED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
+ const call=(method,params={},extra={},id=1)=>handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream',...extra},body:JSON.stringify({jsonrpc:'2.0',id,method,params})}),env);
+ const hello=await (await call('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}})).json();assert.equal(hello.result.protocolVersion,'2025-11-25');
+ const list=await (await call('tools/list')).json();assert.equal(list.result.tools.length,3);
+ const search=async()=> (await (await call('tools/call',{name:'search_scholarships',arguments:{tag:'go',travelSupport:true,vocationalEligible:true,prefecture:'大阪府'}})).json()).result.structuredContent;
+ assert.equal((await search()).events.length,0);await approve(c,v.slug,1,context());
+ const hits=await search();assert.equal(hits.events.length,1);assert.equal(hits.events[0].canonical_url,'https://community.example.net/events/'+v.slug+'/');assert.ok(!Object.hasOwn(hits.events[0],'actor_id'));
+ assert.equal((await call('tools/list',{}, {Origin:'https://evil.example'})).status,403);
+ assert.equal((await call('tools/list',{}, {'MCP-Protocol-Version':'invalid'})).status,400);
+ const invalid=await (await call('tools/call',{name:'search_events',arguments:{sql:'select *'}})).json();assert.equal(invalid.result.isError,true);
+ await c.emergencyUnpublish(v.slug,context());assert.equal((await search()).events.length,0);
+ const detail=await (await call('tools/call',{name:'get_event_details',arguments:{slug:v.slug}})).json();assert.equal(detail.result.isError,true);
+ assert.equal((await handleMcp(new Request('https://mcp.example.net/mcp'),{...env,MCP_ENABLED:'false'})).status,404);
+ assert.equal((await handleMcp(new Request('https://mcp.example.net/mcp'),env)).status,405);
+ }finally{sqlite.close();}
+});
+test('MCP input dates and limits fail closed',()=>{
+ assert.equal(jstDate('2027-01-01'),'2026-12-31T15:00:00.000Z');assert.throws(()=>jstDate('2027-02-30'));
+ for(const x of [{limit:100},{page:21},{travelSupport:false},{prefecture:'大阪'},{q:" "},{startDate:'2027-02-01',endDate:'2027-01-01'}])assert.throws(()=>validateArgs('search_events',x));
+});

@@ -15,7 +15,8 @@
     "check:discovery": "wrangler deploy --dry-run --config workers/discovery/wrangler.example.toml --outdir .wrangler/discovery",
     "test:d1": "node scripts/test-discovery-d1.mjs",
     "classify:report": "node scripts/classification-report.mjs",
-    "geo:probe": "node scripts/geo-probe.mjs"
+    "geo:probe": "node scripts/geo-probe.mjs",
+    "check:mcp": "wrangler deploy --dry-run --config workers/mcp/wrangler.example.toml --outdir .wrangler/mcp"
   },
   "dependencies": {
     "astro": "5.13.2"

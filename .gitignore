@@ -17,3 +17,5 @@ workers/member-count/wrangler.toml
 geo-results.local.jsonl
 
 workers/discovery/wrangler.toml
+
+workers/mcp/wrangler.toml
