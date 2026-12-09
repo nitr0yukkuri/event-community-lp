@@ -1,0 +1,24 @@
+name: Resolve MCP SDK lock (temporary)
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: cp package-lock.json /tmp/original-lock.json
+      - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact @modelcontextprotocol/server@2.5.0
+      - run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const before=JSON.parse(fs.readFileSync('/tmp/original-lock.json','utf8')),after=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const delta={changed:Object.fromEntries(Object.entries(after.packages).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(before.packages[k]))),removed:Object.keys(before.packages).filter(k=>!Object.hasOwn(after.packages,k))};
+          const encoded=Buffer.from(JSON.stringify(delta)).toString('base64');
+          for(let i=0;i<encoded.length;i+=5000)console.log('LOCK_DELTA '+encoded.slice(i,i+5000));
+          JS
