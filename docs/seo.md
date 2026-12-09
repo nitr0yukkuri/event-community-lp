@@ -16,7 +16,7 @@ Do not promise to rank or manufacture pages for every keyword. Build useful cont
 - Search console ownership, URL inspection, sitemap submission and index status checks after deploy. No index guarantee.
 
 ## Performance
-Targets at real-user p75: LCP <=2.5s, INP <=200ms, CLS <=0.1. Lighthouse lab tests are not equivalent to field metrics. Keep GPU optional, initialize after load/when visible (follow-up), limit DPR/count/FPS and reserve layout dimensions. Measure mobile and desktop with GPU enabled/disabled, cold/warm cache; track WASM transfer size, first render, main-thread long tasks and long sessions. Establish budgets from baseline, avoid fake scores.
+Targets at real-user p75: LCP <=2.5s, INP <=200ms, CLS <=0.1. Lighthouse lab tests are not equivalent to field metrics. Keep GPU optional, initialize after window load/when visible (implemented; measure effect), limit DPR/count/FPS and reserve layout dimensions. Measure mobile and desktop with GPU enabled/disabled, cold/warm cache; track WASM transfer size, first render, main-thread long tasks and long sessions. Establish budgets from baseline, avoid fake scores.
 
 ## Growth and measurement
 Track Search Console queries, impressions, clicks, CTR, indexed URLs and community join-link clicks via minimal aggregate metrics if adopted. Clicks are not actual joins; compare dated member snapshots separately. Link from portfolio, GitHub and relevant original articles. No purchased links, keyword stuffing or mass generated pages.
