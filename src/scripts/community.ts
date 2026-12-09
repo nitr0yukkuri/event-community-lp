@@ -8,7 +8,11 @@ let count = 160;
 let worker: Worker | undefined;
 let observer: ResizeObserver | undefined;
 let startup: ReturnType<typeof setTimeout> | undefined;
-let visible = true;
+let visible = !('IntersectionObserver' in window);
+let loaded = document.readyState === 'complete';
+let attempted = false;
+let disposed = false;
+let deferred: number | undefined;
 function stop() {
   clearTimeout(startup); observer?.disconnect(); worker?.terminate(); worker = undefined;
   visual.dataset.renderer = 'static'; rendererLabel.textContent = 'STATIC / FALLBACK';
@@ -19,7 +23,18 @@ function size() {
   return {width: Math.max(1, Math.min(1920, Math.round(rect.width*dpr))), height: Math.max(1, Math.min(1920, Math.round(rect.height*dpr)))};
 }
 function pause() { worker?.postMessage({type:'pause', paused: document.hidden || reduced.matches || !visible}); }
-if (!reduced.matches && 'Worker' in window && 'transferControlToOffscreen' in canvas) {
+function maybeStart() {
+  if (!loaded || !visible || document.hidden || reduced.matches || disposed || attempted || deferred !== undefined) return;
+  // Give static content and the join CTA the first opportunity to paint.
+  deferred = window.setTimeout(() => {
+    deferred = undefined;
+    if (!visible || document.hidden || reduced.matches || disposed || attempted) return;
+    startRenderer();
+  }, 150);
+}
+function startRenderer() {
+  attempted = true;
+  if (!('Worker' in window) || !('transferControlToOffscreen' in canvas)) return;
   try {
     const w = new Worker('/graphics-worker.mjs', {type:'module'}); worker = w;
     w.onmessage = ({data}) => {
@@ -30,13 +45,16 @@ if (!reduced.matches && 'Worker' in window && 'transferControlToOffscreen' in ca
     const offscreen = canvas.transferControlToOffscreen();
     w.postMessage({type:'init',canvas:offscreen,count,...size()}, [offscreen]);
     startup = setTimeout(stop, 12000);
-    observer = new ResizeObserver(() => w.postMessage({type:'resize',...size()})); observer.observe(visual);
+    if ('ResizeObserver' in window) { observer = new ResizeObserver(() => w.postMessage({type:'resize',...size()})); observer.observe(visual); }
   } catch { stop(); }
 }
-const intersection = new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;pause();}); intersection.observe(visual);
-reduced.addEventListener('change', () => { if(reduced.matches) stop(); });
-document.addEventListener('visibilitychange',pause);
-window.addEventListener('pagehide',()=>{stop();intersection.disconnect();},{once:true});
+const intersection = 'IntersectionObserver' in window ? new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;pause();maybeStart();}) : undefined;
+intersection?.observe(visual);
+if (!loaded) window.addEventListener('load',()=>{loaded=true;maybeStart();},{once:true});
+maybeStart();
+reduced.addEventListener('change', () => { if(reduced.matches) stop(); else maybeStart(); });
+document.addEventListener('visibilitychange',()=>{pause();maybeStart();});
+window.addEventListener('pagehide',()=>{disposed=true;clearTimeout(deferred);stop();intersection?.disconnect();},{once:true});
 async function refreshCount() {
   try {
     const response=await fetch('/api/members',{signal:AbortSignal.timeout(4000)});
