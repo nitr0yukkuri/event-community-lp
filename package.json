@@ -19,6 +19,7 @@
     "check:mcp": "wrangler deploy --dry-run --config workers/mcp/wrangler.example.toml --outdir .wrangler/mcp"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
     "astro": "5.13.2"
   },
   "devDependencies": {

@@ -376,16 +376,17 @@ test('MCP read-only protocol and public projection lifecycle',async()=>{
  const limiter={limit:async()=>({success:true})};
  const env={...envFor(db),MCP_ENABLED:'true',MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
  const call=(method,params={},extra={},id=1)=>handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream',...extra},body:JSON.stringify({jsonrpc:'2.0',id,method,params})}),env);
- const hello=await (await call('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}})).json();assert.equal(hello.result.protocolVersion,'2025-11-25');
- const list=await (await call('tools/list')).json();assert.equal(list.result.tools.length,3);
- const search=async()=> (await (await call('tools/call',{name:'search_scholarships',arguments:{tag:'go',travelSupport:true,vocationalEligible:true,prefecture:'大阪府'}})).json()).result.structuredContent;
+ const readRpc=async response=>{const raw=await response.text();if(response.headers.get('Content-Type')?.includes('text/event-stream')){const line=raw.split(/\r?\n/).find(x=>x.startsWith('data:'));assert.ok(line,raw);return JSON.parse(line.slice(5));}return JSON.parse(raw);};
+ const hello=await readRpc(await call('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}}));assert.equal(hello.result.protocolVersion,'2025-11-25');
+ const list=await readRpc(await call('tools/list'));assert.equal(list.result.tools.length,3);
+ const search=async()=> (await readRpc(await call('tools/call',{name:'search_scholarships',arguments:{tag:'go',travelSupport:true,vocationalEligible:true,prefecture:'大阪府'}}))).result.structuredContent;
  assert.equal((await search()).events.length,0);await approve(c,v.slug,1,context());
  const hits=await search();assert.equal(hits.events.length,1);assert.equal(hits.events[0].canonical_url,'https://community.example.net/events/'+v.slug+'/');assert.ok(!Object.hasOwn(hits.events[0],'actor_id'));
  assert.equal((await call('tools/list',{}, {Origin:'https://evil.example'})).status,403);
- assert.equal((await call('tools/list',{}, {'MCP-Protocol-Version':'invalid'})).status,400);
- const invalid=await (await call('tools/call',{name:'search_events',arguments:{sql:'select *'}})).json();assert.equal(invalid.result.isError,true);
+ assert.ok(!(await call('tools/list',{}, {'MCP-Protocol-Version':'invalid'})).ok);
+ const invalid=await readRpc(await call('tools/call',{name:'search_events',arguments:{sql:'select *'}}));assert.ok(invalid.error||invalid.result?.isError);
  await c.emergencyUnpublish(v.slug,context());assert.equal((await search()).events.length,0);
- const detail=await (await call('tools/call',{name:'get_event_details',arguments:{slug:v.slug}})).json();assert.equal(detail.result.isError,true);
+ const detail=await readRpc(await call('tools/call',{name:'get_event_details',arguments:{slug:v.slug}}));assert.equal(detail.result.isError,true);
  assert.equal((await handleMcp(new Request('https://mcp.example.net/mcp'),{...env,MCP_ENABLED:'false'})).status,404);
  assert.equal((await handleMcp(new Request('https://mcp.example.net/mcp'),env)).status,405);
  }finally{sqlite.close();}

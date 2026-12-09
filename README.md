@@ -27,7 +27,7 @@ LPから、イベント情報の収集・確認・公開・検索・AIエージ�
 | SEO / GEO | メタデータ・sitemap・構造化データ・評価用質問セットの基盤あり。実際の検索順位・AI引用は未検証 |
 | Discord通常投稿からの連携 | 計画中。許諾・Gateway・認可済みアダプター・管理者確認UIが必要 |
 | AI検索 / 特化型モデル | 日本語ルールベースの条件確認MVP。学習・推論比較は研究課題 |
-| MCP / Agent Skills | 読取専用MCP試験実装（無効）・4つのSkills。SDK・実クライアント検証・ライセンス確認は残る |
+| MCP / Agent Skills | 読取専用MCP試験実装（無効）・4つのSkills。公式SDKを固定済み、実クライアント検証・ライセンス確認は残る |
 | 英語対応 / 国際SEO・GEO | 低優先度の将来構想 |
 
 **本番公開の前提:** Cloudflare実リソース、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
@@ -94,7 +94,7 @@ flowchart TD
 
 ### MCP & Agent Skills (experimental)
 
-読み取り専用のRemote MCP Server試験実装を追加。公開接続先は未確認で、公式SDK・互換性の検証前は無効にします。 [MCP ADR](docs/mcp.md)
+読み取り専用のRemote MCP Server試験実装を追加。公開接続先は未確認で、公式SDK 2.5.0を採用し、実クライアント互換性の検証前は無効にします。 [MCP ADR](docs/mcp.md)
 
 | Proposed tool | Purpose |
 | --- | --- |

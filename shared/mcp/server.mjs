@@ -1,11 +1,10 @@
+import {createMcpHandler,McpServer,fromJsonSchema} from '@modelcontextprotocol/server';
 import {catalog} from '../catalog/repository.mjs';
 import {siteConfig} from '../../src/lib/seo.mjs';
 import {InputError} from '../catalog/domain.mjs';
 import {tools,validateArgs,project,VERSION,LIMITATIONS} from './contract.mjs';
-const PROTOCOLS=['2025-11-25','2025-06-18'];
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
 const reply=(body,status=200,extra={})=>Response.json(body,{status,headers:{...headers,...extra}});
-const rpc=(id,result)=>reply({jsonrpc:'2.0',id,result});
 const err=(id,code,message,status=200)=>reply({jsonrpc:'2.0',id,error:{code,message}},status);
 const plain=(status,extra={})=>new Response(null,{status,headers:{...headers,...extra}});
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -36,23 +35,26 @@ export async function handleMcp(req,env){
  if(origin!==null&&!String(env.MCP_ALLOWED_ORIGINS??'').split(',').map(x=>x.trim()).filter(Boolean).includes(origin))return plain(403);
  if(req.method!=='POST')return plain(405,{Allow:'POST'});
  if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return plain(415);
- const accept=req.headers.get('accept')??'';if(!accept.split(',').some(x=>x.trim().split(';')[0]==='application/json')||!accept.split(',').some(x=>x.trim().split(';')[0]==='text/event-stream'))return plain(406);
  if(req.headers.has('Mcp-Session-Id'))return plain(400);
- const protocol=req.headers.get('MCP-Protocol-Version');if(protocol&&!PROTOCOLS.includes(protocol))return err(null,-32600,'Unsupported protocol version',400);
  if(!env.MCP_RATE_LIMIT||!env.MCP_CLIENT_LIMIT)return plain(503);
  try{const ip=req.headers.get('CF-Connecting-IP')??'unknown';const global=await env.MCP_RATE_LIMIT.limit({key:'all'});if(!global.success)return plain(429,{'Retry-After':'60'});if(!(await env.MCP_CLIENT_LIMIT.limit({key:ip})).success)return plain(429,{'Retry-After':'60'});}catch{return plain(503);}
  if(Number(req.headers.get('content-length'))>16384)return plain(413);
  let msg;try{msg=await boundedBody(req);}catch(e){return e instanceof RangeError?plain(413):err(null,-32700,'Parse error',400);}
  if(!object(msg)||msg.jsonrpc!=='2.0'||typeof msg.method!=='string'||msg.params!==undefined&&!object(msg.params))return err(null,-32600,'Invalid request',400);
- if(!Object.hasOwn(msg,'id'))return msg.method.startsWith('notifications/')?plain(202):err(null,-32600,'Request id required',400);
- const id=msg.id;if(typeof id!=='string'&&!Number.isSafeInteger(id))return err(null,-32600,'Invalid request id',400);
- if(msg.method==='initialize'){
-  if(!object(msg.params?.capabilities)||!object(msg.params?.clientInfo)||typeof msg.params?.protocolVersion!=='string'||typeof msg.params.clientInfo.name!=='string'||typeof msg.params.clientInfo.version!=='string')return err(id,-32602,'Invalid initialize params');
-  return rpc(id,{protocolVersion:PROTOCOLS.includes(msg.params.protocolVersion)?msg.params.protocolVersion:PROTOCOLS[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'event-share-jp',version:VERSION},instructions:LIMITATIONS.join(' ')});
- }
- if(msg.method==='ping')return rpc(id,{});
- if(msg.method==='tools/list'){if(msg.params?.cursor!==undefined)return err(id,-32602,'No further tools');return rpc(id,{tools});}
- if(msg.method!=='tools/call')return err(id,-32601,'Method not found');
- if(typeof msg.params?.name!=='string'||!tools.some(t=>t.name===msg.params.name))return err(id,-32602,'Unknown tool');
- try{return rpc(id,await withDeadline(()=>executeTool(msg.params.name,msg.params.arguments===undefined?{}:msg.params.arguments,env.EVENTS_DB,site.url)));}catch(e){return rpc(id,result({error:e instanceof InputError?'Invalid arguments':'Catalog unavailable; retry later'},true));}
+ // No long-lived streams, server-initiated actions, or arbitrary methods.
+ if(!['initialize','server/discover','ping','tools/list','tools/call','notifications/initialized','notifications/cancelled'].includes(msg.method))return err(msg.id??null,-32601,'Method not found');
+ if(msg.method==='tools/call'&&(!tools.some(t=>t.name===msg.params?.name)))return err(msg.id??null,-32602,'Unknown tool');
+ const handler=createMcpHandler(()=>{
+  const server=new McpServer({name:'event-share-jp',version:VERSION},{instructions:LIMITATIONS.join(' ')});
+  for(const t of tools)server.registerTool(t.name,{description:t.description,inputSchema:fromJsonSchema(t.inputSchema),annotations:t.annotations},async args=>{
+   try{return await withDeadline(()=>executeTool(t.name,args,env.EVENTS_DB,site.url));}
+   catch(e){return result({error:e instanceof InputError?'Invalid arguments':'Catalog unavailable; retry later'},true);}
+  });
+  return server;
+ },{legacy:'stateless',maxRequestBodySize:16384,responseMode:'json',keepAliveMs:0,logger:{debug(){},info(){},warn(){},error(){}}});
+ try{
+  const response=await handler.fetch(req,{parsedBody:msg});
+  const h=new Headers(response.headers);for(const [key,value] of Object.entries(headers))h.set(key,value);
+  return new Response(response.body,{status:response.status,headers:h});
+ }catch{return plain(503);}
 }
