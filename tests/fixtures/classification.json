@@ -1,0 +1,120 @@
+[
+  {
+    "name": "Go Conference",
+    "description": "Go言語のバックエンド開発",
+    "category": "conference",
+    "tags": [
+      "go",
+      "backend"
+    ]
+  },
+  {
+    "name": "TypeScript ハッカソン",
+    "description": "学生チーム開発",
+    "category": "hackathon",
+    "tags": [
+      "typescript"
+    ]
+  },
+  {
+    "name": "Kotlin 勉強会",
+    "description": "Android アプリ開発",
+    "category": "meetup",
+    "tags": [
+      "kotlin",
+      "mobile"
+    ]
+  },
+  {
+    "name": "クラウド技術カンファレンス",
+    "description": "Kubernetes と SRE",
+    "category": "conference",
+    "tags": [
+      "cloud",
+      "sre"
+    ]
+  },
+  {
+    "name": "WebGPU 勉強会",
+    "description": "WebGL とグラフィックス",
+    "category": "meetup",
+    "tags": [
+      "graphics"
+    ]
+  },
+  {
+    "name": "PHP Conference",
+    "description": "PHP 開発",
+    "category": "conference",
+    "tags": [
+      "php"
+    ]
+  },
+  {
+    "name": "TSKaigi",
+    "description": "TypeScript",
+    "category": "conference",
+    "tags": [
+      "typescript"
+    ]
+  },
+  {
+    "name": "ハッカソン振り返り勉強会",
+    "description": "",
+    "category": null,
+    "tags": []
+  },
+  {
+    "name": "音楽フェスティバル",
+    "description": "ライブ演奏",
+    "category": null,
+    "tags": []
+  },
+  {
+    "name": "学生向け交流会",
+    "description": "",
+    "category": null,
+    "tags": []
+  },
+  {
+    "name": "OSS 勉強会",
+    "description": "Rust と C++",
+    "category": "meetup",
+    "tags": [
+      "oss",
+      "rust",
+      "cpp"
+    ]
+  },
+  {
+    "name": "AIカンファレンス",
+    "description": "生成AI・機械学習",
+    "category": "conference",
+    "tags": [
+      "ai"
+    ]
+  },
+  {
+    "name": "Go to the park",
+    "description": "",
+    "category": null,
+    "tags": []
+  },
+  {
+    "name": "Python Meetup",
+    "description": "データベース",
+    "category": "meetup",
+    "tags": [
+      "python",
+      "database"
+    ]
+  },
+  {
+    "name": "JANOG",
+    "description": "ネットワーク",
+    "category": null,
+    "tags": [
+      "network"
+    ]
+  }
+]

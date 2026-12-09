@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
@@ -340,5 +340,30 @@ test('reusing add or edit operation id with a different payload fails',async()=>
  const editCtx=context();await c.edit(v.slug,1,{name:'edit'},editCtx);
  assert.equal((await c.edit(v.slug,1,{name:'edit'},editCtx)).replayed,true);
  await assert.rejects(c.edit(v.slug,1,{name:'other'},editCtx),InputError);
+ }finally{sqlite.close();}
+});
+
+test('source refresh compares end time and preserves separate support-page change candidates',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());
+ const env={EVENTS_DB:db,SOURCE_FETCH_ENABLED:'true',SOURCE_CRON_ENABLED:'true',SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/'}])};
+ let supportBody='first';
+ const upstream=async url=>url.endsWith('/support')?new Response(supportBody,{headers:{'Content-Type':'text/html'}}):new Response('{"@type":"Event","name":"Synthetic conference","startDate":"2090-01-20T10:00+09:00","endDate":"2090-01-20T18:00+09:00"}',{headers:{'Content-Type':'application/json'}});
+ const now=Date.now();assert.deepEqual(await checkSources(env,upstream,now),['match']);
+ supportBody='changed';assert.deepEqual(await checkSources(env,upstream,now+25*3600000),['possible_change']);
+ assert.equal(sqlite.prepare('SELECT support_result FROM source_checks').get().support_result,'possible_change');
+ assert.equal((await c.preview(v.slug)).version,1);
+ }finally{sqlite.close();}
+});
+test('support deadline filtering, publication date and cancelled calendar entries are distinct',async()=>{
+ const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());
+ assert.equal((await c.list({support:'deadline_future',now:Date.parse('2089-12-01')})).length,1);
+ assert.equal((await c.list({support:'deadline_future',now:Date.parse('2090-01-01')})).length,0);
+ const first=(await c.get(v.slug)).first_published_at;
+ await c.edit(v.slug,1,fixture({event_status:'cancelled'}),context());await approve(c,v.slug,2,context());
+ assert.equal((await c.get(v.slug)).first_published_at,first);
+ assert.equal((await c.list()).length,0);assert.equal((await c.list({when:'calendar'})).length,1);
+ assert.ok((await (await feed(req('/events.ics'),envFor(db),'ics')).text()).includes('STATUS:CANCELLED'));
  }finally{sqlite.close();}
 });

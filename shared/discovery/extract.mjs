@@ -2,7 +2,7 @@ import {classifyOfficial} from '../catalog/taxonomy.mjs';
 import {extractFromSource} from './source-adapters.mjs';
 import {fetchOfficial} from '../../workers/publisher/sources.mjs';
 // No Discord content, arbitrary HTML execution, AI, or public write access.
-export async function processOne(service,{policy,request=fetch}={}){
+export async function processOne(service,{policy,request=fetch,adapters=[],clock=Date.now}={}){
  const job=await service.claim();if(!job)return {status:'idle'};
  if(!await service.reserveHost(job))return {status:'deferred'};
  let fetched;
@@ -11,11 +11,11 @@ export async function processOne(service,{policy,request=fetch}={}){
   const changed=await service.fail(job,e.code??'unavailable',e.retryable??true,e.retryAfterMs??0);
   return {status:changed?'retry_or_failed':'stale'};
  }
- let events;try{events=extractFromSource(fetched);}catch{const changed=await service.fail(job,'unsupported');return {status:changed?'failed':'stale'};}
+ let events;try{events=extractFromSource(fetched,adapters);}catch{const changed=await service.fail(job,'unsupported');return {status:changed?'failed':'stale'};}
  if(!events.length){const changed=await service.fail(job,'no_event');return {status:changed?'no_event':'stale'};}
  const candidates=events.map(e=>({
   fields:{name:e.name,start:e.start,end:e.end,event_status:e.eventStatus,venue_name:e.venue_name??null,organizer:e.organizer??null,attendance_mode:e.attendance_mode??null,offer_price:e.offer_price??null,offer_currency:e.offer_currency??null},
-  provenance:{url:fetched.url,method:'json-ld',checked_at:new Date().toISOString()},
+  provenance:{url:fetched.url,method:'json-ld',checked_at:new Date(clock()).toISOString()},
   field_sources:Object.fromEntries(Object.entries({name:e.name,start:e.start,end:e.end,event_status:e.eventStatus,venue_name:e.venue_name,organizer:e.organizer,attendance_mode:e.attendance_mode,offer_price:e.offer_price,offer_currency:e.offer_currency}).filter(([,v])=>v!=null).map(([key])=>[key,{url:fetched.url,method:'json-ld',field:({start:'startDate',end:'endDate',event_status:'eventStatus',venue_name:'location.name',organizer:'organizer.name',attendance_mode:'eventAttendanceMode',offer_price:'offers.price',offer_currency:'offers.priceCurrency'})[key]??key}])),
   classification:classifyOfficial({name:e.name??'',description:e.description??''}),
   missing:['category confirmation','format','venue','registration','fee','student support','public access'],

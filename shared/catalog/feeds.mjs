@@ -13,7 +13,7 @@ export function calendar(events,origin){
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Event Share//Public Catalog//JA','CALSCALE:GREGORIAN','X-WR-CALNAME:イベント共有鯖'];
  const host=new URL(origin).host;
  for(const e of events){
-  lines.push('BEGIN:VEVENT','UID:'+e.slug+'@'+host,'DTSTAMP:'+stamp(e.verified_at),'DTSTART:'+stamp(e.start_at));
+  lines.push('BEGIN:VEVENT','UID:'+e.slug+'@'+host,'DTSTAMP:'+stamp(e.published_at),'DTSTART:'+stamp(e.start_at));
   if(e.end_at)lines.push('DTEND:'+stamp(e.end_at));
   if(e.revision)lines.push('SEQUENCE:'+e.revision);
   lines.push('SUMMARY:'+text(e.name),'DESCRIPTION:'+text([e.description,'公式情報: '+e.url,'公式確認日: '+(e.source_checked_at??'未確認')].filter(Boolean).join('\n')),'URL:'+e.url);
@@ -24,11 +24,11 @@ export function calendar(events,origin){
 }
 export function rss(events,origin){
  const root=new URL('/events/',origin).href;
- const items=events.map(e=>{const link=new URL('/events/'+e.slug+'/',origin).href;return '<item><title>'+esc(e.name)+'</title><link>'+esc(link)+'</link><guid isPermaLink="true">'+esc(link)+'</guid><description>'+esc([e.description,'開催: '+e.start,'公式: '+e.url].filter(Boolean).join(' / '))+'</description><pubDate>'+esc(new Date(e.verified_at).toUTCString())+'</pubDate></item>';}).join('');
+ const items=events.map(e=>{const link=new URL('/events/'+e.slug+'/',origin).href;return '<item><title>'+esc(e.name)+'</title><link>'+esc(link)+'</link><guid isPermaLink="true">'+esc(link)+'</guid><description>'+esc([e.description,'開催: '+e.start,'公式: '+e.url].filter(Boolean).join(' / '))+'</description><pubDate>'+esc(new Date(e.first_published_at??e.published_at).toUTCString())+'</pubDate></item>';}).join('');
  return '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>イベント共有鯖</title><link>'+esc(root)+'</link><description>承認済みの公開技術イベント（最大200件）</description>'+items+'</channel></rss>';
 }
 export async function feed(request,env,type){
  const c=config(env,request),h={'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Type':type==='ics'?'text/calendar; charset=utf-8':'application/rss+xml; charset=utf-8'};
  if(!c.enabled||!c.url)return new Response('Not found',{status:404,headers:h});
- try{const rows=await catalog(env.EVENTS_DB).list({limit:200,when:'upcoming',sort:type==='rss'?'new':'date'});return new Response(type==='ics'?calendar(rows,c.url):rss(rows,c.url),{headers:h});}catch{return new Response('Unavailable',{status:503,headers:h});}
+ try{const rows=await catalog(env.EVENTS_DB).list({limit:200,when:type==='rss'?'upcoming':'calendar',sort:type==='rss'?'new':'date'});return new Response(type==='ics'?calendar(rows,c.url):rss(rows,c.url),{headers:h});}catch{return new Response('Unavailable',{status:503,headers:h});}
 }

@@ -78,7 +78,7 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
     await d.batch([
      q(d,"INSERT INTO events(id,slug,updated_at) SELECT ?,?,? FROM discovery_candidates WHERE "+guard,eventId,slug,at,id,version,at,itemIndex),
      q(d,"INSERT INTO event_revisions(event_id,version,payload,identity_key,category,start_at,deadline_at,support_status,created_at,operation_id,actor_id) SELECT id,1,?,?,?,?,?,?,?,?,? FROM events WHERE id=?",JSON.stringify(e),identityKey(e),e.category,e.start_at,e.deadline_at,e.support,at,ctx.operationId,ctx.actorId,eventId),
-     q(d,"INSERT INTO discovery_promotions(operation_id,candidate_id,candidate_version,actor_id,input_hash,item_index,event_id) SELECT ?,?,?,?,?,?,id FROM events WHERE id=?",ctx.operationId,id,version,ctx.actorId,digest,itemIndex,eventId),
+     q(d,"INSERT INTO discovery_promotions(operation_id,candidate_id,candidate_version,actor_id,input_hash,item_index,created_at,event_id) SELECT ?,?,?,?,?,?,?,id FROM events WHERE id=?",ctx.operationId,id,version,ctx.actorId,digest,itemIndex,at,eventId),
      q(d,"INSERT INTO revision_evidence(event_id,version,source_url,checked_at,method,extraction_json) SELECT id,1,?,?,?,? FROM events WHERE id=?",existing.canonical_url,e.source_checked_at,'reviewed-discovery',existing.item_json??'{}',eventId),
      q(d,"UPDATE discovery_items SET state='PROMOTED',event_id=? WHERE candidate_id=? AND generation=? AND item_index=? AND state='REVIEW' AND EXISTS(SELECT 1 FROM events WHERE id=?)",eventId,id,version,itemIndex,eventId),
      finalize(d,id,version,at)
@@ -115,6 +115,7 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
   },
   async purgeExpired(){
    await q(d,'DELETE FROM revision_reviews WHERE expires_at<=?',iso(clock())).run();
+   await q(d,'DELETE FROM discovery_promotions WHERE operation_id IN (SELECT operation_id FROM discovery_promotions WHERE created_at<? ORDER BY created_at LIMIT 100)',iso(clock()-30*86400000)).run();
    await q(d,'DELETE FROM discovery_host_limits WHERE next_at<?',iso(clock()-7*86400000)).run();
    const result=await q(d,'DELETE FROM discovery_candidates WHERE id IN (SELECT id FROM discovery_candidates WHERE expires_at<=? ORDER BY expires_at LIMIT 100)',iso(clock())).run();return result.meta?.changes??0;
   }

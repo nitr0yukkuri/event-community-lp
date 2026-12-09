@@ -111,5 +111,5 @@ export function eventPhase(e,now=Date.now()){if(['cancelled','postponed','comple
 export function publicEvent(row,now=Date.now()){
   if(!row||!validSlug(row.slug))throw Error('invalid public row');
   const e=validateEvent(JSON.parse(row.payload));
-  return {...e,slug:row.slug,verified_at:row.published_at,published_at:row.published_at,event_phase:eventPhase(e,now),revision:row.published_version??null,stale:!Number.isFinite(Date.parse(e.source_checked_at))||now-Date.parse(e.source_checked_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
+  return {...e,slug:row.slug,verified_at:e.source_checked_at,published_at:row.published_at,first_published_at:row.first_published_at??row.published_at,event_phase:eventPhase(e,now),revision:row.published_version??null,stale:!Number.isFinite(Date.parse(e.source_checked_at))||now-Date.parse(e.source_checked_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
 }
