@@ -1,0 +1,76 @@
+// Real local D1 binding via Wrangler/workerd, no production access or Discord.
+import assert from 'node:assert/strict';
+import {execFileSync,spawn} from 'node:child_process';
+import {createServer} from 'node:net';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {getPlatformProxy} from 'wrangler';
+import {discovery} from '../shared/discovery/candidates.mjs';
+import {processOne} from '../shared/discovery/extract.mjs';
+import {evidenceKeys} from '../shared/catalog/review.mjs';
+import {catalog} from '../shared/catalog/repository.mjs';
+import {listPage,detailPage,sitemapResponse} from '../shared/catalog/public-web.mjs';
+const persist=await mkdtemp(join(tmpdir(),'event-catalog-d1-'));
+const configPath=resolve('workers/discovery/wrangler.example.toml');
+let proxy,server;
+async function freePort(){const listener=createServer();await new Promise((resolve,reject)=>{listener.once('error',reject);listener.listen(0,'127.0.0.1',resolve);});const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));return port;}
+async function stopServer(){if(!server||server.exitCode!==null)return;try{if(process.platform==='win32')server.kill();else process.kill(-server.pid,'SIGTERM');}catch{}for(let i=0;i<30&&server.exitCode===null;i++)await sleep(100);if(server.exitCode===null){try{if(process.platform==='win32')server.kill('SIGKILL');else process.kill(-server.pid,'SIGKILL');}catch{}}}
+try{
+ execFileSync(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'d1','migrations','apply','EVENTS_DB','--local','--persist-to',persist,'--config',configPath],{stdio:'inherit',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+ proxy=await getPlatformProxy({configPath,persist:{path:join(persist,'v3')}});
+ const db=proxy.env.EVENTS_DB;
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
+ const service=discovery(db,{enabled:true,policy});
+ const url='https://events.example.net/conference';
+ const a=await service.enqueue(url),b=await service.enqueue(url+'?utm_source=test');
+ assert.equal(a.id,b.id);
+ const outcome=await processOne(service,{policy,request:async()=>new Response('{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',{headers:{'Content-Type':'application/json'}})});
+ assert.equal(outcome.status,'review');
+ const [review]=await service.review();
+ const event={name:'Go Conference',url,start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'online',description:'Synthetic integration fixture',tags:['go'],public_access:'yes',listing_permission:'yes',technical_relevance:'yes',source_checked_at:'2025-01-01T10:00+09:00'};
+ const actorId='123456789012345678';let i=0;
+ const context=()=>({actorId,capabilities:['catalog:review','catalog:approve','catalog:unpublish'],operationId:String(223456789012345678n+BigInt(++i))});
+ const promoted=await service.promote(a.id,review.version,event,context());
+ const c=catalog(db),env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-invite'};
+ const req=path=>new Request('https://community.example.net'+path),path='/events/'+promoted.slug+'/';
+ assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
+ const reviewCtx=context(),snapshot=(await c.preview(promoted.slug)).event;await c.confirmReview(promoted.slug,1,snapshot,reviewCtx,Object.fromEntries(evidenceKeys(snapshot).map(k=>[k,{url:snapshot.url,checked_at:snapshot.source_checked_at}])));
+ await c.action('approve',promoted.slug,1,reviewCtx);
+ assert.equal((await detailPage(req(path),env,promoted.slug)).status,200);
+ assert.match(await (await listPage(req('/events/?tag=go'),env)).text(),/Go Conference/);
+ assert.ok((await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
+ await c.action('unpublish',promoted.slug,1,context());
+ assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
+ assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
+ console.log('Local workerd D1 migrations, candidate promotion, approval, public search and unpublish passed.');
+ // Exercise actual Pages routing, not only direct handler calls, on the same
+ // disposable state. No remote binding or account credentials are used.
+ const visible=await c.add({...event,name:'Visible integration event',url:url+'/visible'},context());
+ const vctx=context(),v=(await c.preview(visible.slug)).event;
+ await c.confirmReview(visible.slug,1,v,vctx,Object.fromEntries(evidenceKeys(v).map(k=>[k,{url:v.url,checked_at:v.source_checked_at}])));
+ await c.action('approve',visible.slug,1,vctx);
+ await proxy.dispose();proxy=undefined;
+ const port=await freePort(),origin='http://127.0.0.1:'+port;
+ let logs='',spawnError;
+ server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'pages','dev','public','--ip','127.0.0.1','--port',String(port),'--compatibility-date','2026-12-09','--persist-to',persist,'--d1','EVENTS_DB=00000000-0000-0000-0000-000000000000','--binding','CATALOG_ENABLED=true','--binding','PUBLIC_SITE_URL=https://community.example.net/','--binding','PUBLIC_INDEXABLE=false','--binding','PUBLIC_DISCORD_INVITE_CODE=test-invite'],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+ server.on('error',e=>{spawnError=e;});for(const pipe of [server.stdout,server.stderr])pipe.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-12000);});
+ try{
+  let response;
+  for(let i=0;i<120;i++){
+   if(spawnError||server.exitCode!==null)throw Error('Pages dev exited');
+   try{response=await fetch(origin+'/api/events/summary',{signal:AbortSignal.timeout(1000)});break;}catch{await sleep(250);}
+  }
+  assert.ok(response,'Pages dev did not become ready');assert.equal(response.status,200);
+  const summary=await response.json();assert.equal(summary.counts.total,1);assert.equal(summary.latest[0].slug,visible.slug);
+  const list=await fetch(origin+'/conferences/?tag=go');assert.equal(list.status,200);assert.match(await list.text(),/Visible integration event/);
+  assert.equal((await fetch(origin+'/events/'+visible.slug+'/')).status,200);
+  assert.equal((await fetch(origin+path)).status,404);
+  assert.equal((await fetch(origin+'/api/events/'+promoted.slug)).status,404);
+  assert.match(await (await fetch(origin+'/events.ics')).text(),/Visible integration event/);
+  assert.ok(!(await (await fetch(origin+'/sitemap.xml')).text()).includes('<loc>'));
+  console.log('Local Pages HTTP routes, D1 binding, catalog, feeds and preview noindex passed.');
+ }catch(e){console.error(logs);throw e;}
+
+}finally{try{await stopServer();await proxy?.dispose();}finally{await rm(persist,{recursive:true,force:true});}}

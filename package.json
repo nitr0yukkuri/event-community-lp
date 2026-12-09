@@ -5,15 +5,22 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "build:wasm": "wasm-pack build graphics --target web --release --out-dir ../public/wasm --out-name graphics",
+    "build:wasm": "wasm-pack build graphics --target web --release --out-dir ../public/wasm --out-name graphics -- --locked",
     "preview": "astro preview",
     "test": "node --test tests/*.test.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "prebuild": "node scripts/generate-ogp.mjs",
+    "geo:report": "node scripts/geo-report.mjs",
+    "check:pages": "wrangler pages functions build functions --outfile .wrangler/pages-check.mjs",
+    "check:discovery": "wrangler deploy --dry-run --config workers/discovery/wrangler.example.toml --outdir .wrangler/discovery",
+    "test:d1": "node scripts/test-discovery-d1.mjs",
+    "classify:report": "node scripts/classification-report.mjs"
   },
   "dependencies": {
     "astro": "5.13.2"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1"
+    "@playwright/test": "1.56.1",
+    "wrangler": "4.171.0"
   }
 }

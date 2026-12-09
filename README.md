@@ -25,3 +25,6 @@ GPU tests are opt-in: GPU_TEST=1 npm run test:e2e. Do not treat static fallback 
 
 ## Deployment
 See [architecture](docs/architecture.md) and [deployment](docs/deployment.md). Cloudflare account resources and invite must be configured separately.
+
+## Event Publisher (experimental, disabled by default)
+Separate Discord HTTP Interactions Worker, versioned D1 catalog, public HTML and APIs served through Pages Functions. See [Publisher architecture and runbook](docs/publisher.md), [privacy draft](docs/publisher-privacy.md), and [Roadmap #39](https://github.com/nitr0yukkuri/event-community-lp/issues/39). No Discord conversations are automatically exported. Configure a dedicated staging Discord application before testing. Real deployment is not performed by these commits.
