@@ -8,3 +8,7 @@
 6. Verify invitation and actual GPU on desktop/mobile, no-JS, reduced motion, API failure, and fallback before sharing. Do not publish an unverified invite.
 
 Cloudflare Pages Functions and cron Worker are separate deployment units; the Worker has no public HTTP API. Check actual plan quotas. No deployment credentials have been configured by this commit.
+
+## Search launch gate
+- Set PUBLIC_SITE_URL to the actual HTTPS origin (no path/query). Set PUBLIC_INDEXABLE=true only for the verified production deployment with a valid invite; leave false in previews. Without these settings the HTML is noindex, and sitemap is empty. Check actual production HTTP headers and HTML after deployment. Cloudflare Pages previews normally send X-Robots-Tag: noindex. Redirect alternate production hostnames to the canonical host if applicable.
+- Validate /robots.txt, /sitemap.xml, /404.html behavior, WebSite JSON-LD, and submit sitemap in Google Search Console after verifying ownership. See docs/seo.md.
