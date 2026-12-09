@@ -23,6 +23,7 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - run: npm run classify:report
       - run: npm run test:d1
       - run: npm run build
       - run: npm run check:pages

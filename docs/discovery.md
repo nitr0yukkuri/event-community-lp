@@ -34,3 +34,6 @@ Trusted adapters must derive catalog:review / catalog:approve / catalog:unpublis
 
 ## Freshness and evaluation
 Migration 0007 separates first publication from revision publication. RSS uses first publication order and the calendar includes still-relevant cancelled/postponed entries; unpublishing always removes the origin record. Source checks prioritize imminent deadlines and compare available end/status/venue/organizer evidence. Distinct allowlisted support pages are hashed for change candidates only: HTML changes can be unrelated, no automatic confirmation or status change. The separate Publisher refresh path does not share Discovery quotas yet. Promotion receipts are retained for 30 days, with existing event-operation uniqueness still preventing reuse after cleanup. Run npm run classify:report for a small synthetic regression benchmark; it is not a real-world accuracy claim. Source-specific adapters must be authorized and tested before enablement.
+
+## Runtime route verification
+The local D1 test also starts Wrangler Pages dev against disposable local data and checks real HTTP routes for approved and stopped events, API summary, category filtering, ICS and preview noindex. It still does not exercise deployed Cloudflare network behavior or actual Discord. A synthetic classification report is run by CI without setting a production accuracy claim.
