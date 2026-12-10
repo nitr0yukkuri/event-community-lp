@@ -16,7 +16,9 @@
     "test:d1": "node scripts/test-discovery-d1.mjs",
     "classify:report": "node scripts/classification-report.mjs",
     "geo:probe": "node scripts/geo-probe.mjs",
-    "check:mcp": "wrangler deploy --dry-run --config workers/mcp/wrangler.example.toml --outdir .wrangler/mcp"
+    "check:mcp": "wrangler deploy --dry-run --config workers/mcp/wrangler.example.toml --outdir .wrangler/mcp",
+    "editor": "node scripts/editor.mjs",
+    "check:editor": "wrangler deploy --dry-run --config workers/editor/wrangler.example.toml --outdir .wrangler/editor"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",

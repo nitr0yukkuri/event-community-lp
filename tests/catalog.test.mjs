@@ -442,3 +442,15 @@ test('pending observation carries to unrelated approval and requires exact revie
  const ctx=context();await c.resolveObservation(v.slug,2,input,ctx);assert.equal((await c.resolveObservation(v.slug,2,input,ctx)).replayed,true);
  assert.equal((await c.observationQueue()).length,0);assert.equal((await c.get(v.slug)).scholarship_recheck_required,false);assert.equal(sqlite.prepare('SELECT count(*) n FROM scholarship_observation_resolutions').get().n,1);
  }finally{sqlite.close();}});
+
+import {handleEditor} from '../workers/editor/index.mjs';
+test('private editor authenticates and separates exact review from publication',async()=>{const {db,sqlite}=database();try{
+ const token='a'.repeat(43),env={EVENTS_DB:db,EDITOR_ENABLED:'true',EDITOR_ORIGIN:'https://editor.example.net',EDITOR_ACTOR_ID:'operator-1',EDITOR_TOKEN:token,EDITOR_RATE_LIMIT:{limit:async()=>({success:true})}};
+ const call=(body,auth=token,extra={},settings=env)=>handleEditor(new Request('https://editor.example.net/editor',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json',...extra},body:JSON.stringify(body)}),settings);
+ const result=async body=>{const r=await call(body);assert.equal(r.status,200);return (await r.json()).result;};
+ assert.equal((await call({action:'stats'},'b'.repeat(43))).status,401);assert.equal((await call({action:'stats'},token,{Origin:'https://editor.example.net'})).status,403);assert.equal((await call({action:'stats',actorId:'evil'})).status,400);assert.equal((await call({action:'stats'},token,{}, {...env,EDITOR_ENABLED:'false'})).status,404);
+ const v=await result({action:'add',event:fixture(),operationId:'add-1'});const c=catalog(db);assert.equal(await c.get(v.slug),null);
+ assert.equal((await call({action:'approve',slug:v.slug,version:1,operationId:'approve-early'})).status,400);
+ const p=await result({action:'preview',slug:v.slug});await result({action:'confirm',slug:v.slug,version:1,event:p.event,sources:evidence(p.event),operationId:'confirm-1'});await result({action:'approve',slug:v.slug,version:1,operationId:'approve-1'});
+ assert.equal((await c.get(v.slug)).name,fixture().name);await result({action:'unpublish',slug:v.slug,operationId:'stop-1'});assert.equal(await c.get(v.slug),null);
+}finally{sqlite.close();}});
