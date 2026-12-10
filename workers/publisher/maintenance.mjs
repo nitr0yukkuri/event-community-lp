@@ -1,4 +1,3 @@
-import {notifyEditorialQueue} from './notifications.mjs';
 import {fetchOfficial,allowedSource,extractCandidates} from './sources.mjs';
 import {validateEvent} from '../../shared/catalog/domain.mjs';
 const primary=db=>typeof db.withSession==='function'?db.withSession('first-primary'):db;
@@ -55,7 +54,6 @@ export async function redactOldActors(db,days,now=Date.now()){
 export async function runMaintenance(env){
  if(env.AUDIT_RETENTION_DAYS)await redactOldActors(env.EVENTS_DB,Number(env.AUDIT_RETENTION_DAYS));
  const results=[...await checkSources(env),...await checkScholarshipSources(env)];
- const notified=await notifyEditorialQueue(env);if(!['disabled','empty','already_claimed'].includes(notified))console.log('editorial_notification_status',notified);
  if(results.length)console.log('publisher_source_check_counts',JSON.stringify(Object.fromEntries([...new Set(results)].map(x=>[x,results.filter(v=>v===x).length]))));
 }
 
