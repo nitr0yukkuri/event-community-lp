@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'perf/**'
+      - 'workers/web/**'
+      - 'tests/web-worker.test.mjs'
       - 'shared/catalog/**'
       - 'src/scripts/community.ts'
       - 'graphics/**'
@@ -53,6 +55,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Local HTTP and browser smoke
         run: |
+          set -o pipefail
           npm run preview -- --host 127.0.0.1 --port 4321 > preview.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do if curl -fsS http://127.0.0.1:4321/ > /dev/null; then break; fi; sleep 1; done

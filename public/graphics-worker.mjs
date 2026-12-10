@@ -11,7 +11,11 @@ function frame(){
    if(!engine.first_frame_complete()){schedule();return;}
    ready=true;self.postMessage({type:'ready'});
   }
-  if(engine.frame_pending()){schedule();return;}
+  if(engine.frame_pending()){
+   if(!submittedAt)submittedAt=performance.now();
+   if(performance.now()-submittedAt>12000)throw Error('GPU submission timeout');
+   schedule();return;
+  }
   if(submittedAt){
    const elapsed=performance.now()-submittedAt;
    slow=elapsed>66?slow+1:0;
