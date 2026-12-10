@@ -6,7 +6,7 @@ import {join, resolve} from 'node:path';
 export async function createLocalPagesProject() {
  const root=await mkdtemp(join(tmpdir(),'event-lp-pages-'));
  try {
-  for(const dir of ['functions','shared','public']) await cp(resolve(dir),join(root,dir),{recursive:true});
+  for(const dir of ['functions','shared','public','src']) await cp(resolve(dir),join(root,dir),{recursive:true});
   await writeFile(join(root,'package.json'), '{"private":true,"type":"module"}\n');
   return root;
  }catch(error){await rm(root,{recursive:true,force:true});throw error;}
