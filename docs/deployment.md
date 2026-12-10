@@ -25,7 +25,7 @@ Check the homepage, guide pages, invite, static assets, custom 404 status and no
 
 ## Existing Pages-based backend runbook (legacy / not deployed)
 
-The following is retained for the existing implementation and local verification while dynamic routes are migrated. Do not create a new Pages production deployment for the initial Workers rollout.
+The following is retained for the existing implementation and local verification while dynamic routes are migrated. Local Pages commands must use `--config wrangler.pages.local.jsonc` to avoid loading the root Workers Static Assets config; the local Pages config is not intended for production deployments. Do not create a new Pages production deployment for the initial Workers rollout.
 
 1. Verify the public invitation and use the same code for PUBLIC_DISCORD_INVITE_CODE (Astro build) and DISCORD_INVITE_CODE (Worker config).
 2. Create a KV namespace via Cloudflare dashboard or Wrangler. Copy workers/member-count/wrangler.example.toml to wrangler.toml and replace the namespace ID. Do not commit account secrets.

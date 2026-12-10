@@ -11,7 +11,7 @@
     "test:e2e": "playwright test",
     "prebuild": "node scripts/generate-ogp.mjs",
     "geo:report": "node scripts/geo-report.mjs",
-    "check:pages": "wrangler pages functions build functions --outfile .wrangler/pages-check.mjs",
+    "check:pages": "wrangler pages functions build functions --config wrangler.pages.local.jsonc --outfile .wrangler/pages-check.mjs",
     "check:discovery": "wrangler deploy --dry-run --config workers/discovery/wrangler.example.toml --outdir .wrangler/discovery",
     "test:d1": "node scripts/test-discovery-d1.mjs",
     "classify:report": "node scripts/classification-report.mjs"

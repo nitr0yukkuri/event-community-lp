@@ -54,7 +54,7 @@ try{
  await proxy.dispose();proxy=undefined;
  const port=await freePort(),origin='http://127.0.0.1:'+port;
  let logs='',spawnError;
- server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'pages','dev','public','--ip','127.0.0.1','--port',String(port),'--compatibility-date','2026-12-09','--persist-to',persist,'--d1','EVENTS_DB=00000000-0000-0000-0000-000000000000','--binding','CATALOG_ENABLED=true','--binding','PUBLIC_SITE_URL=https://community.example.net/','--binding','PUBLIC_INDEXABLE=false','--binding','PUBLIC_DISCORD_INVITE_CODE=test-invite'],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+ server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'pages','dev','public','--config',resolve('wrangler.pages.local.jsonc'),'--ip','127.0.0.1','--port',String(port),'--compatibility-date','2026-12-09','--persist-to',persist,'--d1','EVENTS_DB=00000000-0000-0000-0000-000000000000','--binding','CATALOG_ENABLED=true','--binding','PUBLIC_SITE_URL=https://community.example.net/','--binding','PUBLIC_INDEXABLE=false','--binding','PUBLIC_DISCORD_INVITE_CODE=test-invite'],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
  server.on('error',e=>{spawnError=e;});for(const pipe of [server.stdout,server.stderr])pipe.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-12000);});
  try{
   let response;

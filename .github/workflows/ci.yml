@@ -24,13 +24,13 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run classify:report
-      - run: npm run test:d1
       - run: npm run build
       - name: Check static Workers deployment (no upload)
         run: |
           test -f dist/.assetsignore
           test -f dist/404.html
           npx wrangler deploy --dry-run
+      - run: npm run test:d1
       - run: npm run check:pages
       - run: npm run check:discovery
       - run: npx playwright install --with-deps chromium
