@@ -36,8 +36,8 @@ export async function checkSources(env,request=fetch,now=Date.now()){
     }catch{supportResult='unavailable';}
    }catch{supportResult='not_allowed';}
   }
-  await prepare(db,`INSERT INTO source_checks(event_id,revision,checked_at,result,support_result,support_hash,pending_event_change,pending_support_change) SELECT id,published_version,?,?,?,?,?,? FROM events WHERE id=? AND published_version=? ON CONFLICT(event_id,revision) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,support_result=excluded.support_result,support_hash=coalesce(excluded.support_hash,source_checks.support_hash),pending_event_change=max(source_checks.pending_event_change,excluded.pending_event_change),pending_support_change=max(source_checks.pending_support_change,excluded.pending_support_change) WHERE source_checks.checked_at<=excluded.checked_at`,at,result,supportResult,supportHash,['possible_change','ambiguous'].includes(result)?1:0,supportResult==='possible_change'?1:0,row.id,row.published_version).run();
-  results.push(supportResult==='possible_change'?'possible_change':result);
+  const saved=await prepare(db,`INSERT INTO source_checks(event_id,revision,checked_at,result,support_result,support_hash,pending_event_change,pending_support_change) SELECT id,published_version,?,?,?,?,?,? FROM events WHERE id=? AND published_version=? ON CONFLICT(event_id,revision) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,support_result=excluded.support_result,support_hash=coalesce(excluded.support_hash,source_checks.support_hash),pending_event_change=max(source_checks.pending_event_change,excluded.pending_event_change),pending_support_change=max(source_checks.pending_support_change,excluded.pending_support_change) WHERE source_checks.checked_at<excluded.checked_at`,at,result,supportResult,supportHash,['possible_change','ambiguous'].includes(result)?1:0,supportResult==='possible_change'?1:0,row.id,row.published_version).run();
+  results.push(saved.meta?.changes===0?'superseded':supportResult==='possible_change'?'possible_change':result);
  }
  return results;
 }
@@ -71,8 +71,11 @@ export async function checkScholarshipSources(env,request=fetch,now=Date.now()){
    if(!fetched.has(row.source_url))fetched.set(row.source_url,fetchOfficial(row.source_url,env.SOURCE_RULES,request).then(async f=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(f.text))),x=>x.toString(16).padStart(2,'0')).join('')));
    hash=await fetched.get(row.source_url);result=!row.content_hash?'baseline':hash===row.content_hash?'unchanged_candidate':'possible_change';
   }catch{result='unavailable';}}catch{result='not_allowed';}
-  await prepare(db,`INSERT INTO scholarship_source_checks(event_id,revision,program_id,checked_at,source_url,result,content_hash,pending_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug WHERE e.id=? AND e.published_version=? ON CONFLICT(event_id,revision,program_id) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,content_hash=coalesce(excluded.content_hash,scholarship_source_checks.content_hash),pending_change=max(scholarship_source_checks.pending_change,excluded.pending_change) WHERE scholarship_source_checks.checked_at<=excluded.checked_at`,row.program_id,at,row.source_url,result,hash,result==='possible_change'?1:0,row.id,row.published_version).run();
-  results.push(result);
+  // Compare the exact baseline captured before fetching. A carried observation may
+  // follow an approval only when the same program/source and baseline still exist.
+  // Equal timestamps never overwrite a completed observation; stale results are discarded.
+  const saved=await prepare(db,`INSERT INTO scholarship_source_checks(event_id,revision,program_id,checked_at,source_url,result,content_hash,pending_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug JOIN json_each(p.payload,'$.scholarship_programs') j ON json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.url')=? LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE e.id=? AND (e.published_version=? OR c.checked_at IS NOT NULL) AND c.checked_at IS nullif(?,'') AND c.content_hash IS ? ON CONFLICT(event_id,revision,program_id) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,content_hash=coalesce(excluded.content_hash,scholarship_source_checks.content_hash),pending_change=max(scholarship_source_checks.pending_change,excluded.pending_change) WHERE scholarship_source_checks.checked_at<excluded.checked_at`,row.program_id,at,row.source_url,result,hash,result==='possible_change'?1:0,row.program_id,row.source_url,row.id,row.published_version,row.last_checked,row.content_hash).run();
+  results.push(saved.meta?.changes===0?'superseded':result);
  }
  return results;
 }
