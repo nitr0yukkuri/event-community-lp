@@ -14,6 +14,7 @@ let failed = false;
 let disposed = false;
 let transferred = false;
 let deferred: number | undefined;
+let rendererStartedAt=0;
 function stop(permanent=false) {
   failed ||= permanent;
   clearTimeout(startup); clearTimeout(deferred); deferred=undefined;
@@ -42,10 +43,11 @@ function startRenderer() {
   if(!('Worker' in window)||!('transferControlToOffscreen' in canvas)){failed=true;return;}
   try{
     const w=new Worker('/graphics-worker.mjs',{type:'module'});worker=w;
+    rendererStartedAt=performance.now();
     visual.dataset.renderer='starting';
     w.onmessage=({data})=>{
       if(worker!==w)return;
-      if(data.type==='ready'){clearTimeout(startup);visual.dataset.renderer='webgpu';rendererLabel.textContent='RUST / WGPU / WEBGPU';pause();}
+      if(data.type==='ready'){performance.measure('event-lp:gpu-ready',{start:rendererStartedAt,end:performance.now()});clearTimeout(startup);visual.dataset.renderer='webgpu';rendererLabel.textContent='RUST / WGPU / WEBGPU';pause();}
       if(data.type==='error')stop(true);
     };
     w.onerror=()=>{if(worker===w)stop(true);};

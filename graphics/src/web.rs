@@ -23,7 +23,7 @@ pub struct Renderer {
     count: u32,
     failed: Arc<AtomicBool>,
     first_complete: Arc<AtomicBool>,
-    first_submitted: bool,
+    frame_pending: Arc<AtomicBool>,
 }
 fn js_err(e: impl std::fmt::Display) -> JsValue { JsValue::from_str(&e.to_string()) }
 
@@ -59,12 +59,13 @@ impl Renderer {
         let render=device.create_render_pipeline(&wgpu::RenderPipelineDescriptor{label:Some("particle render"),layout:Some(&render_pipeline_layout),vertex:wgpu::VertexState{module:&shader,entry_point:Some("vertex_main"),compilation_options:Default::default(),buffers:&[]},primitive:Default::default(),depth_stencil:None,multisample:Default::default(),fragment:Some(wgpu::FragmentState{module:&shader,entry_point:Some("fragment_main"),compilation_options:Default::default(),targets:&[Some(wgpu::ColorTargetState{format:config.format,blend:Some(wgpu::BlendState::ALPHA_BLENDING),write_mask:wgpu::ColorWrites::ALL})]}),multiview:None,cache:None});
         if let Some(error)=device.pop_error_scope().await { return Err(js_err(error)); }
         if failed.load(Ordering::SeqCst) { return Err(JsValue::from_str("GPU initialization failed")); }
-        Ok(Self{canvas,surface,device,queue,config,uniform,compute_bind,render_bind,compute,render,count:160,failed,first_complete:Arc::new(AtomicBool::new(false)),first_submitted:false})
+        Ok(Self{canvas,surface,device,queue,config,uniform,compute_bind,render_bind,compute,render,count:160,failed,first_complete:Arc::new(AtomicBool::new(false)),frame_pending:Arc::new(AtomicBool::new(false))})
     }
     pub fn set_count(&mut self,count:u32){self.count=particle_count(count);}
     pub fn resize(&mut self,width:u32,height:u32){let (w,h)=(dimension(width),dimension(height));if self.config.width==w && self.config.height==h{return} self.canvas.set_width(w);self.canvas.set_height(h);self.config.width=w;self.config.height=h;self.surface.configure(&self.device,&self.config);}
     pub fn healthy(&self)->bool { !self.failed.load(Ordering::SeqCst) }
     pub fn first_frame_complete(&self)->bool { self.healthy() && self.first_complete.load(Ordering::SeqCst) }
+    pub fn frame_pending(&self)->bool { self.frame_pending.load(Ordering::SeqCst) }
     pub fn frame(&mut self,time:f32)->Result<bool,JsValue>{
         if !self.healthy() {return Err(JsValue::from_str("GPU device lost or validation error"));}
         let target=match self.surface.get_current_texture(){Ok(t)=>t,Err(wgpu::SurfaceError::Lost|wgpu::SurfaceError::Outdated)=>{self.surface.configure(&self.device,&self.config);return Ok(false)},Err(wgpu::SurfaceError::Timeout)=>return Ok(false),Err(e)=>return Err(js_err(e))};
@@ -72,12 +73,14 @@ impl Renderer {
         let view=target.texture.create_view(&Default::default());let mut encoder=self.device.create_command_encoder(&Default::default());
         if self.count>0 {let mut pass=encoder.begin_compute_pass(&wgpu::ComputePassDescriptor{label:None,timestamp_writes:None});pass.set_pipeline(&self.compute);pass.set_bind_group(0,&self.compute_bind,&[]);pass.dispatch_workgroups(workgroups(self.count),1,1);}
         {let mut pass=encoder.begin_render_pass(&wgpu::RenderPassDescriptor{label:None,color_attachments:&[Some(wgpu::RenderPassColorAttachment{view:&view,resolve_target:None,ops:wgpu::Operations{load:wgpu::LoadOp::Clear(wgpu::Color{r:0.025,g:0.045,b:0.025,a:1.}),store:wgpu::StoreOp::Store}})],depth_stencil_attachment:None,timestamp_writes:None,occlusion_query_set:None});pass.set_pipeline(&self.render);pass.set_bind_group(0,&self.render_bind,&[]);pass.draw(0..6,0..self.count);}
+        self.frame_pending.store(true,Ordering::SeqCst);
         self.queue.submit(Some(encoder.finish()));target.present();
-        if !self.first_submitted {
-            self.first_submitted=true;
-            let done=Arc::clone(&self.first_complete);
-            self.queue.on_submitted_work_done(move || { done.store(true,Ordering::SeqCst); });
-        }
+        let pending=Arc::clone(&self.frame_pending);
+        let first=Arc::clone(&self.first_complete);
+        self.queue.on_submitted_work_done(move || {
+            first.store(true,Ordering::SeqCst);
+            pending.store(false,Ordering::SeqCst);
+        });
         Ok(true)
     }
 }

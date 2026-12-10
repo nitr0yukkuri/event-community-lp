@@ -23,9 +23,8 @@ const ctx = () => ({
   capabilities: ['catalog:review','catalog:approve','catalog:unpublish'],
 });
 const now = Date.now();
-const checkedAt = new Date(now - 60000).toISOString();
-const start = '2090-01-20T10:00+09:00';
-const end = '2090-01-20T18:00+09:00';
+const checkedAt = new Date(now - 60000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const dateAt = (i,h) => new Date(Date.UTC(2090,0,1+(i%365),h)).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const percentile = (samples, p) => [...samples].sort((a,b)=>a-b)[Math.ceil(samples.length*p)-1];
 const round = x => Math.round(x*100)/100;
 try {
@@ -49,6 +48,7 @@ try {
     };
   }
   const reader = catalog(instrument(db));
+  const variant = process.env.PERF_COMPARE === '1';
   const cases = {
     upcoming: {limit:31},
     category: {category:'conference',limit:31},
@@ -66,7 +66,7 @@ try {
       const event = {
         name: (go ? 'Go' : 'Web') + ' synthetic event ' + seeded,
         url: 'https://events.example.net/perf/' + seeded,
-        start, end, category:go?'conference':'meetup',format:'online',
+        start:dateAt(seeded,1), end:dateAt(seeded,9), deadline:dateAt(seeded,0), category:go?'conference':'meetup',format:'online',
         description:'Synthetic benchmark data only',
         tags:go?['go']:[], public_access:'yes',listing_permission:'yes',
         technical_relevance:'yes',source_checked_at:checkedAt,
@@ -76,6 +76,20 @@ try {
       const snapshot = (await writer.preview(added.slug)).event;
       await writer.confirmReview(added.slug,1,snapshot,reviewCtx,Object.fromEntries(evidenceKeys(snapshot).map(k=>[k,{url:snapshot.url,checked_at:snapshot.source_checked_at}])));
       await writer.action('approve',added.slug,1,reviewCtx);
+    }
+    if (variant) {
+      await db.batch([
+        db.prepare('DROP TABLE IF EXISTS perf_public_tags'),
+        db.prepare('DROP TABLE IF EXISTS perf_read_events'),
+        db.prepare('CREATE TABLE perf_read_events AS SELECT * FROM public_events'),
+        db.prepare('CREATE UNIQUE INDEX perf_slug ON perf_read_events(slug)'),
+        db.prepare('CREATE INDEX perf_start ON perf_read_events(start_at,slug)'),
+        db.prepare('CREATE INDEX perf_category_start ON perf_read_events(category,start_at,slug)'),
+        db.prepare('CREATE INDEX perf_deadline ON perf_read_events(deadline_at,slug)'),
+        db.prepare("CREATE INDEX perf_end ON perf_read_events(coalesce(json_extract(payload,'$.end_at'),start_at))"),
+        db.prepare("CREATE TABLE perf_public_tags AS SELECT e.slug,j.value AS tag FROM perf_read_events e,json_each(e.payload,'$.tags') j"),
+        db.prepare('CREATE UNIQUE INDEX perf_tag_slug ON perf_public_tags(tag,slug)'),
+      ]);
     }
     for (const [name,opts] of Object.entries(cases)) {
       observed.length = 0;
@@ -96,13 +110,34 @@ try {
         if(Number.isFinite(meta?.rows_read))rowsRead.push(meta.rows_read);
         if(Number.isFinite(meta?.duration))durationsDb.push(meta.duration);
       }
-      console.log(JSON.stringify({
+      const baseline={
         kind:'local-workerd',size,case:name,repeats,returned:warmup.length,
         p50_ms:round(percentile(durations,.5)),p95_ms:round(percentile(durations,.95)),
         rows_read_p95:rowsRead.length?percentile(rowsRead,.95):null,
         db_duration_p95_ms:durationsDb.length?round(percentile(durationsDb,.95)):null,
         query_plan:(plan.results??[]).map(x=>x.detail),
-      }));
+      };
+      console.log(JSON.stringify({...baseline,variant:'current'}));
+      if(variant){
+        const sql=query.sql.replace(/\bpublic_events\b/g,'perf_read_events')
+          .replace("EXISTS(SELECT 1 FROM json_each(payload,'$.tags') WHERE value=?)","EXISTS(SELECT 1 FROM perf_public_tags t WHERE t.slug=perf_read_events.slug AND t.tag=?)");
+        const original=await db.prepare(query.sql).bind(...query.args).all();
+        const candidate=await db.prepare(sql).bind(...query.args).all();
+        assert.deepEqual(candidate.results,original.results,'Read Model must preserve result rows and order');
+        const plan2=await db.prepare('EXPLAIN QUERY PLAN '+sql).bind(...query.args).all();
+        const baselineSql=[],candidateSql=[],baseReads=[],candidateReads=[];
+        for(let i=0;i<repeats;i++){
+          for(const [q,times,reads] of (i%2===0?[[query.sql,baselineSql,baseReads],[sql,candidateSql,candidateReads]]:[[sql,candidateSql,candidateReads],[query.sql,baselineSql,baseReads]])){
+            const t=performance.now();const result=await db.prepare(q).bind(...query.args).all();times.push(performance.now()-t);
+            assert.deepEqual(result.results,original.results);
+            if(Number.isFinite(result.meta?.rows_read))reads.push(result.meta.rows_read);
+          }
+        }
+        console.log(JSON.stringify({kind:'local-workerd-sql-comparison',size,case:name,repeats,
+          current_p95_ms:round(percentile(baselineSql,.95)),read_model_p95_ms:round(percentile(candidateSql,.95)),
+          current_rows_read_p95:baseReads.length?percentile(baseReads,.95):null,read_model_rows_read_p95:candidateReads.length?percentile(candidateReads,.95):null,
+          read_model_plan:(plan2.results??[]).map(x=>x.detail),equivalent:true}));
+      }
     }
   }
 } finally {
