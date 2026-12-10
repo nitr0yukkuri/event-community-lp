@@ -381,7 +381,7 @@ test('MCP read-only protocol and public projection lifecycle',async()=>{
  const list=await readRpc(await call('tools/list'));assert.equal(list.result.tools.length,3);
  const search=async()=> (await readRpc(await call('tools/call',{name:'search_scholarships',arguments:{tag:'go',travelSupport:true,vocationalEligible:true,prefecture:'大阪府'}}))).result.structuredContent;
  assert.equal((await search()).events.length,0);await approve(c,v.slug,1,context());
- const hits=await search();assert.equal(hits.events.length,1);assert.equal(hits.events[0].canonical_url,'https://community.example.net/events/'+v.slug+'/');assert.ok(!Object.hasOwn(hits.events[0],'actor_id'));
+ const hits=await search();assert.equal(hits.events.length,1);assert.deepEqual(hits.events[0].matching_scholarship_ids,['travel']);assert.equal(hits.events[0].canonical_url,'https://community.example.net/events/'+v.slug+'/');assert.ok(!Object.hasOwn(hits.events[0],'actor_id'));
  assert.equal((await call('tools/list',{}, {Origin:'https://evil.example'})).status,403);
  assert.ok(!(await call('tools/list',{}, {'MCP-Protocol-Version':'invalid'})).ok);
  const quota=await readRpc(await handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_events',arguments:{}}})}),{...env,MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:429})})}}));assert.equal(quota.result.isError,true);assert.match(quota.result.structuredContent.error,/budget exhausted/);

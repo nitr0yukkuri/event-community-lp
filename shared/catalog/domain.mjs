@@ -111,8 +111,9 @@ export function registrationStatus(e,now=Date.now()) {
 }
 export function supportStatus(e,now=Date.now()){
   if(e.support!=='yes')return e.support==='no'?'none':'unknown';
-  if(e.event_status==='cancelled'||e.event_status==='completed'||e.event_status==='postponed'||Date.parse(e.end_at??e.start_at)<=now||(e.support_deadline_at&&Date.parse(e.support_deadline_at)<=now))return 'closed';
-  return e.support_deadline_at?'deadline_future':'unknown';
+  if(e.event_status==='cancelled'||e.event_status==='completed'||e.event_status==='postponed'||Date.parse(e.end_at??e.start_at)<=now )return 'closed';
+  if(e.scholarship_programs?.length){if(e.scholarship_programs.some(p=>p.deadline_at&&Date.parse(p.deadline_at)>now))return 'deadline_future';return e.scholarship_programs.some(p=>!p.deadline_at)?'unknown':'closed';}
+  if(e.support_deadline_at&&Date.parse(e.support_deadline_at)<=now)return 'closed';return e.support_deadline_at?'deadline_future':'unknown';
 }
 export function transitionAllowed(action,state,hasPublished) {
   if(action==='approve'||action==='reject')return state==='REVIEW';

@@ -23,8 +23,8 @@ export async function executeTool(name,args,db,origin){
  const c=catalog(db);
  if(name==='get_event_details'){const e=await c.get(opts.slug);return e&&e.address_country==='JP'?result({event:project(e,origin),limitations:LIMITATIONS}):result({error:'event not found'},true);}
  const {page,pageSize,...filters}=opts;
- const events=await c.list(filters);
- return result({events:events.slice(0,pageSize).map(e=>project(e,origin)),page,hasNext:events.length>pageSize&&page<20,truncated:events.length>pageSize&&page===20,limitations:LIMITATIONS});
+ const now=Date.now();const events=await c.list({...filters,now});
+ return result({events:events.slice(0,pageSize).map(e=>project(e,origin,filters,now)),page,hasNext:events.length>pageSize&&page<20,truncated:events.length>pageSize&&page===20,limitations:LIMITATIONS});
 }
 export async function handleMcp(req,env){
  const url=new URL(req.url);const site=siteConfig(env.PUBLIC_SITE_URL,env.PUBLIC_INDEXABLE,env.PUBLIC_DISCORD_INVITE_CODE);

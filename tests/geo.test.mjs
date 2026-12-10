@@ -15,3 +15,6 @@ test('questions receive equal weight and experimental cohorts remain separate',(
  const a=out.find(x=>x.model==='test-model'&&x.group==='all');assert.equal(a.citationPct,50);assert.equal(a.questions,2);assert.equal(a.trials,4);
  assert.equal(out.find(x=>x.model==='different'&&x.group==='all').questions,1);
 });
+
+import {validateManifest} from '../geo/measure.mjs';
+test('manifest rejects wrong paths and dates and exposes incomplete trials',()=>{const digest='a'.repeat(64);const m={experimentId:'baseline',deployedCommit:'b'.repeat(40),questionDigest:digest,clientVersion:'test',startAt:'2026-12-10T00:00:00Z',endAt:'2026-12-10T23:59:59Z',trialsPerQuestion:2,publicPaths:['/guides/']};assert.equal(validateManifest(m,[row],qs,origin,digest)[0].complete,false);assert.throws(()=>validateManifest(m,[{...row,citationUrls:[origin+'private/']}],qs,origin,digest),/verified public paths/);assert.throws(()=>validateManifest(m,[{...row,measuredAt:'2026-12-11T00:00:00Z'}],qs,origin,digest),/outside manifest/);});
