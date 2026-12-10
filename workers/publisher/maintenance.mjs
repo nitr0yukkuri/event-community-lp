@@ -23,12 +23,19 @@ async function observeEvent(db,row,env,request,at){
  const e=validateEvent(JSON.parse(row.payload));let result,supportResult='not_applicable',supportHash=null;
  try{allowedSource(e.url,env.SOURCE_RULES);try{const f=await fetchOfficial(e.url,env.SOURCE_RULES,request);result=classifyCandidates(e,extractCandidates(f.text,f.url));}catch{result='unavailable';}}catch{result='not_allowed';}
  if(e.support_url&&e.support_url!==e.url){
+  // The preceding approved revision may supply a comparison hash, never
+  // evidence of accuracy. Use it only when the official support URL matches.
+  let baseline=row.support_hash;
+  if(!baseline){
+   const previous=await prepare(db,`SELECT c.support_hash FROM publication_evidence a JOIN event_revisions r ON r.event_id=a.event_id AND r.version=a.version JOIN source_checks c ON c.event_id=r.event_id AND c.revision=r.version WHERE a.event_id=? AND a.version=(SELECT max(version) FROM publication_evidence WHERE event_id=? AND version<?) AND json_extract(r.payload,'$.support_url')=?`,row.id,row.id,row.published_version,e.support_url).first();
+   baseline=previous?.support_hash??null;
+  }
   try{
    allowedSource(e.support_url,env.SOURCE_RULES);
    try{
     const f=await fetchOfficial(e.support_url,env.SOURCE_RULES,request);
     supportHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(f.text))),x=>x.toString(16).padStart(2,'0')).join('');
-    supportResult=!row.support_hash?'baseline':row.support_hash===supportHash?'unchanged_candidate':'possible_change';
+    supportResult=!baseline?'baseline':baseline===supportHash?'unchanged_candidate':'possible_change';
    }catch{supportResult='unavailable';}
   }catch{supportResult='not_allowed';}
  }

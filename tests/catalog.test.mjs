@@ -516,3 +516,12 @@ test('confirmation retry never extends review lifetime and conflicts on changed 
  await c.action('approve',v.slug,1,context());
  assert.equal((await c.confirmReview(v.slug,1,p.event,ctx,sources)).expiresAt,first.expiresAt);
  }finally{sqlite.close();}});
+
+test('legacy support hash compares across consecutive approved revisions with the same source',async()=>{const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());
+ const env={EVENTS_DB:db,SOURCE_FETCH_ENABLED:'true',SOURCE_CRON_ENABLED:'true',SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/'}])};let body='original support';
+ const upstream=async url=>new Response(url.endsWith('/support')?body:JSON.stringify({'@type':'Event',name:fixture().name,startDate:'2090-01-20T10:00+09:00'}),{headers:{'Content-Type':url.endsWith('/support')?'text/html':'application/json'}});
+ const now=Date.now();await checkSources(env,upstream,now);await c.edit(v.slug,1,{description:'Revised description',source_checked_at:'2025-01-01T10:00+09:00'},context());await approve(c,v.slug,2,context());
+ body='changed support';assert.deepEqual(await checkSources(env,upstream,now+1000),['possible_change']);
+ assert.equal(sqlite.prepare('SELECT pending_support_change FROM source_checks WHERE revision=2').get().pending_support_change,1);
+ }finally{sqlite.close();}});
