@@ -1,4 +1,31 @@
-# Deployment (not yet performed)
+# Deployment (not yet verified in production)
+
+## Initial rollout: Workers Static Assets
+
+Deploy the static Astro LP first to the existing `event-community-lp` Worker. The root Wrangler configuration deliberately has no Worker entry point or database bindings. This does not migrate or enable the existing Pages Functions, member-count API, or event catalog.
+
+Workers Builds settings:
+- Production branch: `main`; root directory: `/`
+- Build command: `npm run build`; deploy command: `npx wrangler deploy`
+- Build variables: `NODE_VERSION=22`, a verified `PUBLIC_DISCORD_INVITE_CODE`, `PUBLIC_INDEXABLE=false`, `PUBLIC_CATALOG_ENABLED=false`.
+- Do not enable indexing until the actual HTTPS origin is verified. Keep the catalog disabled until its Worker routes, D1 and release gates are ready.
+
+This build intentionally ships the static graphics fallback without generated WASM. For the full GPU build, install Rust stable, wasm32-unknown-unknown and wasm-pack in a verified build environment, then run `npm run build:wasm && npm run build` before deploying. The existing CI graphics job builds WASM separately. A successful static deploy does not establish GPU readiness.
+
+Local verification without deploying:
+
+```sh
+npm ci
+npm run build
+npx wrangler deploy --dry-run
+npx wrangler dev
+```
+
+Check the homepage, guide pages, invite, static assets, custom 404 status and noindex metadata on the actual deployment. `/api/members` and catalog routes are not available in this phase; the LP retains its dated member-count fallback. Pages routing metadata is excluded from Workers uploads by `public/.assetsignore`. Do not publish an unverified invite or claim live member counts.
+
+## Existing Pages-based backend runbook (legacy / not deployed)
+
+The following is retained for the existing implementation and local verification while dynamic routes are migrated. The local Pages integration and build checks copy the Pages project into a disposable directory outside the repository because Pages rejects custom config paths. This avoids discovering the root Workers Static Assets configuration. Do not create a new Pages production deployment for the initial Workers rollout.
 
 1. Verify the public invitation and use the same code for PUBLIC_DISCORD_INVITE_CODE (Astro build) and DISCORD_INVITE_CODE (Worker config).
 2. Create a KV namespace via Cloudflare dashboard or Wrangler. Copy workers/member-count/wrangler.example.toml to wrangler.toml and replace the namespace ID. Do not commit account secrets.
