@@ -6,3 +6,5 @@ test('JST date boundary and unsupported explicit requirements',()=>{assert.deepE
 test('general attendance eligibility is not confused with scholarship eligibility',()=>assert.equal(interpret('専門学生でも応募できるハッカソン').status,'clarify'));
 
 test('exact technologies and incompatible geography',()=>{assert.equal(interpret('Kubernetesの勉強会').args.tag,'kubernetes');assert.equal(interpret('Javaの勉強会').args.tag,'java');assert.equal(interpret('オンラインの大阪の勉強会').status,'clarify');assert.equal(interpret('オンラインの関西勉強会').status,'clarify');});
+
+test('specific technology queries never broaden to parent tags',()=>{for(const [q,t] of [['WebGPU','webgpu'],['WebGL','webgl'],['Three.js','threejs'],['生成AI','generative_ai'],['機械学習','machine_learning'],['LLM','llm'],['AWS','aws'],['Azure','azure']]){const x=interpret(q+'の勉強会');assert.equal(x.status,'ready',q);assert.equal(x.args.tag,t,q);}assert.equal(interpret('Rustyの勉強会').status,'clarify');});

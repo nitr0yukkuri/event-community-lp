@@ -48,14 +48,14 @@ function programs(raw){
  if(!Array.isArray(raw)||raw.length>8)fail('支援制度は最大8件です');
  const seen=new Set();
  return raw.map(p=>{
-  if(!p||typeof p!=='object'||Array.isArray(p)||!(/^[a-z0-9][a-z0-9-]{0,39}$/).test(p.id??'')||seen.has(p.id))fail('支援制度IDが不正です');
+  if(!p||typeof p!=='object'||Array.isArray(p)||typeof p.id!=='string'||!(/^[a-z0-9][a-z0-9-]{0,39}$/).test(p.id??'')||seen.has(p.id))fail('支援制度IDが不正です');
   seen.add(p.id);
   const deadline=instant(p.deadline,'支援制度応募期限');
   return {id:p.id,name:string(p.name,'支援制度名',120,true),provider:string(p.provider,'提供者',120),url:officialUrl(p.url),deadline:deadline?.original??null,deadline_at:deadline?.utc??null,eligibility:string(p.eligibility,'支援対象',500),benefits:string(p.benefits,'支援内容',500),travel_support:choice(p.travel_support,AXES.travel_support,'交通費支援','unknown'),lodging_support:choice(p.lodging_support,AXES.lodging_support,'宿泊費支援','unknown'),ticket_support:choice(p.ticket_support,AXES.ticket_support,'参加費支援','unknown'),vocational_eligible:choice(p.vocational_eligible,AXES.vocational_eligible,'専門学生の支援資格','unknown')};
  });
 }
 export function validateEvent(input) {
-  if(!input||typeof input!=='object')fail('入力が不正です');
+  if(!input||typeof input!=='object'||Array.isArray(input))fail('入力が不正です');
   const name=string(input.name,'イベント名',150,true);
   const url=officialUrl(input.url);
   const start=instant(input.start,'開催日時',true);
@@ -67,7 +67,7 @@ export function validateEvent(input) {
   const scholarship_programs=programs(input.scholarship_programs);if(scholarship_programs.length&&support!=='yes')fail('支援制度と支援有無が矛盾しています');
   const supportDetails=string(input.support_details,'学生支援の条件・内容',500);
   const supportUrl=officialUrl(input.support_url,false);
-  if(support==='yes'&&!supportUrl)fail('学生支援ありの場合は公式支援URLが必要です');
+  if(support==='yes'&&!supportUrl&&!scholarship_programs.length)fail('学生支援ありの場合は公式支援URLが必要です');
   if(support==='no'&&(supportDeadline||supportDetails||supportUrl))fail('支援なしと支援情報が矛盾しています');
   const format=choice(input.format,FORMATS,'開催形式');
   const location=string(input.location,'開催地域・会場',150);

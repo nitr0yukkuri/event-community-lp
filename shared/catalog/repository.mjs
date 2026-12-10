@@ -1,3 +1,4 @@
+import {searchTags} from './taxonomy.mjs';
 import {assertGeography,PREFECTURES} from '../search/contract.mjs';
 import {requireCapability,evidenceKeys,validateReviewEvidence} from './review.mjs';
 import {TAGS,AUDIENCES} from './taxonomy.mjs';
@@ -126,7 +127,7 @@ export function catalog(db){return {
   for(const [operator,value] of [['>=',startFrom],['<',startBefore]])if(value!==null){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)||!Number.isFinite(Date.parse(value)))throw new InputError('開催期間が不正です');parts.push('start_at'+operator+'?');args.push(value);}
   if(startFrom&&startBefore&&startFrom>=startBefore)throw new InputError('開催期間が不正です');
   if(format!==null){if(!['online','offline','hybrid'].includes(format))throw new InputError('開催形式が不正です');parts.push("json_extract(payload,'$.format')=?");args.push(format);}
-  if(tag!==null){if(!Object.hasOwn(TAGS,tag))throw new InputError('技術タグが不正です');parts.push("EXISTS(SELECT 1 FROM json_each(payload,'$.tags') WHERE value=?)");args.push(tag);}
+  if(tag!==null){if(!Object.hasOwn(TAGS,tag))throw new InputError('技術タグが不正です');const tags=searchTags(tag);parts.push("EXISTS(SELECT 1 FROM json_each(payload,'$.tags') WHERE value IN ("+tags.map(()=>'?').join(',')+"))");args.push(...tags);}
   if(audience!==null){if(!Object.hasOwn(AUDIENCES,audience))throw new InputError('参加対象が不正です');parts.push("EXISTS(SELECT 1 FROM json_each(payload,'$.audiences') WHERE value=?)");args.push(audience);}
   if(fee!==null){if(!['free','paid'].includes(fee))throw new InputError('費用が不正です');parts.push("json_extract(payload,'$.fee_kind')=?");args.push(fee);}
   if(networking!==null){if(networking!=='yes')throw new InputError('交流条件が不正です');parts.push("json_extract(payload,'$.networking')='yes'");}
