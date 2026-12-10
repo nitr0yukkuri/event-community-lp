@@ -63,9 +63,13 @@ export async function redactOldActors(db,days,now=Date.now()){
  return true;
 }
 export async function runMaintenance(env){
- if(env.AUDIT_RETENTION_DAYS)await redactOldActors(env.EVENTS_DB,Number(env.AUDIT_RETENTION_DAYS));
- const results=[...await checkSources(env),...await checkScholarshipSources(env)];
+ const results=[],failed=[];
+ const run=async(name,job)=>{try{const value=await job();if(Array.isArray(value))results.push(...value);}catch{failed.push(name);console.error('publisher_maintenance_failed',name);}};
+ if(env.AUDIT_RETENTION_DAYS)await run('retention',()=>redactOldActors(env.EVENTS_DB,Number(env.AUDIT_RETENTION_DAYS)));
+ await run('event_sources',()=>checkSources(env));
+ await run('scholarship_sources',()=>checkScholarshipSources(env));
  if(results.length)console.log('publisher_source_check_counts',JSON.stringify(Object.fromEntries([...new Set(results)].map(x=>[x,results.filter(v=>v===x).length]))));
+ if(failed.length)throw Error('Maintenance failed: '+failed.join(','));
 }
 
 /** Bounded, revision-specific checks. A change remains pending until a new
@@ -76,17 +80,27 @@ export async function checkScholarshipSources(env,request=fetch,now=Date.now()){
  // Reserve one oldest-due slot. Deadline preference cannot starve it.
  const rows=(await prepare(db,`WITH due AS (SELECT e.id,p.published_version,json_extract(j.value,'$.id') AS program_id,json_extract(j.value,'$.url') AS source_url,c.content_hash,coalesce(c.checked_at,'') AS last_checked,CASE WHEN json_extract(j.value,'$.deadline_at') BETWEEN ? AND ? THEN 0 ELSE 1 END AS priority FROM public_events p JOIN events e ON e.slug=p.slug JOIN json_each(p.payload,'$.scholarship_programs') j LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>? AND json_extract(p.payload,'$.event_status') NOT IN ('cancelled','completed','postponed') AND (c.checked_at IS NULL OR c.checked_at<=?)), ranked AS (SELECT *,row_number() OVER(ORDER BY last_checked,id,program_id) AS oldest FROM due) SELECT * FROM ranked ORDER BY CASE WHEN oldest=1 THEN 0 ELSE 1 END,priority,last_checked,id,program_id LIMIT 3`,at,soon,at,cutoff).all()).results??[];
  const results=[],fetched=new Map();
- for(const row of rows){
+ const observe=async(row,cache)=>{
   let hash=null,result;
   try{allowedSource(row.source_url,env.SOURCE_RULES);try{
-   if(!fetched.has(row.source_url))fetched.set(row.source_url,fetchOfficial(row.source_url,env.SOURCE_RULES,request).then(async f=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(f.text))),x=>x.toString(16).padStart(2,'0')).join('')));
-   hash=await fetched.get(row.source_url);result=!row.content_hash?'baseline':hash===row.content_hash?'unchanged_candidate':'possible_change';
+   if(!cache.has(row.source_url))cache.set(row.source_url,fetchOfficial(row.source_url,env.SOURCE_RULES,request).then(async f=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(f.text))),x=>x.toString(16).padStart(2,'0')).join('')));
+   hash=await cache.get(row.source_url);result=!row.content_hash?'baseline':hash===row.content_hash?'unchanged_candidate':'possible_change';
   }catch{result='unavailable';}}catch{result='not_allowed';}
   // Compare the exact baseline captured before fetching. A carried observation may
   // follow an approval only when the same program/source and baseline still exist.
   // Equal timestamps never overwrite a completed observation; stale results are discarded.
   const saved=await prepare(db,`INSERT INTO scholarship_source_checks(event_id,revision,program_id,checked_at,source_url,result,content_hash,pending_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug JOIN json_each(p.payload,'$.scholarship_programs') j ON json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.url')=? LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE e.id=? AND (e.published_version=? OR c.checked_at IS NOT NULL) AND c.checked_at IS nullif(?,'') AND c.content_hash IS ? ON CONFLICT(event_id,revision,program_id) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,content_hash=coalesce(excluded.content_hash,scholarship_source_checks.content_hash),pending_change=max(scholarship_source_checks.pending_change,excluded.pending_change) WHERE scholarship_source_checks.checked_at<excluded.checked_at`,row.program_id,at,row.source_url,result,hash,result==='possible_change'?1:0,row.program_id,row.source_url,row.id,row.published_version,row.last_checked,row.content_hash).run();
-  results.push(saved.meta?.changes===0?'superseded':result);
+  return saved.meta?.changes===0?'superseded':result;
+ };
+ for(const row of rows){
+  let result=await observe(row,fetched);
+  if(result==='superseded'){
+   // Re-fetch once only for a new published revision with the same program
+   // and source, still due. Do not reuse a response from before approval.
+   const latest=await prepare(db,`SELECT e.id,p.published_version,json_extract(j.value,'$.id') AS program_id,json_extract(j.value,'$.url') AS source_url,c.content_hash,coalesce(c.checked_at,'') AS last_checked FROM public_events p JOIN events e ON e.slug=p.slug JOIN json_each(p.payload,'$.scholarship_programs') j ON json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.url')=? LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE e.id=? AND p.published_version<>? AND coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>? AND json_extract(p.payload,'$.event_status') NOT IN ('cancelled','completed','postponed') AND (c.checked_at IS NULL OR c.checked_at<=?)`,row.program_id,row.source_url,row.id,row.published_version,at,cutoff).first();
+   if(latest)result=await observe(latest,new Map());
+  }
+  results.push(result);
  }
  return results;
 }

@@ -495,3 +495,12 @@ test('event monitoring re-fetches the latest published revision when approval ra
  assert.deepEqual(await delayed,['possible_change']);assert.equal(calls,2);const [q]=await c.eventObservationQueue();assert.equal(q.revision,2);assert.equal(q.pending_event_change,1);assert.equal((await c.get(v.slug)).event_recheck_required,true);
  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM source_checks WHERE revision=1').get().n,0);
  }finally{sqlite.close();}});
+
+test('initial scholarship observation re-fetches after concurrent publication',async()=>{const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture({scholarship_programs:[{id:'travel',name:'Travel',url:'https://events.example.net/support/travel'}]}),context());await approve(c,v.slug,1,context());
+ const env={EVENTS_DB:db,SOURCE_FETCH_ENABLED:'true',SOURCE_CRON_ENABLED:'true',SCHOLARSHIP_CHECK_ENABLED:'true',SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/'}])};
+ let release,started,calls=0;const gate=new Promise(r=>{release=r;}),ready=new Promise(r=>{started=r;});
+ const upstream=async()=>{if(++calls===1){started();await gate;}return new Response('baseline '+calls,{headers:{'Content-Type':'text/html'}});};
+ const delayed=checkScholarshipSources(env,upstream,Date.now());await ready;try{await c.edit(v.slug,1,{description:'Revised description',source_checked_at:'2025-01-01T10:00+09:00'},context());await approve(c,v.slug,2,context());}finally{release();}
+ assert.deepEqual(await delayed,['baseline']);assert.equal(calls,2);assert.equal(sqlite.prepare('SELECT revision FROM scholarship_source_checks').get().revision,2);
+ }finally{sqlite.close();}});
