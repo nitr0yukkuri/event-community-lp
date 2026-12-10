@@ -37,7 +37,7 @@ export async function checkSources(env,request=fetch,now=Date.now()){
     }catch{supportResult='unavailable';}
    }catch{supportResult='not_allowed';}
   }
-  await prepare(db,`INSERT INTO source_checks(event_id,revision,checked_at,result,support_result,support_hash) SELECT id,published_version,?,?,?,? FROM events WHERE id=? AND published_version=? ON CONFLICT(event_id,revision) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,support_result=excluded.support_result,support_hash=coalesce(excluded.support_hash,source_checks.support_hash) WHERE source_checks.checked_at<=excluded.checked_at`,at,result,supportResult,supportHash,row.id,row.published_version).run();
+  await prepare(db,`INSERT INTO source_checks(event_id,revision,checked_at,result,support_result,support_hash,pending_event_change,pending_support_change) SELECT id,published_version,?,?,?,?,?,? FROM events WHERE id=? AND published_version=? ON CONFLICT(event_id,revision) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,support_result=excluded.support_result,support_hash=coalesce(excluded.support_hash,source_checks.support_hash),pending_event_change=max(source_checks.pending_event_change,excluded.pending_event_change),pending_support_change=max(source_checks.pending_support_change,excluded.pending_support_change) WHERE source_checks.checked_at<=excluded.checked_at`,at,result,supportResult,supportHash,['possible_change','ambiguous'].includes(result)?1:0,supportResult==='possible_change'?1:0,row.id,row.published_version).run();
   results.push(supportResult==='possible_change'?'possible_change':result);
  }
  return results;

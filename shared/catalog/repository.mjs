@@ -102,6 +102,10 @@ export function catalog(db){return {
   const r=await stmt(primary(db),"SELECT e.slug,e.head_version AS version,json_extract(r.payload,'$.name') AS name FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.state='REVIEW' ORDER BY e.updated_at,e.slug LIMIT 10").all();return r.results??[];
  },
  // Private operator queue; no raw fetched text or historic drafts.
+ async eventObservationQueue({limit=20,offset=0}={}){
+  if(!Number.isSafeInteger(limit)||limit<1||limit>50||!Number.isSafeInteger(offset)||offset<0||offset>10000)throw new InputError('Invalid queue pagination');
+  return (await stmt(primary(db),`SELECT p.slug,p.published_version AS revision,json_extract(p.payload,'$.name') AS name,json_extract(p.payload,'$.url') AS source_url,json_extract(p.payload,'$.support_url') AS support_url,c.checked_at,c.result,c.support_result,c.pending_event_change,c.pending_support_change FROM public_events p JOIN events e ON e.slug=p.slug JOIN source_checks c ON c.event_id=e.id AND c.revision=p.published_version WHERE c.pending_event_change=1 OR c.pending_support_change=1 OR c.result IN ('unavailable','not_allowed','no_structured_data') OR c.support_result IN ('unavailable','not_allowed') ORDER BY c.checked_at,p.slug LIMIT ? OFFSET ?`,limit,offset).all()).results??[];
+ },
  async observationQueue({limit=20,offset=0}={}){
   if(!Number.isSafeInteger(limit)||limit<1||limit>50||!Number.isSafeInteger(offset)||offset<0||offset>10000)throw new InputError('Invalid queue pagination');
   return (await stmt(primary(db),`SELECT p.slug,p.published_version AS revision,json_extract(p.payload,'$.name') AS name,c.program_id,c.source_url,c.checked_at,c.result,c.content_hash,c.pending_change FROM public_events p JOIN events e ON e.slug=p.slug JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version WHERE c.pending_change=1 OR c.result IN ('unavailable','not_allowed') ORDER BY c.checked_at,p.slug,c.program_id LIMIT ? OFFSET ?`,limit,offset).all()).results??[];

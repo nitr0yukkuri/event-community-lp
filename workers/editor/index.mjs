@@ -12,7 +12,7 @@ async function read(req){
 }
 async function equal(a,b){const digest=async v=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));const [x,y]=await Promise.all([digest(a),digest(b)]);let diff=0;for(let i=0;i<x.length;i++)diff|=x[i]^y[i];return diff===0;}
 const commands={
- stats:[],reviews:[],observations:['limit','offset'],preview:['slug'],add:['event','operationId'],edit:['slug','version','event','operationId'],confirm:['slug','version','event','sources','operationId'],approve:['slug','version','operationId'],reject:['slug','version','operationId'],unpublish:['slug','operationId'],resolve:['slug','version','observation','operationId'],candidates:['limit'],enqueue:['url'],promote:['id','version','itemIndex','event','operationId'],rejectCandidate:['id','version','itemIndex']
+ stats:[],reviews:[],observations:['limit','offset'],eventObservations:['limit','offset'],preview:['slug'],add:['event','operationId'],edit:['slug','version','event','operationId'],confirm:['slug','version','event','sources','operationId'],approve:['slug','version','operationId'],reject:['slug','version','operationId'],unpublish:['slug','operationId'],resolve:['slug','version','observation','operationId'],candidates:['limit'],enqueue:['url'],promote:['id','version','itemIndex','event','operationId'],rejectCandidate:['id','version','itemIndex']
 };
 const mutations=new Set(['add','edit','confirm','approve','reject','unpublish','resolve','promote']);
 export async function handleEditor(req,env){
@@ -23,10 +23,10 @@ export async function handleEditor(req,env){
  // CLI/service only. No browser origins, no cookies, no public UI or CORS.
  if(req.headers.has('Origin')||req.headers.has('Cookie'))return plain(403);
  if(req.method!=='POST')return plain(405);
- if(!env.EDITOR_RATE_LIMIT)return plain(503);
- try{if(!(await env.EDITOR_RATE_LIMIT.limit({key:'editor'})).success)return plain(429);}catch{return plain(503);}
  const auth=req.headers.get('Authorization')??'';
  if(!/^Bearer [A-Za-z0-9_-]{43,128}$/.test(auth)||!await equal(auth.slice(7),env.EDITOR_TOKEN))return plain(401);
+ if(!env.EDITOR_RATE_LIMIT)return plain(503);
+ try{if(!(await env.EDITOR_RATE_LIMIT.limit({key:'editor'})).success)return plain(429);}catch{return plain(503);}
  if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return plain(415);
  if(Number(req.headers.get('Content-Length'))>65536)return plain(413);
  try{
@@ -38,6 +38,7 @@ export async function handleEditor(req,env){
    case 'stats':value=await c.stats();break;
    case 'reviews':value=await c.reviewList();break;
    case 'observations':value=await c.observationQueue({limit:a.limit,offset:a.offset});break;
+   case 'eventObservations':value=await c.eventObservationQueue({limit:a.limit,offset:a.offset});break;
    case 'preview':value=await c.preview(a.slug);break;
    case 'add':value=await c.add(a.event,ctx);break;
    case 'edit':if(!object(a.event))throw new InputError('Patch required');value=await c.edit(a.slug,a.version,a.event,ctx);break;
