@@ -24,8 +24,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      PERF_ROWS: ${{ inputs.full && '100,1000' || '12' }}
-      PERF_REPEATS: ${{ inputs.full && '20' || '3' }}
+      PERF_ROWS: '12'
+      PERF_REPEATS: '3'
       PERF_COMPARE: '1'
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +42,28 @@ jobs:
         with:
           name: performance-local
           path: performance-local.log
+  local-d1-scale:
+    if: github.event_name == 'pull_request' || inputs.full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PERF_ROWS: '100,1000'
+      PERF_REPEATS: '20'
+      PERF_COMPARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          set -o pipefail
+          node perf/d1-baseline.mjs | tee performance-scale.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-scale
+          path: performance-scale.log
   local-http-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -52,6 +74,8 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+        env:
+          PUBLIC_DISCORD_INVITE_CODE: test-invite
       - run: npx playwright install --with-deps chromium
       - name: Local HTTP and browser smoke
         run: |
@@ -61,6 +85,7 @@ jobs:
           for i in $(seq 1 60); do if curl -fsS http://127.0.0.1:4321/ > /dev/null; then break; fi; sleep 1; done
           node perf/browser-baseline.mjs | tee browser-local.log
           docker run --rm --network host -v "$PWD/perf:/scripts:ro" grafana/k6:0.57.0 run /scripts/http.k6.js | tee k6-local.log
+          docker run --rm --network host -e PERF_PROFILE=load -v "$PWD/perf:/scripts:ro" grafana/k6:0.57.0 run /scripts/http.k6.js | tee k6-load-local.log
         env:
           PUBLIC_DISCORD_INVITE_CODE: test-invite
       - uses: actions/upload-artifact@v4
@@ -71,3 +96,4 @@ jobs:
             preview.log
             browser-local.log
             k6-local.log
+            k6-load-local.log

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { getPlatformProxy } from 'wrangler';
+import {handleWeb} from '../workers/web/index.mjs';
 import { catalog } from '../shared/catalog/repository.mjs';
 import { evidenceKeys } from '../shared/catalog/review.mjs';
 
@@ -77,6 +78,15 @@ try {
       await writer.confirmReview(added.slug,1,snapshot,reviewCtx,Object.fromEntries(evidenceKeys(snapshot).map(k=>[k,{url:snapshot.url,checked_at:snapshot.source_checked_at}])));
       await writer.action('approve',added.slug,1,reviewCtx);
     }
+    const logs=[];
+    const env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_INDEXABLE:'false',PUBLIC_SITE_URL:'https://community.example.net',PUBLIC_DISCORD_INVITE_CODE:'test-invite',PERF_METRICS:'true',ASSETS:{fetch:async()=>new Response('static')}};
+    const response=await handleWeb(new Request('https://community.example.net/api/events?tag=go'),env,x=>logs.push(JSON.parse(x)));
+    assert.equal(response.status,200);
+    assert.ok((await response.json()).events.length>0);
+    assert.equal(logs[0].route,'list_api');
+    assert.ok(logs[0].db_calls>=1);
+    assert.ok(logs[0].db_rows_read>0);
+    console.log(JSON.stringify({kind:'local-web-adapter-contract',size,...logs[0]}));
     if (variant) {
       await db.batch([
         db.prepare('DROP TABLE IF EXISTS perf_public_tags'),
