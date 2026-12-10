@@ -20,7 +20,7 @@ export function classifyCandidates(event,candidates){
 export async function checkSources(env,request=fetch,now=Date.now()){
  if(env.SOURCE_CRON_ENABLED!=='true'||env.SOURCE_FETCH_ENABLED!=='true')return [];
  const db=primary(env.EVENTS_DB),cutoff=new Date(now-24*3600000).toISOString(),at=new Date(now).toISOString();
- const rows=(await prepare(db,`SELECT e.id,e.published_version,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.published_version IS NOT NULL AND coalesce(json_extract(r.payload,'$.end_at'),r.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<?) ORDER BY CASE WHEN (r.deadline_at BETWEEN ? AND ?) OR (json_extract(r.payload,'$.support_deadline_at') BETWEEN ? AND ?) THEN 0 ELSE 1 END,coalesce(c.checked_at,''),r.start_at LIMIT 5`,at,cutoff,at,new Date(now+7*86400000).toISOString(),at,new Date(now+7*86400000).toISOString()).all()).results??[];
+ const rows=(await prepare(db,`SELECT e.id,e.published_version,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.published_version IS NOT NULL AND EXISTS(SELECT 1 FROM public_events p WHERE p.slug=e.slug) AND coalesce(json_extract(r.payload,'$.end_at'),r.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<?) ORDER BY CASE WHEN (r.deadline_at BETWEEN ? AND ?) OR (json_extract(r.payload,'$.support_deadline_at') BETWEEN ? AND ?) THEN 0 ELSE 1 END,coalesce(c.checked_at,''),r.start_at LIMIT 5`,at,cutoff,at,new Date(now+7*86400000).toISOString(),at,new Date(now+7*86400000).toISOString()).all()).results??[];
  const results=[];
  for(const row of rows){
   const e=validateEvent(JSON.parse(row.payload));let result,supportResult='not_applicable',supportHash=null;
@@ -53,6 +53,25 @@ export async function redactOldActors(db,days,now=Date.now()){
 }
 export async function runMaintenance(env){
  if(env.AUDIT_RETENTION_DAYS)await redactOldActors(env.EVENTS_DB,Number(env.AUDIT_RETENTION_DAYS));
- const results=await checkSources(env);
+ const results=[...await checkSources(env),...await checkScholarshipSources(env)];
  if(results.length)console.log('publisher_source_check_counts',JSON.stringify(Object.fromEntries([...new Set(results)].map(x=>[x,results.filter(v=>v===x).length]))));
+}
+
+/** Bounded, revision-specific checks. A change remains pending until a new
+ * editorial revision is published; a later identical fetch cannot clear it. */
+export async function checkScholarshipSources(env,request=fetch,now=Date.now()){
+ if(env.SOURCE_CRON_ENABLED!=='true'||env.SOURCE_FETCH_ENABLED!=='true'||env.SCHOLARSHIP_CHECK_ENABLED!=='true')return [];
+ const db=primary(env.EVENTS_DB),at=new Date(now).toISOString(),cutoff=new Date(now-24*3600000).toISOString(),soon=new Date(now+7*86400000).toISOString();
+ const rows=(await prepare(db,`SELECT e.id,p.published_version,json_extract(j.value,'$.id') AS program_id,json_extract(j.value,'$.url') AS source_url,c.content_hash FROM public_events p JOIN events e ON e.slug=p.slug JOIN json_each(p.payload,'$.scholarship_programs') j LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>? AND json_extract(p.payload,'$.event_status') NOT IN ('cancelled','completed','postponed') AND (c.checked_at IS NULL OR c.checked_at<?) ORDER BY CASE WHEN json_extract(j.value,'$.deadline_at') BETWEEN ? AND ? THEN 0 ELSE 1 END,coalesce(c.checked_at,''),e.id,program_id LIMIT 3`,at,cutoff,at,soon).all()).results??[];
+ const results=[],fetched=new Map();
+ for(const row of rows){
+  let hash=null,result;
+  try{allowedSource(row.source_url,env.SOURCE_RULES);try{
+   if(!fetched.has(row.source_url))fetched.set(row.source_url,fetchOfficial(row.source_url,env.SOURCE_RULES,request).then(async f=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(f.text))),x=>x.toString(16).padStart(2,'0')).join('')));
+   hash=await fetched.get(row.source_url);result=!row.content_hash?'baseline':hash===row.content_hash?'unchanged_candidate':'possible_change';
+  }catch{result='unavailable';}}catch{result='not_allowed';}
+  await prepare(db,`INSERT INTO scholarship_source_checks(event_id,revision,program_id,checked_at,source_url,result,content_hash,pending_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug WHERE e.id=? AND e.published_version=? ON CONFLICT(event_id,revision,program_id) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,content_hash=coalesce(excluded.content_hash,scholarship_source_checks.content_hash),pending_change=max(scholarship_source_checks.pending_change,excluded.pending_change) WHERE scholarship_source_checks.checked_at<=excluded.checked_at`,row.program_id,at,row.source_url,result,hash,result==='possible_change'?1:0,row.id,row.published_version).run();
+  results.push(result);
+ }
+ return results;
 }

@@ -1,3 +1,4 @@
+import {changeKinds} from './changes.mjs';
 import {searchTags} from './taxonomy.mjs';
 import {assertGeography,PREFECTURES} from '../search/contract.mjs';
 import {requireCapability,evidenceKeys,validateReviewEvidence} from './review.mjs';
@@ -9,7 +10,7 @@ const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const time=()=>new Date().toISOString();
 function checkContext(ctx){if(!validActorId(ctx?.operationId)||!validActorId(ctx?.actorId))throw new InputError('操作情報が不正です');}
 function target(slug,version){if(!validSlug(slug)||!validVersion(version))throw new InputError('イベントID・版番号を確認してください');}
-function mergeRevision(previous,input){const merged={...previous,...input};if((input.url!==undefined&&input.url!==previous.url)||(input.support_url!==undefined&&input.support_url!==previous.support_url))merged.listing_permission=input.listing_permission??'unknown';if(input.source_checked_at===undefined)merged.source_checked_at=null;return validateEvent(merged);}
+function mergeRevision(previous,input){const merged={...previous,...input};const programURLs=x=>JSON.stringify((x??[]).map(p=>[p.id,p.url]).sort());if((input.url!==undefined&&input.url!==previous.url)||(input.support_url!==undefined&&input.support_url!==previous.support_url)||(Array.isArray(input.scholarship_programs)&&programURLs(input.scholarship_programs)!==programURLs(previous.scholarship_programs)))merged.listing_permission=input.listing_permission??'unknown';if(input.source_checked_at===undefined)merged.source_checked_at=null;return validateEvent(merged);}
 async function receipt(db,ctx,expected){
   const row=await stmt(db,'SELECT a.version,a.action,a.actor_id,e.slug FROM event_actions a JOIN events e ON e.id=a.event_id WHERE a.operation_id=?',ctx.operationId).first();
   if(row){
@@ -107,6 +108,15 @@ export function catalog(db){return {
   if(!validSlug(slug))return null;
   const row=await stmt(primary(db),SELECT_PUBLIC+' WHERE slug=?',slug).first();
   return row?publicEvent(row):null;
+ },
+ // Use one SQL snapshot of the current public revision and approved history.
+ // Stop/republication starts a fresh public history; rejected and draft revisions never appear.
+ async changes(slug,revision){
+  if(!validSlug(slug)||!validVersion(revision))return [];
+  const rows=(await stmt(primary(db),`SELECT r.version,r.payload,max(a.occurred_at) AS published_at FROM public_events p JOIN events e ON e.slug=p.slug JOIN event_revisions r ON r.event_id=e.id JOIN publication_evidence pe ON pe.event_id=r.event_id AND pe.version=r.version JOIN event_actions a ON a.event_id=r.event_id AND a.version=r.version AND a.action='approve' WHERE p.slug=? AND p.published_version=? AND r.version<=p.published_version AND r.version>coalesce((SELECT max(version) FROM event_actions WHERE event_id=e.id AND action='unpublish'),0) GROUP BY r.version,r.payload ORDER BY r.version DESC LIMIT 11`,slug,revision).all()).results??[];
+  const result=[];
+  for(let i=0;i<Math.min(10,rows.length);i++){const current=rows[i],previous=rows[i+1];const kinds=changeKinds(previous?JSON.parse(previous.payload):null,JSON.parse(current.payload));if(kinds.length)result.push({revision:current.version,published_at:current.published_at,kinds});}
+  return result;
  },
  async list({category=null,support=false,region=null,format=null,tag=null,audience=null,fee=null,networking=null,q=null,country=null,prefecture=null,travelSupport=null,vocationalEligible=null,startFrom=null,startBefore=null,sort='date',offset=0,limit=30,when='upcoming',now=Date.now()}={}){
   if(!Number.isSafeInteger(offset)||offset<0||offset>100000||!Number.isSafeInteger(limit)||limit<1||limit>1000)throw new InputError('ページ指定が不正です');
