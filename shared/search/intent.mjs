@@ -1,6 +1,6 @@
-import {validateArgs,PREFECTURES} from '../mcp/contract.mjs';
+import {validateSearch,PREFECTURES} from './contract.mjs';
 export const INTENT_VERSION=1;
-const tagRules=[['go',/Go言語|Golang|\bGo\b/giu],['typescript',/TypeScript|\bTS\b/giu],['javascript',/JavaScript|\bJS\b/giu],['rust',/Rust/giu],['kotlin',/Kotlin/giu],['php',/PHP/giu],['python',/Python/giu],['sre',/\bSRE\b/giu],['cloud',/クラウド|Kubernetes/giu],['ai',/生成AI|機械学習|\bAI\b/giu],['backend',/バックエンド/gu],['frontend',/フロントエンド/gu],['iot',/IoT/giu],['security',/セキュリティ/gu],['oss',/OSS/giu]];
+const tagRules=[['go',/Go言語|Golang|\bGo\b/giu],['typescript',/TypeScript|\bTS\b/giu],['javascript',/JavaScript|\bJS\b/giu],['rust',/Rust/giu],['kotlin',/Kotlin/giu],['php',/PHP/giu],['python',/Python/giu],['sre',/\bSRE\b/giu],['cloud',/クラウド/giu],['kubernetes',/Kubernetes|K8s/giu],['java',/\bJava\b/giu],['cpp',/C\+\+/gu],['network',/ネットワーク/gu],['web',/Web開発/giu],['database',/データベース/gu],['graphics',/WebGPU|WebGL|グラフィックス/giu],['mobile',/モバイル/gu],['ai',/生成AI|機械学習|\bAI\b/giu],['backend',/バックエンド/gu],['frontend',/フロントエンド/gu],['iot',/IoT/giu],['security',/セキュリティ/gu],['oss',/OSS/giu]];
 const prefectures=PREFECTURES.map(p=>[p,p==='北海道'?p:p.replace(/[都府県]$/,'')]).sort((a,b)=>b[0].length-a[0].length);
 const isoDay=ms=>new Date(ms).toISOString().slice(0,10);
 function period(now,word){const d=new Date(now+9*3600000),day=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),monday=day-((d.getUTCDay()+6)%7)*86400000;
@@ -30,7 +30,7 @@ export function interpret(raw,now=Date.now()){
  s=s.replace(/国内|日本|技術イベント|ITイベント|イベント|エンジニア向け|探して(?:ください)?|探したい|教えて(?:ください)?|見つけたい|ありますか|ある\?|ある？|ある|開催|参加したい|参加できる|応募できる|行きたい|行ける|受けられる|お願い|について|どこ|で|の|が|と|に|を|も|へ|、|。|？|！|\?|!|\s/gu,'');
  if(s)reasons.push('未解釈の条件: '+s.slice(0,80));
  if(!Object.keys(args).length)reasons.push('具体的な検索条件を指定してください');
- try{validateArgs('search_events',args);}catch{reasons.push('条件の組み合わせが不正です');}
+ try{validateSearch(args);}catch{reasons.push('条件の組み合わせが不正です');}
  return {version:INTENT_VERSION,status:reasons.length?'clarify':'ready',args,reasons};
 }
-export function intentQuery(args){validateArgs('search_events',args);const p=new URLSearchParams({country:'JP'});for(const [k,v] of Object.entries(args))p.set(k,String(v));return p.toString();}
+export function intentQuery(args){validateSearch(args);const p=new URLSearchParams({country:'JP'});for(const [k,v] of Object.entries(args))p.set(k,String(v));return p.toString();}

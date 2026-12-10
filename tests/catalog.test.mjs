@@ -19,7 +19,7 @@ const actor='123456789012345678';
 let id=0;const context=()=>({operationId:String(223456789012345678n+BigInt(++id)),actorId:actor,capabilities:['catalog:review','catalog:approve','catalog:unpublish']});
 const envFor=db=>({EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-code'});
 import {evidenceKeys} from '../shared/catalog/review.mjs';
-const evidence=e=>Object.fromEntries(evidenceKeys(e).map(k=>[k,{url:k.startsWith('support')&&e.support_url?e.support_url:e.url,checked_at:e.source_checked_at}]));
+const evidence=e=>Object.fromEntries(evidenceKeys(e).map(k=>[k,{url:k.startsWith('scholarship_programs.')?e.scholarship_programs.find(p=>'scholarship_programs.'+p.id===k).url:k.startsWith('support')&&e.support_url?e.support_url:e.url,checked_at:e.source_checked_at}]));
 const approve=async(c,slug,version,ctx)=>{const v=await c.preview(slug);if(v.version!==version)throw new InputError('version');await c.confirmReview(slug,version,v.event,ctx,evidence(v.event));return c.action('approve',slug,version,ctx);};
 const req=path=>new Request('https://community.example.net'+path);
 test('input rejects unsafe URLs, invalid calendar dates, conflicts and unknown values',()=>{
@@ -372,7 +372,7 @@ import {handleMcp} from '../shared/mcp/server.mjs';
 import {validateArgs,jstDate} from '../shared/mcp/contract.mjs';
 test('MCP read-only protocol and public projection lifecycle',async()=>{
  const {db,sqlite}=database();try{
- const c=catalog(db),v=await c.add(fixture({tags:['go'],travel_support:'yes',vocational_eligible:'yes'}),context());
+ const c=catalog(db),v=await c.add(fixture({tags:['go'],travel_support:'yes',vocational_eligible:'yes',scholarship_programs:[{id:'travel',name:'Travel',url:'https://events.example.net/support',travel_support:'yes',vocational_eligible:'yes'}]}),context());
  const limiter={limit:async()=>({success:true})};
  const env={...envFor(db),MCP_ENABLED:'true',MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
  const call=(method,params={},extra={},id=1)=>handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream',...extra},body:JSON.stringify({jsonrpc:'2.0',id,method,params})}),env);
@@ -415,3 +415,5 @@ test('natural language preview never silently relaxes unsupported constraints or
  const xss=await naturalSearchPage(post('<script>alert(1)</script>'),env);assert.doesNotMatch(await xss.text(),/<script>alert/);
  }finally{sqlite.close();}
 });
+
+test('scholarship predicates must match the same approved program',async()=>{const {db,sqlite}=database();try{const c=catalog(db);const a={id:'travel',name:'Travel',url:'https://events.example.net/support/travel',travel_support:'yes',vocational_eligible:'no',deadline:'2089-12-20T23:59+09:00'},b={id:'ticket',name:'Ticket',url:'https://events.example.net/support/ticket',travel_support:'no',vocational_eligible:'yes'};const v=await c.add(fixture({scholarship_programs:[a,b],travel_support:'yes',vocational_eligible:'yes'}),context());await approve(c,v.slug,1,context());assert.equal((await c.list({travelSupport:true,vocationalEligible:true})).length,0);assert.equal((await c.list({travelSupport:true})).length,1);await c.edit(v.slug,1,fixture({scholarship_programs:[{...a,vocational_eligible:'yes'},b]}),context());assert.equal((await c.list({travelSupport:true,vocationalEligible:true})).length,0);await approve(c,v.slug,2,context());assert.equal((await c.list({travelSupport:true,vocationalEligible:true,support:'deadline_future'})).length,1);await c.emergencyUnpublish(v.slug,context());assert.equal((await c.list({travelSupport:true})).length,0);}finally{sqlite.close();}});

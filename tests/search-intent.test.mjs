@@ -4,3 +4,5 @@ test('synthetic Japanese intent regression and abstention cases',()=>{for(const 
 test('JST date boundary and unsupported explicit requirements',()=>{assert.deepEqual(interpret('明日の勉強会',Date.parse('2026-12-31T15:01:00Z')).args,{category:'meetup',startDate:'2027-01-02',endDate:'2027-01-03'});assert.equal(interpret('懇親会なしの勉強会').status,'clarify');});
 
 test('general attendance eligibility is not confused with scholarship eligibility',()=>assert.equal(interpret('専門学生でも応募できるハッカソン').status,'clarify'));
+
+test('exact technologies and incompatible geography',()=>{assert.equal(interpret('Kubernetesの勉強会').args.tag,'kubernetes');assert.equal(interpret('Javaの勉強会').args.tag,'java');assert.equal(interpret('オンラインの大阪の勉強会').status,'clarify');assert.equal(interpret('オンラインの関西勉強会').status,'clarify');});

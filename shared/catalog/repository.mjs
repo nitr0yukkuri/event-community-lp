@@ -1,3 +1,4 @@
+import {assertGeography,PREFECTURES} from '../search/contract.mjs';
 import {requireCapability,evidenceKeys,validateReviewEvidence} from './review.mjs';
 import {TAGS,AUDIENCES} from './taxonomy.mjs';
 import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed,requirePublishable,validActorId} from './domain.mjs';
@@ -108,6 +109,7 @@ export function catalog(db){return {
  },
  async list({category=null,support=false,region=null,format=null,tag=null,audience=null,fee=null,networking=null,q=null,country=null,prefecture=null,travelSupport=null,vocationalEligible=null,startFrom=null,startBefore=null,sort='date',offset=0,limit=30,when='upcoming',now=Date.now()}={}){
   if(!Number.isSafeInteger(offset)||offset<0||offset>100000||!Number.isSafeInteger(limit)||limit<1||limit>1000)throw new InputError('ページ指定が不正です');
+  assertGeography({region,prefecture,format});
   const parts=[],args=[];
   if(!['upcoming','past','all','calendar'].includes(when)||!Number.isFinite(now))throw new InputError('期間が不正です');
   const endExpr="coalesce(json_extract(payload,'$.end_at'),start_at)";
@@ -115,11 +117,12 @@ export function catalog(db){return {
   if(when==='past'){parts.push('('+endExpr+"<=? OR json_extract(payload,'$.event_status') IN ('cancelled','completed'))");args.push(new Date(now).toISOString());}
   if(when==='upcoming')parts.push("json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')");
   if(category!==null){if(!['conference','hackathon','meetup','other'].includes(category))throw new InputError('カテゴリが不正です');parts.push('category=?');args.push(category);}
-  if(support){if(support!==true&&support!=='deadline_future')throw new InputError('支援条件が不正です');parts.push("support_status='yes'");if(support==='deadline_future'){parts.push("json_extract(payload,'$.support_deadline_at')>? AND "+endExpr+">? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')");args.push(new Date(now).toISOString(),new Date(now).toISOString());}}
+  if(support){if(support!==true&&support!=='deadline_future')throw new InputError('支援条件が不正です');parts.push("support_status='yes'");if(support==='deadline_future'){parts.push(endExpr+">? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')");args.push(new Date(now).toISOString());if(travelSupport===null&&vocationalEligible===null){parts.push("(EXISTS(SELECT 1 FROM json_each(payload,'$.scholarship_programs') p WHERE json_extract(p.value,'$.deadline_at')>?) OR (coalesce(json_array_length(payload,'$.scholarship_programs'),0)=0 AND json_extract(payload,'$.support_deadline_at')>?))");args.push(new Date(now).toISOString(),new Date(now).toISOString());}}}
   if(region!==null){if(region!=='kansai')throw new InputError('地域が不正です');parts.push("json_extract(payload,'$.address_region') IN ('大阪府','京都府','兵庫県','奈良県','滋賀県','和歌山県') AND json_extract(payload,'$.format') != 'online'");}
   if(country!==null){if(country!=='JP')throw new InputError('対象国が不正です');parts.push("json_extract(payload,'$.address_country')=?");args.push(country);}
-  if(prefecture!==null){if(typeof prefecture!=='string'||!/^[\p{Script=Han}]{1,4}(?:都|道|府|県)$/u.test(prefecture)&&prefecture!=='北海道')throw new InputError('都道府県が不正です');parts.push("json_extract(payload,'$.address_region')=? AND json_extract(payload,'$.format')!='online'");args.push(prefecture);}
-  for(const [key,value] of [['travel_support',travelSupport],['vocational_eligible',vocationalEligible]])if(value!==null){if(value!==true)throw new InputError('支援条件が不正です');parts.push("support_status='yes' AND json_extract(payload,'$."+key+"')='yes'");}
+  if(prefecture!==null){if(!PREFECTURES.includes(prefecture))throw new InputError('都道府県が不正です');parts.push("json_extract(payload,'$.address_region')=? AND json_extract(payload,'$.format')!='online'");args.push(prefecture);}
+  const programConditions=[];for(const [key,value] of [['travel_support',travelSupport],['vocational_eligible',vocationalEligible]])if(value!==null){if(value!==true)throw new InputError('支援条件が不正です');programConditions.push("json_extract(p.value,'$."+key+"')='yes'");}
+  if(programConditions.length){if(support==='deadline_future'){programConditions.push("json_extract(p.value,'$.deadline_at')>?");args.push(new Date(now).toISOString());}parts.push("support_status='yes' AND EXISTS(SELECT 1 FROM json_each(payload,'$.scholarship_programs') p WHERE "+programConditions.join(' AND ')+")");}
   for(const [operator,value] of [['>=',startFrom],['<',startBefore]])if(value!==null){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)||!Number.isFinite(Date.parse(value)))throw new InputError('開催期間が不正です');parts.push('start_at'+operator+'?');args.push(value);}
   if(startFrom&&startBefore&&startFrom>=startBefore)throw new InputError('開催期間が不正です');
   if(format!==null){if(!['online','offline','hybrid'].includes(format))throw new InputError('開催形式が不正です');parts.push("json_extract(payload,'$.format')=?");args.push(format);}
