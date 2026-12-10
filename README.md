@@ -4,7 +4,7 @@
 
 技術イベント共有Discordコミュニティを起点に、カンファレンス・勉強会・ハッカソン・学生支援などの情報を見つけやすくするための個人開発プロジェクトです。
 
-**Discord参加者: 180人（2026-12-10、運営者報告時点）**
+[![Discord参加者数（概算・自動更新）](https://raw.githubusercontent.com/nitr0yukkuri/nitr0yukkuri/main/assets/discord-community.svg)](https://discord.gg/ZUzsuH3cuA)
 
 LPから、イベント情報の収集・確認・公開・検索・AIエージェント連携を担う情報プラットフォームへ段階的に発展させています。主な対象は日本国内の技術イベントです。
 
