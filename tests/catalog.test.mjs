@@ -565,3 +565,17 @@ test('Discord ingress accepts only opt-in guild/channel and official source, ded
  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_shared_urls').get().n,1);assert.equal(sqlite.prepare('SELECT count(*) AS n FROM discovery_candidates').get().n,1);assert.equal((await catalog(db,{communityOnly:true}).list()).length,0);
  const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());assert.equal((await catalog(db,{communityOnly:true}).list()).length,1);
  }finally{sqlite.close();}});
+
+import {handleSite} from '../workers/site/index.mjs';
+test('Workers site routes use shared-only catalog, safe static fallback and HEAD',async()=>{const {db,sqlite}=database({syntheticShared:false});try{
+ const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());
+ const env={...envFor(db),ASSETS:{fetch:async request=>new Response('static '+new URL(request.url).pathname)}};
+ assert.equal(await (await handleSite(req('/'),env)).text(),'static /');
+ assert.equal((await handleSite(req('/events/'+v.slug+'/'),env)).status,404);
+ sqlite.prepare('INSERT INTO community_shared_urls VALUES(?,?)').run(fixture().url,new Date().toISOString());
+ assert.equal((await handleSite(req('/events/'+v.slug+'/'),env)).status,200);
+ assert.equal((await (await handleSite(req('/api/events'),env)).json()).events.length,1);
+ const head=await handleSite(new Request('https://community.example.net/api/events',{method:'HEAD'}),env);assert.equal(head.status,200);assert.equal(await head.text(),'');
+ assert.equal((await handleSite(new Request('https://community.example.net/api/events',{method:'POST'}),env)).status,405);
+ assert.equal(await (await handleSite(req('/sitemap.xml'),{...env,CATALOG_ENABLED:'false'})).text(),'static /sitemap.xml');
+ }finally{sqlite.close();}});

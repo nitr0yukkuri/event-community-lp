@@ -1,0 +1,49 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "event-community-lp-staging",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "directory": "../../dist",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/events",
+      "/events/*",
+      "/conferences",
+      "/conferences/*",
+      "/hackathons",
+      "/hackathons/*",
+      "/meetups",
+      "/meetups/*",
+      "/scholarships",
+      "/scholarships/*",
+      "/events.ics",
+      "/events.xml",
+      "/sitemap.xml"
+    ]
+  },
+  "main": "index.mjs",
+  "vars": {
+    "CATALOG_ENABLED": "false",
+    "PUBLIC_INDEXABLE": "false",
+    "NATURAL_SEARCH_ENABLED": "false",
+    "SCHOLARSHIP_REPORT_ENABLED": "false",
+    "PUBLIC_SITE_URL": "",
+    "PUBLIC_DISCORD_INVITE_CODE": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "EVENTS_DB",
+      "database_name": "event-community-catalog",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "MEMBERS_KV",
+      "id": "00000000000000000000000000000000"
+    }
+  ]
+}

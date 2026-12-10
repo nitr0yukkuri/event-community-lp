@@ -5,6 +5,24 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "404-page",
-    "html_handling": "auto-trailing-slash"
-  }
+    "html_handling": "auto-trailing-slash",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/events",
+      "/events/*",
+      "/conferences",
+      "/conferences/*",
+      "/hackathons",
+      "/hackathons/*",
+      "/meetups",
+      "/meetups/*",
+      "/scholarships",
+      "/scholarships/*",
+      "/events.ics",
+      "/events.xml",
+      "/sitemap.xml"
+    ]
+  },
+  "main": "workers/site/index.mjs"
 }
