@@ -1,7 +1,7 @@
 // Dependency-free deterministic PNG, original 5x7 typography. No remote assets.
 import {deflateSync} from 'node:zlib';
 import {mkdirSync,writeFileSync} from 'node:fs';
-const W=1200,H=630,bg=[16,19,17],accent=[210,255,87],muted=[166,175,165],line=[48,58,50],white=[244,245,239];
+const W=1200,H=630,bg=[11,12,16],accent=[137,148,255],muted=[161,164,179],line=[37,39,49],white=[246,246,250];
 const rgb=Buffer.alloc(W*H*3);for(let i=0;i<rgb.length;i+=3){rgb[i]=bg[0];rgb[i+1]=bg[1];rgb[i+2]=bg[2];}
 function rect(x,y,w,h,c){for(let yy=Math.max(0,y);yy<Math.min(H,y+h);yy++)for(let xx=Math.max(0,x);xx<Math.min(W,x+w);xx++){const i=(yy*W+xx)*3;rgb[i]=c[0];rgb[i+1]=c[1];rgb[i+2]=c[2];}}
 function dot(x,y,r,c){for(let yy=-r;yy<=r;yy++)for(let xx=-r;xx<=r;xx++)if(xx*xx+yy*yy<=r*r)rect(x+xx,y+yy,1,1,c);}
@@ -14,9 +14,9 @@ const glyphs={
 };
 function text(s,x,y,k,c){for(const ch of s){const g=glyphs[ch];if(g)for(let r=0;r<7;r++)for(let col=0;col<5;col++)if(g[r][col]==='1')rect(x+col*k,y+r*k,k,k,c);x+=k*6;}}
 rect(50,50,W-100,2,line);rect(50,H-52,W-100,2,line);rect(50,50,2,H-100,line);rect(W-52,50,2,H-100,line);
-for(let x=750;x<1150;x+=36)rect(x,52,1,H-104,[24,34,25]);
-for(let y=70;y<580;y+=36)rect(750,y,400,1,[24,34,25]);
-for(let i=0;i<145;i++){const a=i*2.399963,r=25+190*Math.sqrt((i+.5)/145);dot(Math.round(960+Math.cos(a)*r),Math.round(315+Math.sin(a)*r*.94),2+i%4,i%5===0?accent:[79,124,69]);}
+for(let x=750;x<1150;x+=36)rect(x,52,1,H-104,[22,25,42]);
+for(let y=70;y<580;y+=36)rect(750,y,400,1,[22,25,42]);
+for(let i=0;i<145;i++){const a=i*2.399963,r=25+190*Math.sqrt((i+.5)/145);dot(Math.round(960+Math.cos(a)*r),Math.round(315+Math.sin(a)*r*.94),2+i%4,i%5===0?accent:[78,90,170]);}
 for(let a=0;a<360;a+=3){const rad=a*Math.PI/180;dot(Math.round(960+Math.cos(rad)*204),Math.round(315+Math.sin(rad)*204),1,line);}
 rect(78,85,47,47,accent);for(let i=0;i<24;i++)rect(89+i,119-i,3,3,bg);rect(102,96,18,3,bg);rect(117,96,3,18,bg);
 text('EVENT SHARE',142,94,4,muted);text('TECH',78,205,14,white);text('EVENTS',78,320,14,accent);text('COMMUNITY',78,456,7,white);rect(78,552,235,4,accent);

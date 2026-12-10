@@ -1,4 +1,3 @@
-import {guides,guidePath} from './editorial.mjs';
 export const SITE_NAME = 'イベント共有鯖';
 export const TITLE = '技術イベント共有Discordコミュニティ | イベント共有鯖';
 export const DESCRIPTION = 'カンファレンス、ハッカソン、エンジニア向け勉強会・LT、学生スカラシップなどの技術イベント情報を共有するDiscordコミュニティ。興味のあるイベントを見つけるきっかけに。';

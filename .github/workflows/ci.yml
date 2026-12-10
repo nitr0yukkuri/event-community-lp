@@ -16,6 +16,7 @@ jobs:
     env:
       PUBLIC_DISCORD_INVITE_CODE: test-invite
       PUBLIC_INDEXABLE: 'false'
+      PUBLIC_CATALOG_ENABLED: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
