@@ -17,27 +17,38 @@ export function classifyCandidates(event,candidates){
  if(c.venue_name&&event.venue_name&&c.venue_name!==event.venue_name)return 'possible_change';
  return 'match'; // Name/start/status check only; never implies other fields are verified.
 }
+// Capture the exact support baseline before network I/O. Writes are revision-bound
+// and reject concurrent observations rather than replacing a newer baseline.
+async function observeEvent(db,row,env,request,at){
+ const e=validateEvent(JSON.parse(row.payload));let result,supportResult='not_applicable',supportHash=null;
+ try{allowedSource(e.url,env.SOURCE_RULES);try{const f=await fetchOfficial(e.url,env.SOURCE_RULES,request);result=classifyCandidates(e,extractCandidates(f.text,f.url));}catch{result='unavailable';}}catch{result='not_allowed';}
+ if(e.support_url&&e.support_url!==e.url){
+  try{
+   allowedSource(e.support_url,env.SOURCE_RULES);
+   try{
+    const f=await fetchOfficial(e.support_url,env.SOURCE_RULES,request);
+    supportHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(f.text))),x=>x.toString(16).padStart(2,'0')).join('');
+    supportResult=!row.support_hash?'baseline':row.support_hash===supportHash?'unchanged_candidate':'possible_change';
+   }catch{supportResult='unavailable';}
+  }catch{supportResult='not_allowed';}
+ }
+ const saved=await prepare(db,`INSERT INTO source_checks(event_id,revision,checked_at,result,support_result,support_hash,pending_event_change,pending_support_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.id=? AND e.published_version=? AND c.checked_at IS ? AND c.support_hash IS ? ON CONFLICT(event_id,revision) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,support_result=excluded.support_result,support_hash=coalesce(excluded.support_hash,source_checks.support_hash),pending_event_change=max(source_checks.pending_event_change,excluded.pending_event_change),pending_support_change=max(source_checks.pending_support_change,excluded.pending_support_change) WHERE source_checks.checked_at<excluded.checked_at`,at,result,supportResult,supportHash,['possible_change','ambiguous'].includes(result)?1:0,supportResult==='possible_change'?1:0,row.id,row.published_version,row.checked_at??null,row.support_hash??null).run();
+ return saved.meta?.changes===0?'superseded':supportResult==='possible_change'?'possible_change':result;
+}
 export async function checkSources(env,request=fetch,now=Date.now()){
  if(env.SOURCE_CRON_ENABLED!=='true'||env.SOURCE_FETCH_ENABLED!=='true')return [];
  const db=primary(env.EVENTS_DB),cutoff=new Date(now-24*3600000).toISOString(),at=new Date(now).toISOString();
- const rows=(await prepare(db,`SELECT e.id,e.published_version,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.published_version IS NOT NULL AND EXISTS(SELECT 1 FROM public_events p WHERE p.slug=e.slug) AND coalesce(json_extract(r.payload,'$.end_at'),r.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?) ORDER BY coalesce(c.checked_at,''),CASE WHEN (r.deadline_at BETWEEN ? AND ?) OR (json_extract(r.payload,'$.support_deadline_at') BETWEEN ? AND ?) THEN 0 ELSE 1 END,coalesce(c.checked_at,''),r.start_at LIMIT 5`,at,cutoff,at,new Date(now+7*86400000).toISOString(),at,new Date(now+7*86400000).toISOString()).all()).results??[];
+ const rows=(await prepare(db,`SELECT e.id,e.published_version,r.payload,c.checked_at,c.support_hash FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.published_version IS NOT NULL AND EXISTS(SELECT 1 FROM public_events p WHERE p.slug=e.slug) AND coalesce(json_extract(r.payload,'$.end_at'),r.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?) ORDER BY coalesce(c.checked_at,''),CASE WHEN (r.deadline_at BETWEEN ? AND ?) OR (json_extract(r.payload,'$.support_deadline_at') BETWEEN ? AND ?) THEN 0 ELSE 1 END,coalesce(c.checked_at,''),r.start_at LIMIT 5`,at,cutoff,at,new Date(now+7*86400000).toISOString(),at,new Date(now+7*86400000).toISOString()).all()).results??[];
  const results=[];
  for(const row of rows){
-  const e=validateEvent(JSON.parse(row.payload));let result,supportResult='not_applicable',supportHash=null;
-  try{allowedSource(e.url,env.SOURCE_RULES);try{const f=await fetchOfficial(e.url,env.SOURCE_RULES,request);result=classifyCandidates(e,extractCandidates(f.text,f.url));}catch{result='unavailable';}}catch{result='not_allowed';}
-  if(e.support_url&&e.support_url!==e.url){
-   try{
-    allowedSource(e.support_url,env.SOURCE_RULES);
-    try{
-     const f=await fetchOfficial(e.support_url,env.SOURCE_RULES,request);
-     supportHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(f.text))),x=>x.toString(16).padStart(2,'0')).join('');
-     const previous=await prepare(db,'SELECT support_hash FROM source_checks WHERE event_id=? AND revision=?',row.id,row.published_version).first();
-     supportResult=!previous?.support_hash?'baseline':previous.support_hash===supportHash?'unchanged_candidate':'possible_change';
-    }catch{supportResult='unavailable';}
-   }catch{supportResult='not_allowed';}
+  let result=await observeEvent(db,row,env,request,at);
+  // If approval replaced the observed revision, re-fetch the *new* public
+  // revision once. Never reuse an old revision's classification or URL.
+  if(result==='superseded'){
+   const latest=await prepare(db,`SELECT e.id,e.published_version,p.payload,c.checked_at,c.support_hash FROM events e JOIN public_events p ON p.slug=e.slug LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=p.published_version WHERE e.id=? AND p.published_version<>? AND coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?)`,row.id,row.published_version,at,cutoff).first();
+   if(latest)result=await observeEvent(db,latest,env,request,at);
   }
-  const saved=await prepare(db,`INSERT INTO source_checks(event_id,revision,checked_at,result,support_result,support_hash,pending_event_change,pending_support_change) SELECT id,published_version,?,?,?,?,?,? FROM events WHERE id=? AND published_version=? ON CONFLICT(event_id,revision) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,support_result=excluded.support_result,support_hash=coalesce(excluded.support_hash,source_checks.support_hash),pending_event_change=max(source_checks.pending_event_change,excluded.pending_event_change),pending_support_change=max(source_checks.pending_support_change,excluded.pending_support_change) WHERE source_checks.checked_at<excluded.checked_at`,at,result,supportResult,supportHash,['possible_change','ambiguous'].includes(result)?1:0,supportResult==='possible_change'?1:0,row.id,row.published_version).run();
-  results.push(saved.meta?.changes===0?'superseded':supportResult==='possible_change'?'possible_change':result);
+  results.push(result);
  }
  return results;
 }
