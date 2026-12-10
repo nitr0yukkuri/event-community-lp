@@ -15,3 +15,7 @@ test('authored skill cases have valid tool parameters',()=>{
  const cases=JSON.parse(readFileSync(new URL('../geo/skills-cases.json',import.meta.url),'utf8'));assert.ok(cases.length>=10);
  for(const c of cases){assert.doesNotThrow(()=>validateArgs(c.skill==='find-student-scholarships'?'search_scholarships':'search_events',c.args));assert.ok(c.expected);}
 });
+
+import bundled from '../shared/mcp/skill-files.mjs';
+import {skillCatalog} from '../shared/mcp/skill-catalog.mjs';
+test('official SDK loads exactly four bundled skills with source-identical references',async()=>{const c=await skillCatalog();assert.equal(c.entries.length,4);for(const [path,contents] of Object.entries(bundled))assert.equal(contents,readFileSync(new URL(path,root),'utf8'));});

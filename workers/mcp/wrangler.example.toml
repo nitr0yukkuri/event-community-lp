@@ -5,6 +5,8 @@ workers_dev = false
 preview_urls = false
 [vars]
 MCP_ENABLED = "false"
+MCP_SKILLS_ENABLED = "false"
+MCP_SKILLS_LICENSE_APPROVED = "false"
 MCP_DAILY_TOOL_LIMIT = "0"
 MCP_RELEASE_APPROVED = "false"
 CATALOG_ENABLED = "false"

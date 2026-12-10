@@ -1,3 +1,4 @@
+import {skillCatalog} from './skill-catalog.mjs';
 import {admitTool} from './budget.mjs';
 import {createMcpHandler,McpServer,fromJsonSchema} from '@modelcontextprotocol/server';
 import {catalog} from '../catalog/repository.mjs';
@@ -43,10 +44,13 @@ export async function handleMcp(req,env){
  let msg;try{msg=await boundedBody(req);}catch(e){return e instanceof RangeError?plain(413):err(null,-32700,'Parse error',400);}
  if(!object(msg)||msg.jsonrpc!=='2.0'||typeof msg.method!=='string'||msg.params!==undefined&&!object(msg.params))return err(null,-32600,'Invalid request',400);
  // No long-lived streams, server-initiated actions, or arbitrary methods.
- if(!['initialize','server/discover','ping','tools/list','tools/call','notifications/initialized','notifications/cancelled'].includes(msg.method))return err(msg.id??null,-32601,'Method not found');
+ const serveSkills=env.MCP_SKILLS_ENABLED==='true'&&env.MCP_SKILLS_LICENSE_APPROVED==='true';
+ if(!['initialize','server/discover','ping','tools/list','tools/call','notifications/initialized','notifications/cancelled',...(serveSkills?['skills/list','resources/read','resources/list']:[])].includes(msg.method))return err(msg.id??null,-32601,'Method not found');
  if(msg.method==='tools/call'&&(!tools.some(t=>t.name===msg.params?.name)))return err(msg.id??null,-32602,'Unknown tool');
+ let skills;try{if(serveSkills)skills=await skillCatalog();}catch{return plain(503);}
  const handler=createMcpHandler(()=>{
   const server=new McpServer({name:'event-share-jp',version:VERSION},{instructions:LIMITATIONS.join(' ')});
+  skills?.attach(server);
   for(const t of tools)server.registerTool(t.name,{description:t.description,inputSchema:fromJsonSchema(t.inputSchema),annotations:t.annotations},async args=>{
    const admission=await admitTool(env);if(admission!==204)return result({error:admission===429?'Daily search budget exhausted; retry after UTC midnight':'Search budget unavailable'},true);
    try{return await withDeadline(()=>executeTool(t.name,args,env.EVENTS_DB,site.url));}

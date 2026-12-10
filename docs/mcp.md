@@ -11,3 +11,6 @@ Run npm test and npm run check:mcp, then connect MCP Inspector and a supported c
 
 ## Global D1 admission
 A single named SQLite Durable Object reserves a UTC-day permit transactionally before every tool invocation. Default 0 is fail-closed; operators configure 1–10000 after measurement. No refund for failure or timeout. Limits tool calls, not actual dollars, Worker ingress, DO requests or variable D1 row counts. Other endpoints remain outside this budget. Keep zone controls and real load/usage measurement as launch gates. Do not recreate the DO namespace during the day. https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/
+
+## Optional Skills extension
+SEP-2640 catalog uses the SDK's memorySkillFiles/SkillsExtension and exactly eight bundled repository files. Both MCP_SKILLS_ENABLED and MCP_SKILLS_LICENSE_APPROVED must be true. No arbitrary filesystem/URLs or scripts; GitHub remains fallback. Catalog cached per isolate; tests compare source bytes. Real host extension negotiation and license approval remain required. https://ts.sdk.modelcontextprotocol.io/v2/servers/skills.html
