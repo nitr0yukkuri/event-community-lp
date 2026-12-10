@@ -1,0 +1,111 @@
+// Disposable local workerd only. Never connect to remote D1.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { getPlatformProxy } from 'wrangler';
+import { catalog } from '../shared/catalog/repository.mjs';
+import { evidenceKeys } from '../shared/catalog/review.mjs';
+
+const sizes = (process.env.PERF_ROWS || '100,1000').split(',').map(Number);
+const repeats = Number(process.env.PERF_REPEATS || 20);
+assert.ok(sizes.length && sizes.every((n,i) => Number.isInteger(n) && n > 0 && n <= 10000 && (!i || n > sizes[i-1])));
+assert.ok(Number.isInteger(repeats) && repeats >= 3 && repeats <= 100);
+const persist = await mkdtemp(join(tmpdir(), 'event-perf-d1-'));
+const configPath = resolve('workers/discovery/wrangler.example.toml');
+let proxy;
+let seq = 0;
+const ctx = () => ({
+  actorId: '123456789012345678',
+  operationId: String(223456789012345678n + BigInt(++seq)),
+  capabilities: ['catalog:review','catalog:approve','catalog:unpublish'],
+});
+const now = Date.now();
+const checkedAt = new Date(now - 60000).toISOString();
+const start = '2090-01-20T10:00+09:00';
+const end = '2090-01-20T18:00+09:00';
+const percentile = (samples, p) => [...samples].sort((a,b)=>a-b)[Math.ceil(samples.length*p)-1];
+const round = x => Math.round(x*100)/100;
+try {
+  execFileSync(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), 'd1','migrations','apply','EVENTS_DB','--local','--persist-to',persist,'--config',configPath], {stdio:['ignore','inherit','inherit'],env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+  proxy = await getPlatformProxy({configPath,persist:{path:join(persist,'v3')}});
+  const db = proxy.env.EVENTS_DB;
+  const writer = catalog(db);
+  const observed = [];
+  function instrument(target) {
+    return {
+      withSession: mode => instrument(typeof target.withSession==='function' ? target.withSession(mode) : target),
+      prepare: sql => ({
+        bind: (...args) => ({
+          all: async () => {
+            const result = await target.prepare(sql).bind(...args).all();
+            observed.push({sql,args,meta:result.meta});
+            return result;
+          },
+        }),
+      }),
+    };
+  }
+  const reader = catalog(instrument(db));
+  const cases = {
+    upcoming: {limit:31},
+    category: {category:'conference',limit:31},
+    tag: {tag:'go',limit:31},
+    keyword: {q:'Go',limit:31},
+    noMatch: {q:'not-found-synthetic',limit:31},
+    combined: {category:'conference',tag:'go',q:'Go',limit:31},
+    deadline: {sort:'deadline',limit:31},
+    deepPage: {offset:270,limit:31},
+  };
+  let seeded = 0;
+  for (const size of sizes) {
+    for (; seeded < size; seeded++) {
+      const go = seeded % 2 === 0;
+      const event = {
+        name: (go ? 'Go' : 'Web') + ' synthetic event ' + seeded,
+        url: 'https://events.example.net/perf/' + seeded,
+        start, end, category:go?'conference':'meetup',format:'online',
+        description:'Synthetic benchmark data only',
+        tags:go?['go']:[], public_access:'yes',listing_permission:'yes',
+        technical_relevance:'yes',source_checked_at:checkedAt,
+      };
+      const added = await writer.add(event,ctx());
+      const reviewCtx = ctx();
+      const snapshot = (await writer.preview(added.slug)).event;
+      await writer.confirmReview(added.slug,1,snapshot,reviewCtx,Object.fromEntries(evidenceKeys(snapshot).map(k=>[k,{url:snapshot.url,checked_at:snapshot.source_checked_at}])));
+      await writer.action('approve',added.slug,1,reviewCtx);
+    }
+    for (const [name,opts] of Object.entries(cases)) {
+      observed.length = 0;
+      const warmup = await reader.list({...opts,now});
+      const query = observed.at(-1);
+      assert.ok(query, 'Expected production repository SQL');
+      const plan = await db.prepare('EXPLAIN QUERY PLAN '+query.sql).bind(...query.args).all();
+      const durations=[], rowsRead=[], durationsDb=[];
+      for (let n=0;n<repeats;n++) {
+        observed.length=0;
+        const t=performance.now();
+        const rows=await reader.list({...opts,now});
+        durations.push(performance.now()-t);
+        assert.equal(rows.length,warmup.length);
+        if(name==='noMatch')assert.equal(rows.length,0);
+        if(name==='upcoming')assert.equal(rows.length,Math.min(size,31));
+        const meta=observed.at(-1)?.meta;
+        if(Number.isFinite(meta?.rows_read))rowsRead.push(meta.rows_read);
+        if(Number.isFinite(meta?.duration))durationsDb.push(meta.duration);
+      }
+      console.log(JSON.stringify({
+        kind:'local-workerd',size,case:name,repeats,returned:warmup.length,
+        p50_ms:round(percentile(durations,.5)),p95_ms:round(percentile(durations,.95)),
+        rows_read_p95:rowsRead.length?percentile(rowsRead,.95):null,
+        db_duration_p95_ms:durationsDb.length?round(percentile(durationsDb,.95)):null,
+        query_plan:(plan.results??[]).map(x=>x.detail),
+      }));
+    }
+  }
+} finally {
+  try { await proxy?.dispose(); }
+  finally { await rm(persist,{recursive:true,force:true}); }
+}

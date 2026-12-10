@@ -1,0 +1,45 @@
+# 性能評価と改善の進め方
+
+関連: #79、#4、#6、#12、#29、#46、#58、#61、#71。
+
+## 原則
+- 静的LPと動的カタログは分けて測る。Workers Static Assetsの公開だけでは動的APIが稼働したとは言えない。
+- 合成データだけを使用し、公開承認・版管理・公開停止の境界は変更しない。
+- ローカルworkerdの計測値は本番D1のレイテンシ・課金・容量の保証ではない。欠損メタデータはnullとして扱う。
+- 実測値を得るまでは性能改善済みと主張しない。
+
+## D1検索ベースライン
+Node 22でリポジトリルートから実行する。Wranglerの既存ローカル設定と一時ディレクトリを使い、実際のcatalog APIで合成イベントを登録・確認・承認する。リモートD1にはアクセスしない。
+
+```sh
+npm ci
+PERF_ROWS=100,1000 PERF_REPEATS=20 node perf/d1-baseline.mjs > baseline.log
+# 追加検証: PERF_ROWS=100,1000,10000（登録に時間がかかる）
+```
+
+8種類の検索をwarmup後に測定し、p50/p95、返却件数、取得可能なrows_read、DB duration、EXPLAIN QUERY PLANをJSON行として記録する。CIは12件・各3回の機能確認のみであり、性能閾値の合否判定ではない。登録時間・並列負荷は計測対象外。合成データは限定的な分布のため、地域・支援情報・履歴量の多いデータは今後追加する。
+
+## HTTP負荷試験
+k6をローカルにインストールし、静的LPの場合は別端末で npm run build と npm run preview -- --host 127.0.0.1 を実行する。
+
+```sh
+k6 run perf/http.k6.js
+PERF_PROFILE=load k6 run --summary-export=static-summary.json perf/http.k6.js
+```
+
+動的カタログはローカルPages/Workers等をD1付きで起動し、実際にAPIが200を返す状態で実行する。
+
+```sh
+PERF_MODE=catalog PERF_ORIGIN=http://127.0.0.1:8788 k6 run perf/http.k6.js
+```
+
+HTTP応答のステータスと契約、ルート別p95/p99、失敗率を検証する。暫定閾値: p95 300ms、p99 1秒、失敗率1%未満、契約チェック100%。smokeは少数試行のため統計的評価には不十分。loadは最大10 VUまで。より高い負荷は容量・予算・許諾を確認後に別途設計する。外部サイトへのリダイレクトは禁止。明示的に許可されたstagingだけ、PERF_STAGING_ORIGINとPERF_ORIGINに同じHTTPS originを設定する。本番には実行しない。機密情報や本番DBを使用しない。
+
+## 次の計測
+- 同一コミット・データ分布・環境で比較し、実行SHA、日時、端末、Node/Wrangler/k6のバージョン、試行回数を記録する。
+- D1のJSON検索と索引を実行計画・rows_readで評価する。必要な場合にのみRead Modelを追加する。
+- WASMの転送量、初回GPU準備時間、フレーム時間、LCP/INP/CLS、低性能端末・省電力時の挙動を測る。
+- Cloudflareの実測CPU・エラー率・D1 rows_read・鮮度・検索成功率を監視する。公開停止とキャッシュ失効を検証してからキャッシュを導入する。
+- MCPのDO待機時間と検索ごとのコスト、収集処理の滞留時間を別途測定する。
+
+本番へのデプロイ・負荷試験・性能改善の適用はこの基盤PRの範囲外。

@@ -1,0 +1,33 @@
+name: Performance baseline (local)
+on:
+  pull_request:
+    paths:
+      - 'perf/**'
+      - 'shared/catalog/**'
+      - 'workers/publisher/migrations/**'
+      - '.github/workflows/performance-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-d1-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PERF_ROWS: '12'
+      PERF_REPEATS: '3'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --check perf/http.k6.js
+      - run: |
+          set -o pipefail
+          node perf/d1-baseline.mjs | tee performance-local.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-local
+          path: performance-local.log
