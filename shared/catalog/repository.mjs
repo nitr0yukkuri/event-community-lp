@@ -105,8 +105,9 @@ export function catalog(db){return {
   if(!r)throw new InputError('イベントが見つかりません');
   return {slug:r.slug,state:r.state,version:r.head_version,publishedVersion:r.published_version,event:validateEvent(JSON.parse(r.payload)),requiredEvidence:evidenceKeys(validateEvent(JSON.parse(r.payload)))};
  },
- async reviewList(){
-  const r=await stmt(primary(db),"SELECT e.slug,e.head_version AS version,json_extract(r.payload,'$.name') AS name FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.state='REVIEW' ORDER BY e.updated_at,e.slug LIMIT 10").all();return r.results??[];
+ async reviewList({limit=10,offset=0}={}){
+  if(!Number.isSafeInteger(limit)||limit<1||limit>50||!Number.isSafeInteger(offset)||offset<0||offset>10000)throw new InputError('Invalid queue pagination');
+  const r=await stmt(primary(db),"SELECT e.slug,e.head_version AS version,json_extract(r.payload,'$.name') AS name FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.state='REVIEW' ORDER BY e.updated_at,e.slug LIMIT ? OFFSET ?",limit,offset).all();return r.results??[];
  },
  // Private operator queue; no raw fetched text or historic drafts.
  async eventObservationQueue({limit=20,offset=0}={}){

@@ -12,7 +12,7 @@ async function read(req){
 }
 async function equal(a,b){const digest=async v=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));const [x,y]=await Promise.all([digest(a),digest(b)]);let diff=0;for(let i=0;i<x.length;i++)diff|=x[i]^y[i];return diff===0;}
 const commands={
- stats:[],reviews:[],observations:['limit','offset'],eventObservations:['limit','offset'],preview:['slug'],add:['event','operationId'],edit:['slug','version','event','operationId'],confirm:['slug','version','event','sources','operationId'],approve:['slug','version','operationId'],reject:['slug','version','operationId'],unpublish:['slug','operationId'],resolve:['slug','version','observation','operationId'],candidates:['limit'],enqueue:['url'],promote:['id','version','itemIndex','event','operationId'],rejectCandidate:['id','version','itemIndex']
+ stats:[],reviews:['limit','offset'],observations:['limit','offset'],eventObservations:['limit','offset'],preview:['slug'],add:['event','operationId'],edit:['slug','version','event','operationId'],confirm:['slug','version','event','sources','operationId'],approve:['slug','version','operationId'],reject:['slug','version','operationId'],unpublish:['slug','operationId'],resolve:['slug','version','observation','operationId'],candidates:['limit'],enqueue:['url'],promote:['id','version','itemIndex','event','operationId'],rejectCandidate:['id','version','itemIndex']
 };
 const mutations=new Set(['add','edit','confirm','approve','reject','unpublish','resolve','promote']);
 export async function handleEditor(req,env){
@@ -36,7 +36,7 @@ export async function handleEditor(req,env){
   const c=catalog(env.EVENTS_DB);let value;
   switch(a.action){
    case 'stats':value=await c.stats();break;
-   case 'reviews':value=await c.reviewList();break;
+   case 'reviews':value=await c.reviewList({limit:a.limit,offset:a.offset});break;
    case 'observations':value=await c.observationQueue({limit:a.limit,offset:a.offset});break;
    case 'eventObservations':value=await c.eventObservationQueue({limit:a.limit,offset:a.offset});break;
    case 'preview':value=await c.preview(a.slug);break;

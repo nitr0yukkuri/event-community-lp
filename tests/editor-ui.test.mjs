@@ -12,7 +12,7 @@ test('local editor blocks cross-origin and missing CSRF and never exposes servic
  const port=18789,origin='http://127.0.0.1:'+port;let calls=0;
  const server=createEditorUI({config:{headers:{Authorization:'Bearer PRIVATE'}},port,csrf:'csrf-test',request:async()=>{calls++;return {status:200,body:'{"ok":true}'};}});
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
- try{const r=await fetch(origin);assert.equal(r.status,200);assert.ok(!((await r.text()).includes('PRIVATE')));
+ try{const r=await fetch(origin);assert.equal(r.status,200);const html=await r.text();assert.ok(!html.includes('PRIVATE'));assert.ok(html.includes('prepare-confirm'));assert.ok(html.includes('同一操作を再送'));
  const post=(headers)=>fetch(origin+'/command',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:'{"action":"stats"}'});
  assert.equal((await post({Origin:'https://evil.example','X-Editor-CSRF':'csrf-test'})).status,403);
  assert.equal((await post({Origin:origin})).status,403);
