@@ -525,3 +525,21 @@ test('legacy support hash compares across consecutive approved revisions with th
  body='changed support';assert.deepEqual(await checkSources(env,upstream,now+1000),['possible_change']);
  assert.equal(sqlite.prepare('SELECT pending_support_change FROM source_checks WHERE revision=2').get().pending_support_change,1);
  }finally{sqlite.close();}});
+
+test('feed warns about official information rechecks without inventing a cancellation',async()=>{const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());const e=await c.get(v.slug),origin=envFor(db).PUBLIC_SITE_URL;
+ const warned={...e,event_recheck_required:true,scholarship_recheck_required:true};
+ const ical=calendar([warned],origin).replace(/\r\n /g,'');
+ assert.ok(ical.includes('STATUS:TENTATIVE'));assert.ok(ical.includes('イベントの公式情報に再確認が必要です。'));assert.ok(ical.includes('学生支援の公式情報に再確認が必要です。'));
+ assert.ok(rss([warned],origin).includes('イベントの公式情報に再確認が必要です。'));
+ assert.ok(calendar([{...warned,event_status:'cancelled'}],origin).includes('STATUS:CANCELLED'));
+ }finally{sqlite.close();}});
+test('opt-in actor retention redacts old confirmation receipts without losing publication evidence',async()=>{const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context()),p=await c.preview(v.slug),ctx=context();
+ await c.confirmReview(v.slug,1,p.event,ctx,evidence(p.event));await c.action('approve',v.slug,1,context());
+ assert.equal(await redactOldActors(db,30,Date.now()+31*86400000),true);
+ assert.equal(sqlite.prepare('SELECT actor_id FROM review_confirmation_receipts').get().actor_id,'[redacted]');
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM revision_reviews').get().n,0);
+ assert.equal((await c.get(v.slug)).name,fixture().name);
+ await assert.rejects(c.confirmReview(v.slug,1,p.event,ctx,evidence(p.event)),InputError);
+ }finally{sqlite.close();}});

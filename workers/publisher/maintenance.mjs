@@ -65,7 +65,10 @@ export async function redactOldActors(db,days,now=Date.now()){
  await d.batch([
   prepare(d,"UPDATE event_actions SET actor_id=NULL WHERE occurred_at<? AND actor_id IS NOT NULL",cutoff),
   prepare(d,"UPDATE event_revisions SET actor_id='redacted' WHERE created_at<? AND actor_id!='redacted'",cutoff),
-  prepare(d,"UPDATE events SET last_actor_id=NULL WHERE updated_at<? AND last_actor_id IS NOT NULL",cutoff)
+  prepare(d,"UPDATE events SET last_actor_id=NULL WHERE updated_at<? AND last_actor_id IS NOT NULL",cutoff),
+  prepare(d,"UPDATE review_confirmation_receipts SET actor_id='[redacted]' WHERE reviewed_at<? AND actor_id!='[redacted]'",cutoff),
+  prepare(d,"UPDATE scholarship_observation_resolutions SET actor_id='[redacted]' WHERE resolved_at<? AND actor_id!='[redacted]'",cutoff),
+  prepare(d,"DELETE FROM revision_reviews WHERE reviewed_at<? AND expires_at<?",cutoff,cutoff)
  ]);
  return true;
 }
