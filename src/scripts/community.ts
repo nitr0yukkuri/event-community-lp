@@ -5,6 +5,7 @@ const countLabel = document.querySelector<HTMLElement>('#count-label')!;
 const rendererLabel = document.querySelector<HTMLElement>('#renderer-label')!;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let count = Number(countNode.textContent)||0;
+let observedAt = Date.parse(countNode.dataset.updatedAt || '') || 0;
 let worker: Worker | undefined;
 let observer: ResizeObserver | undefined;
 let startup: ReturnType<typeof setTimeout> | undefined;
@@ -70,6 +71,10 @@ async function refreshCount(){
     if(!response.ok)return;
     const data=await response.json();
     if(!Number.isSafeInteger(data.count)||data.count<0||data.count>100000000||typeof data.updatedAt!=='string'||!Number.isFinite(Date.parse(data.updatedAt))||Date.parse(data.updatedAt)>Date.now()+60000)return;
+    const at=Date.parse(data.updatedAt);
+    // A late response or stale upstream cache must not replace a newer observation.
+    if(at<observedAt)return;
+    observedAt=at;
     count=data.count;countNode.textContent=String(count);
     countLabel.textContent=(data.stale?'最終取得：':'概算・取得：')+new Date(data.updatedAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'});
     worker?.postMessage({type:'count',count});
