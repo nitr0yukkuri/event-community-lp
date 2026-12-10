@@ -3,8 +3,8 @@ import {searchTags} from './taxonomy.mjs';
 import {assertGeography,PREFECTURES} from '../search/contract.mjs';
 import {requireCapability,evidenceKeys,validateReviewEvidence} from './review.mjs';
 import {TAGS,AUDIENCES} from './taxonomy.mjs';
-import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed,requirePublishable,validActorId} from './domain.mjs';
-const SELECT_PUBLIC='SELECT slug,payload,category,start_at,deadline_at,support_status,published_at,published_version,first_published_at FROM public_events';
+import {validateEvent,identityKey,validSlug,validVersion,InputError,publicEvent,transitionAllowed,requirePublishable,validActorId,officialUrl,instant} from './domain.mjs';
+const SELECT_PUBLIC="SELECT slug,payload,category,start_at,deadline_at,support_status,published_at,published_version,first_published_at,EXISTS(SELECT 1 FROM scholarship_source_checks c JOIN events e ON e.id=c.event_id WHERE e.slug=public_events.slug AND c.revision=public_events.published_version AND (c.pending_change=1 OR c.result IN ('unavailable','not_allowed'))) AS scholarship_recheck_required FROM public_events";
 const primary=db=>{if(!db)throw Error('EVENTS_DB missing');return typeof db.withSession==='function'?db.withSession('first-primary'):db;};
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const time=()=>new Date().toISOString();
@@ -100,6 +100,25 @@ export function catalog(db){return {
  },
  async reviewList(){
   const r=await stmt(primary(db),"SELECT e.slug,e.head_version AS version,json_extract(r.payload,'$.name') AS name FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.state='REVIEW' ORDER BY e.updated_at,e.slug LIMIT 10").all();return r.results??[];
+ },
+ // Private operator queue; no raw fetched text or historic drafts.
+ async observationQueue({limit=20,offset=0}={}){
+  if(!Number.isSafeInteger(limit)||limit<1||limit>50||!Number.isSafeInteger(offset)||offset<0||offset>10000)throw new InputError('Invalid queue pagination');
+  return (await stmt(primary(db),`SELECT p.slug,p.published_version AS revision,json_extract(p.payload,'$.name') AS name,c.program_id,c.source_url,c.checked_at,c.result,c.content_hash,c.pending_change FROM public_events p JOIN events e ON e.slug=p.slug JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version WHERE c.pending_change=1 OR c.result IN ('unavailable','not_allowed') ORDER BY c.checked_at,p.slug,c.program_id LIMIT ? OFFSET ?`,limit,offset).all()).results??[];
+ },
+ async resolveObservation(slug,revision,input,ctx){
+  target(slug,revision);checkContext(ctx);requireCapability(ctx,'catalog:review');
+  if(!input||typeof input.program_id!=='string'||!/^[a-z0-9][a-z0-9-]{0,39}$/.test(input.program_id)||typeof input.content_hash!=='string'||!/^[a-f0-9]{64}$/.test(input.content_hash)||typeof input.observed_at!=='string'||!Number.isFinite(Date.parse(input.observed_at)))throw new InputError('Invalid observation');
+  const url=officialUrl(input.source_url),verified=instant(input.verified_at,'公式再確認日時',true).utc,at=time();
+  if(verified<input.observed_at||Date.parse(verified)>Date.parse(at)+60000)throw new InputError('再確認日時が不正です');
+  const d=primary(db),prior=async()=>stmt(d,'SELECT o.*,e.slug FROM scholarship_observation_resolutions o JOIN events e ON e.id=o.event_id WHERE o.operation_id=?',ctx.operationId).first();
+  const replay=row=>{if(row.slug!==slug||row.revision!==revision||row.program_id!==input.program_id||row.observed_at!==input.observed_at||row.content_hash!==input.content_hash||row.source_url!==url||row.verified_at!==verified||row.actor_id!==ctx.actorId)throw new InputError('Operation ID conflict');return {slug,revision,program_id:input.program_id,resolved:true,replayed:true};};
+  const existing=await prior();if(existing)return replay(existing);
+  try{
+   const saved=await stmt(d,`INSERT INTO scholarship_observation_resolutions(operation_id,event_id,revision,program_id,observed_at,content_hash,source_url,verified_at,actor_id,resolved_at) SELECT ?,id,?,?,?,?,?,?,?,? FROM events WHERE slug=? RETURNING operation_id`,ctx.operationId,revision,input.program_id,input.observed_at,input.content_hash,url,verified,ctx.actorId,at,slug).first();
+   if(!saved)throw new InputError('Event not found');
+  }catch(e){const old=await prior();if(old)return replay(old);if(/observation conflict/i.test(String(e)))throw new InputError('Observation changed; reload and verify again');throw e;}
+  return {slug,revision,program_id:input.program_id,resolved:true};
  },
  async stats(){
   return await stmt(primary(db),"SELECT count(*) AS total,(SELECT count(*) FROM public_events) AS published,coalesce(sum(state='REVIEW'),0) AS review FROM events").first();

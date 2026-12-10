@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
@@ -427,3 +427,18 @@ test('program observation is revision-bound and changed state stays pending',asy
 
 import {scholarshipReportPage} from '../shared/catalog/public-web.mjs';
 test('report uses only approved domestic current catalog and separate program counts',async()=>{const {db,sqlite}=database();try{const c=catalog(db),p={id:'travel',name:'Travel',url:'https://events.example.net/support/travel',travel_support:'yes',vocational_eligible:'yes'};const a=await c.add(fixture({scholarship_programs:[p]}),context());assert.equal((await c.scholarshipReport()).events,0);await approve(c,a.slug,1,context());const b=await c.add(fixture({url:'https://events.example.net/other',address_country:'US'}),context());await approve(c,b.slug,1,context());const report=await c.scholarshipReport();assert.equal(report.events,1);assert.equal(report.programs,1);assert.equal(report.travel_vocational,1);assert.equal((await scholarshipReportPage(req('/scholarships/report/'),envFor(db))).status,404);const result=await scholarshipReportPage(req('/scholarships/report/'),{...envFor(db),SCHOLARSHIP_REPORT_ENABLED:'true'});assert.equal(result.status,200);assert.match(result.headers.get('X-Robots-Tag'),/noindex/);assert.match(await result.text(),/国内全体の統計ではありません/);await c.emergencyUnpublish(a.slug,context());assert.equal((await c.scholarshipReport()).events,0);}finally{sqlite.close();}});
+
+import {changeKinds} from '../shared/catalog/changes.mjs';
+test('public history ignores order and absent empty collections, includes postal code',()=>{const a={id:'a',name:'A'},b={id:'b',name:'B'};assert.deepEqual(changeKinds({scholarship_programs:[a,b],tags:['go','rust']},{scholarship_programs:[b,a],tags:['rust','go']}),[]);assert.deepEqual(changeKinds({},{scholarship_programs:[]}),[]);assert.deepEqual(changeKinds({postal_code:'123'},{postal_code:'234'}),['venue']);});
+test('pending observation carries to unrelated approval and requires exact reviewer acknowledgement',async()=>{const {db,sqlite}=database();try{
+ const c=catalog(db),p={id:'travel',name:'Travel',url:'https://events.example.net/support/travel'};const v=await c.add(fixture({scholarship_programs:[p]}),context());await approve(c,v.slug,1,context());
+ const env={EVENTS_DB:db,SOURCE_FETCH_ENABLED:'true',SOURCE_CRON_ENABLED:'true',SCHOLARSHIP_CHECK_ENABLED:'true',SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/'}])};
+ let body='first';const upstream=async()=>new Response(body,{headers:{'Content-Type':'text/html'}});const now=Date.now()-26*3600000;await checkScholarshipSources(env,upstream,now);body='changed';await checkScholarshipSources(env,upstream,now+25*3600000);
+ assert.equal((await c.get(v.slug)).scholarship_recheck_required,true);
+ await c.edit(v.slug,1,{description:'New description',source_checked_at:'2025-01-01T10:00+09:00'},context());await approve(c,v.slug,2,context());
+ const [q]=await c.observationQueue();assert.equal(q.revision,2);assert.equal(q.pending_change,1);
+ const input={program_id:q.program_id,content_hash:q.content_hash,source_url:q.source_url,observed_at:q.checked_at,verified_at:new Date().toISOString().replace(/\.\d{3}Z$/,'Z')};
+ await assert.rejects(c.resolveObservation(v.slug,2,{...input,content_hash:'a'.repeat(64)},context()),InputError);
+ const ctx=context();await c.resolveObservation(v.slug,2,input,ctx);assert.equal((await c.resolveObservation(v.slug,2,input,ctx)).replayed,true);
+ assert.equal((await c.observationQueue()).length,0);assert.equal((await c.get(v.slug)).scholarship_recheck_required,false);assert.equal(sqlite.prepare('SELECT count(*) n FROM scholarship_observation_resolutions').get().n,1);
+ }finally{sqlite.close();}});
