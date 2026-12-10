@@ -16,7 +16,7 @@ async function boundedBody(req){
  const bytes=new Uint8Array(total);let n=0;for(const x of chunks){bytes.set(x,n);n+=x.length;}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
 async function withDeadline(fn){let timer;try{return await Promise.race([fn(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),4000);})]);}finally{clearTimeout(timer);}}
-function result(value,error=false){const text=JSON.stringify(value);if(new TextEncoder().encode(text).length>48000)return result({error:'response too large; reduce limit'},true);return {content:[{type:'text',text}],structuredContent:value,...(error?{isError:true}:{})};}
+function result(value,error=false){const text=JSON.stringify(value);const payload={content:[{type:'text',text}],structuredContent:value,...(error?{isError:true}:{})};if(new TextEncoder().encode(JSON.stringify(payload)).length>48000)return result({error:'response too large; reduce limit'},true);return payload;}
 export async function executeTool(name,args,db,origin){
  if(!tools.some(t=>t.name===name))throw new InputError('Unknown tool');
  const opts=validateArgs(name,args);

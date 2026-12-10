@@ -25,7 +25,7 @@ export async function admitTool(env){
  if(!env.MCP_BUDGET||!budgetLimit(env.MCP_DAILY_TOOL_LIMIT))return 503;
  try{
   const stub=env.MCP_BUDGET.get(env.MCP_BUDGET.idFromName('mcp-global-v1'));
-  const response=await stub.fetch('https://budget.internal/reserve',{method:'POST'});
+  let timer;let response;try{response=await Promise.race([stub.fetch('https://budget.internal/reserve',{method:'POST'}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('admission timeout')),1500);})]);}finally{clearTimeout(timer);}
   return response.status===204?204:response.status===429?429:503;
  }catch{return 503;}
 }

@@ -2,7 +2,7 @@
 name: find-tech-events
 description: 国内の技術イベント・IT勉強会・カンファレンスを、技術分野、地域、開催日、費用、懇親会などの条件から探すときに使用する。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 # find-tech-events
 

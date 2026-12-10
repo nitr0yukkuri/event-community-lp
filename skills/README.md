@@ -1,5 +1,5 @@
 # Event Share Agent Skills
-Four portable, instruction-only skills. Each directory contains SKILL.md and its local reference; install the whole directory using the chosen client's documented Agent Skills installation method. No executable scripts, automatic installation or privileged tool declarations. Check client support first; no client-specific installation command is guaranteed. Version 1.0.0, MCP contract 1.0.0.
+Four portable, instruction-only skills. Each directory contains SKILL.md and its local reference; install the whole directory using the chosen client's documented Agent Skills installation method. No executable scripts, automatic installation or privileged tool declarations. Check client support first; no client-specific installation command is guaranteed. Version 1.1.0, MCP contract 1.1.0.
 
 - [find-tech-events](find-tech-events/SKILL.md): 国内の技術イベント・IT勉強会・カンファレンスを、技術分野、地域、開催日、費用、懇親会などの条件から探すときに使用する。
 - [find-student-scholarships](find-student-scholarships/SKILL.md): 学生向け技術イベントのスカラシップ、交通費・宿泊費・参加費支援、専門学校生の応募資格、応募期限を調べるときに使用する。

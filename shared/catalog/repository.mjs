@@ -10,7 +10,7 @@ const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const time=()=>new Date().toISOString();
 function checkContext(ctx){if(!validActorId(ctx?.operationId)||!validActorId(ctx?.actorId))throw new InputError('操作情報が不正です');}
 function target(slug,version){if(!validSlug(slug)||!validVersion(version))throw new InputError('イベントID・版番号を確認してください');}
-function mergeRevision(previous,input){const merged={...previous,...input};const programURLs=x=>JSON.stringify((x??[]).map(p=>[p.id,p.url]).sort());if((input.url!==undefined&&input.url!==previous.url)||(input.support_url!==undefined&&input.support_url!==previous.support_url)||(Array.isArray(input.scholarship_programs)&&programURLs(input.scholarship_programs)!==programURLs(previous.scholarship_programs)))merged.listing_permission=input.listing_permission??'unknown';if(input.source_checked_at===undefined)merged.source_checked_at=null;return validateEvent(merged);}
+function mergeRevision(previous,input){const merged={...previous,...input};const programURLs=x=>JSON.stringify((x??[]).map(p=>[p?.id,p?.url]).sort());if((input.url!==undefined&&input.url!==previous.url)||(input.support_url!==undefined&&input.support_url!==previous.support_url)||(Array.isArray(input.scholarship_programs)&&programURLs(input.scholarship_programs)!==programURLs(previous.scholarship_programs)))merged.listing_permission=input.listing_permission??'unknown';if(input.source_checked_at===undefined)merged.source_checked_at=null;return validateEvent(merged);}
 async function receipt(db,ctx,expected){
   const row=await stmt(db,'SELECT a.version,a.action,a.actor_id,e.slug FROM event_actions a JOIN events e ON e.id=a.event_id WHERE a.operation_id=?',ctx.operationId).first();
   if(row){
@@ -153,6 +153,14 @@ export function catalog(db){return {
   const d=primary(db),at=new Date(now).toISOString();
   const row=await stmt(d,"SELECT count(*) AS total,coalesce(sum(category='conference'),0) AS conference,coalesce(sum(category='hackathon'),0) AS hackathon,coalesce(sum(category='meetup'),0) AS meetup,coalesce(sum(support_status='yes'),0) AS scholarship FROM public_events WHERE coalesce(json_extract(payload,'$.end_at'),start_at)>? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')",at).first();
   return {counts:row,latest:await this.list({when:'upcoming',sort:'new',limit:4,now})};
+ },
+ // Snapshot aggregates only; never treat an unreviewed or unknown value as no.
+ async scholarshipReport(now=Date.now()){
+  if(!Number.isFinite(now))throw new InputError('Invalid report time');
+  const at=new Date(now).toISOString();
+  const row=await stmt(primary(db),`WITH scope AS (SELECT payload,support_status FROM public_events WHERE json_extract(payload,'$.address_country')='JP' AND coalesce(json_extract(payload,'$.end_at'),start_at)>? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')), programs AS (SELECT j.value AS program FROM scope,json_each(scope.payload,'$.scholarship_programs') j)
+ SELECT (SELECT count(*) FROM scope) AS events,(SELECT count(*) FROM scope WHERE support_status='yes') AS support_events,(SELECT count(*) FROM scope WHERE support_status='unknown') AS unknown_events,(SELECT count(*) FROM scope WHERE support_status='no') AS no_support_events,(SELECT count(*) FROM scope WHERE support_status='yes' AND coalesce(json_array_length(payload,'$.scholarship_programs'),0)=0) AS aggregate_only_events,(SELECT count(*) FROM programs) AS programs,(SELECT count(*) FROM programs WHERE json_extract(program,'$.travel_support')='yes') AS travel,(SELECT count(*) FROM programs WHERE json_extract(program,'$.lodging_support')='yes') AS lodging,(SELECT count(*) FROM programs WHERE json_extract(program,'$.ticket_support')='yes') AS ticket,(SELECT count(*) FROM programs WHERE json_extract(program,'$.vocational_eligible')='yes') AS vocational,(SELECT count(*) FROM programs WHERE json_extract(program,'$.travel_support')='yes' AND json_extract(program,'$.vocational_eligible')='yes') AS travel_vocational,(SELECT count(*) FROM programs WHERE json_extract(program,'$.deadline_at')>?) AS future_deadline`,at,at).first();
+  return {as_of:at,...row};
  },
  async sitemapRows(){
   const r=await stmt(primary(db),"SELECT slug,published_at FROM public_events WHERE json_extract(payload,'$.description') IS NOT NULL ORDER BY slug LIMIT 10001").all();

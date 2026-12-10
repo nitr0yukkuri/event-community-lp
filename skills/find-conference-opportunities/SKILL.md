@@ -2,7 +2,7 @@
 name: find-conference-opportunities
 description: 技術カンファレンスのCfP・LT登壇・学生スタッフ・当日スタッフなどの募集機会を探すときに使用する。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 # find-conference-opportunities
 

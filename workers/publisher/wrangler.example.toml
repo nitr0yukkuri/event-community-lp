@@ -12,6 +12,7 @@ PUBLISHER_ROLE_IDS = "REPLACE_ROLE_ID"
 PUBLISHER_ENABLED = "false"
 SOURCE_FETCH_ENABLED = "false"
 SOURCE_CRON_ENABLED = "false"
+SCHOLARSHIP_CHECK_ENABLED = "false"
 SOURCE_RULES = "[]"
 # Operator must approve retention before setting a duration (30–365 days).
 AUDIT_RETENTION_DAYS = ""
