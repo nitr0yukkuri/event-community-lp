@@ -8,9 +8,11 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
-function database(){
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+function database({syntheticShared=true}={}){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
+ // Legacy tests use synthetic Discord-shared fixtures. Boundary tests disable this fixture-only trigger.
+ if(syntheticShared)sqlite.exec("CREATE TEMP TRIGGER fixture_shared AFTER INSERT ON event_revisions BEGIN INSERT OR IGNORE INTO community_shared_urls VALUES(json_extract(NEW.payload,'$.url'),NEW.created_at); END;");
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
  return {db,sqlite};
 }
@@ -542,4 +544,13 @@ test('opt-in actor retention redacts old confirmation receipts without losing pu
  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM revision_reviews').get().n,0);
  assert.equal((await c.get(v.slug)).name,fixture().name);
  await assert.rejects(c.confirmReview(v.slug,1,p.event,ctx,evidence(p.event)),InputError);
+ }finally{sqlite.close();}});
+
+test('community public endpoints exclude approved but never shared events and URL changes',async()=>{const {db,sqlite}=database({syntheticShared:false});try{
+ const c=catalog(db),v=await c.add(fixture(),context()),env=envFor(db),path='/events/'+v.slug+'/';await approve(c,v.slug,1,context());
+ assert.equal((await detailPage(req(path),env,v.slug)).status,404);assert.equal((await detailApi(req(path),env,v.slug)).status,404);assert.equal((await (await listApi(req('/api/events'),env)).json()).events.length,0);
+ sqlite.prepare('INSERT INTO community_shared_urls VALUES(?,?)').run(fixture().url,new Date().toISOString());
+ assert.equal((await detailPage(req(path),env,v.slug)).status,200);assert.equal((await (await listApi(req('/api/events'),env)).json()).events.length,1);
+ await c.edit(v.slug,1,{url:'https://events.example.net/another',listing_permission:'yes',source_checked_at:'2025-01-01T10:00+09:00'},context());await approve(c,v.slug,2,context());
+ assert.equal((await detailPage(req(path),env,v.slug)).status,404);assert.ok(!(await (await feed(req('/events.ics'),env,'ics')).text()).includes(v.slug));
  }finally{sqlite.close();}});
