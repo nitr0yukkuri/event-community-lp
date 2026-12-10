@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import { loadCorpus, normalizeQuery, validateCorpus } from './metrics.mjs';
 
 function grams(s){
@@ -23,6 +24,6 @@ export function audit(rows,threshold=.8){
  examples.sort((a,b)=>b.similarity-a.similarity||a.a.localeCompare(b.a)||a.b.localeCompare(b.b));
  return {threshold,method:'NFKC/case/punctuation normalized character trigram Jaccard; lexical screening only',pairs,examples:examples.slice(0,30)};
 }
-if(process.argv[1]&&new URL(import.meta.url).pathname===new URL('file:'+process.argv[1]).pathname){
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const rows=loadCorpus();console.log(JSON.stringify({dataset:validateCorpus(rows),...audit(rows)},null,2));
 }
