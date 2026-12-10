@@ -4,9 +4,9 @@ import { evaluate, loadCorpus, validateCorpus, splitNames } from './metrics.mjs'
 
 const [mode='rules',split='validation',file,output]=process.argv.slice(2);
 const corpus=loadCorpus(), manifest=validateCorpus(corpus);
-if(mode==='export'){
- if(!splitNames.includes(split)||file||output)throw Error('Usage: export SPLIT > data.jsonl');
- for(const r of corpus.filter(r=>r.split===split))console.log(JSON.stringify(r));
+if(mode==='export'||mode==='predict-input'){
+ if(!splitNames.includes(split)||file||output)throw Error('Usage: export|predict-input SPLIT > data.jsonl');
+ for(const r of corpus.filter(r=>r.split===split))console.log(JSON.stringify(mode==='export'?r:{id:r.id,query:r.query,referenceTime:r.referenceTime,datasetSha256:manifest.sha256,intentVersion:INTENT_VERSION}));
 }else{
  if(!splitNames.includes(split))throw Error('Unknown split');
  const rows=corpus.filter(r=>r.split===split);
