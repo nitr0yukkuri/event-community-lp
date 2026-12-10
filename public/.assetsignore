@@ -1,0 +1,2 @@
+# Pages-only routing metadata must not be served by Workers.
+/_routes.json
