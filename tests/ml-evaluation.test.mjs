@@ -1,4 +1,7 @@
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { audit } from '../ml/evaluation/overlap.mjs';
 import assert from 'node:assert/strict';
 import { interpret } from '../shared/search/intent.mjs';
 import { evaluate,loadCorpus,validateCorpus } from '../ml/evaluation/metrics.mjs';
@@ -39,4 +42,31 @@ test('rule baseline produces a measurable report; no accuracy gate before indepe
   assert.equal(result.schemaValidRate,1);assert.ok(result.count>0);
   t.diagnostic(JSON.stringify({split,count:result.count,exact:result.exact,readyGold:result.readyGold,clarifyGold:result.clarifyGold,falseReady:result.falseReady,overAbstain:result.overAbstain,macroF1:result.macroF1,micro:result.micro}));
  }
+});
+
+test('near-overlap audit compares only cross-split pairs and reports lexical matches',()=>{
+ const rows=[
+  {id:'a',split:'train',query:'大阪のGoの勉強会'},
+  {id:'b',split:'test',query:'大阪のGoの勉強会！'},
+  {id:'c',split:'train',query:'大阪のGoの勉強会？'}
+ ];
+ const report=audit(rows);
+ assert.equal(report.pairs['test:train'].compared,2);
+ assert.equal(report.pairs['test:train'].atOrAboveThreshold,2);
+ assert.equal(report.examples.length,2);
+});
+test('predict-input exports no expected answer, group, or reason',()=>{
+ const path=fileURLToPath(new URL('../ml/evaluation/run.mjs',import.meta.url));
+ const output=execFileSync(process.execPath,[path,'predict-input','challenge'],{encoding:'utf8'});
+ const rows=output.trim().split('\n').map(JSON.parse);
+ assert.equal(rows.length,40);
+ for(const row of rows){
+  assert.deepEqual(Object.keys(row).sort(),['datasetSha256','id','intentVersion','query','referenceTime']);
+  assert.match(row.datasetSha256,/^[a-f0-9]{64}$/);
+ }
+});
+test('corpus lexical audit emits cross-split summary without claiming semantic independence',t=>{
+ const r=audit(loadCorpus());
+ assert.equal(Object.keys(r.pairs).length,6);
+ t.diagnostic(JSON.stringify({lexicalOverlap:r.pairs,threshold:r.threshold}));
 });
