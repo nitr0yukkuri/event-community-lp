@@ -13,6 +13,8 @@ PUBLISHER_ENABLED = "false"
 SOURCE_FETCH_ENABLED = "false"
 SOURCE_CRON_ENABLED = "false"
 SCHOLARSHIP_CHECK_ENABLED = "false"
+EDITOR_NOTIFY_ENABLED = "false"
+# EDITOR_NOTIFY_WEBHOOK must be a secret for a private moderator-only Discord channel.
 SOURCE_RULES = "[]"
 # Operator must approve retention before setting a duration (30–365 days).
 AUDIT_RETENTION_DAYS = ""
