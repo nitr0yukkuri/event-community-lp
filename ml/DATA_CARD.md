@@ -19,7 +19,7 @@
 
 合計1,040件。1,000件は決定的レシピから生成し、40件はJSONで固定。利用者の実検索ログ、Discord投稿、個人情報、実イベント名・URL、外部コーパスは使用していない。教師ラベルはテンプレートの意味・契約から構成し、既存パーサーの出力を正解として使わない。
 
-データは合成であり実ユーザー分布を再現するとは限らない。同じ語彙・条件組合せが異なるsplitに存在しうる。テンプレート族分離と正規化完全一致検査は、意味的な近重複がないことを保証しない。challengeは人手独立レビュー済みではない。公開前に第三者レビュー、誤ラベル修正、独立実ユーザー相当のデータと近重複監査が必要。テスト結果を見て調整した場合は、新しい未使用の評価集合を作る。公開再配布・学習済み重み公開時はリポジトリおよび採用モデルのライセンス方針を別途確認する。
+データは合成であり実ユーザー分布を再現するとは限らない。同じ語彙・条件組合せが異なるsplitに存在しうる。テンプレート族分離と正規化完全一致検査は、意味的な近重複がないことを保証しない。challengeは人手独立レビュー済みではない。公開前に第三者レビュー、誤ラベル修正、独立実ユーザー相当のデータが必要。文字trigram Jaccardの監査スクリプトを追加したが、意味的な重複は人手で確認する。テスト結果を見て調整した場合は、新しい未使用の評価集合を作る。公開再配布・学習済み重み公開時はリポジトリおよび採用モデルのライセンス方針を別途確認する。
 
 ## レコード
 
@@ -32,12 +32,14 @@ ready は条件全てが現契約で表現可能。clarify は非対応・矛盾
 ```sh
 node --test tests/ml-evaluation.test.mjs
 node ml/evaluation/run.mjs export train > train.jsonl
+node ml/evaluation/run.mjs predict-input validation > validation-input.jsonl
+node ml/evaluation/overlap.mjs > overlap-report.json
 node ml/evaluation/run.mjs rules validation > validation-report.json
 node ml/evaluation/run.mjs rules test > test-report.json
 node ml/evaluation/run.mjs rules challenge > challenge-report.json
 ```
 
-生成データは同じレシピ・Nodeバージョンで再現し、出力レポートに全データのSHA-256、版、runtime、splitを記録。データ変更時は版を更新し、評価対象を固定する。JSONLには教師ラベルが含まれるため、モデル推論には id/query/referenceTime だけを渡す。test/challengeを学習・プロンプト例・しきい値調整に使わない。
+生成データは同じレシピ・Nodeバージョンで再現し、出力レポートに全データのSHA-256、版、runtime、splitを記録。データ変更時は版を更新し、評価対象を固定する。export のJSONLには教師ラベルが含まれる。推論には正解を含まない predict-input を使用する。外部モデルに渡す内容は query/referenceTime と固定検索契約に絞る。test/challengeを学習・プロンプト例・しきい値調整に使わない。
 
 外部モデルはオフライン予測ファイルで同じ評価器に接続できる。1行ごとに id / datasetSha256 / intentVersion / prediction（status と args）を含め、全行を揃える。
 
