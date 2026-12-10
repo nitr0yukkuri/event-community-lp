@@ -81,4 +81,26 @@ try{
   console.log('Local Pages HTTP routes, D1 binding, catalog, feeds and preview noindex passed.');
  }catch(e){console.error(logs);throw e;}
 
+ await stopServer();server=undefined;
+ const mcpPort=await freePort(),mcpOrigin='http://127.0.0.1:'+mcpPort;
+ logs='';spawnError=undefined;
+ server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--ip','127.0.0.1','--port',String(mcpPort),'--persist-to',persist,'--config',resolve('tests/fixtures/mcp-local.toml')],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+ server.on('error',e=>{spawnError=e;});for(const pipe of [server.stdout,server.stderr])pipe.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-12000);});
+ try{
+  let response;for(let i=0;i<120;i++){if(spawnError||server.exitCode!==null)throw Error('MCP worker exited');try{response=await fetch(mcpOrigin+'/health',{signal:AbortSignal.timeout(1000)});break;}catch{await sleep(250);}}
+  assert.equal(response?.status,404);
+  async function rpc(method,params={}){
+   const r=await fetch(mcpOrigin+'/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+   const raw=await r.text();assert.equal(r.status,200,raw);
+   return r.headers.get('Content-Type')?.includes('text/event-stream')?JSON.parse(raw.split(/\r?\n/).find(x=>x.startsWith('data:')).slice(5)):JSON.parse(raw);
+  }
+  const hello=await rpc('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'local-worker-test',version:'1'}});assert.equal(hello.result.protocolVersion,'2025-11-25');
+  const list=await rpc('tools/list');assert.equal(list.result.tools.length,3);
+  const skills=await rpc('skills/list');assert.equal(skills.result.skills.length,4);
+  const read=await rpc('resources/read',{uri:'skill://find-tech-events/SKILL.md'});assert.match(read.result.contents[0].text,/name: find-tech-events/);
+  const search=()=>rpc('tools/call',{name:'search_events',arguments:{tag:'go'}});
+  for(let i=0;i<2;i++){const hit=await search();assert.equal(hit.result.structuredContent.events[0].slug,visible.slug);}
+  const exhausted=await search();assert.equal(exhausted.result.isError,true);assert.match(exhausted.result.structuredContent.error,/budget exhausted/);
+  console.log('Local MCP Worker HTTP, real D1, bundled Skills and global Durable Object admission passed.');
+ }catch(e){console.error(logs);throw e;}
 }finally{try{await stopServer();await proxy?.dispose();}finally{await rm(persist,{recursive:true,force:true});}}
