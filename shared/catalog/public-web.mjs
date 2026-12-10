@@ -37,7 +37,7 @@ const localTime=(original,utc)=>original&&utc?'<time datetime="'+esc(utc)+'">'+e
 const value=x=>x?esc(x):'未確認';
 const detailIndexable=e=>Boolean(e.description);
 function card(e){
- return '<article class="event-card"><p class="eyebrow">'+esc(categoryLabels[e.category])+' / '+esc(statuses[e.event_phase??e.event_status])+'</p><h2><a href="'+pathFor(e.slug)+'">'+esc(e.name)+'</a></h2><p>'+localTime(e.start,e.start_at)+' / '+esc(formats[e.format])+' / '+value(e.location)+'</p><p>募集：'+esc(registration[e.registration_state])+'　学生支援：'+esc(e.support==='yes'?'あり':e.support==='no'?'なし':'未確認')+'</p>'+tagMarkup(e)+(e.description?'<p>'+esc(e.description)+'</p>':'')+'<p class="small">公式確認：'+esc(e.source_checked_at?.slice(0,10)??'未確認')+'</p></article>';
+ return '<article class="event-card"><p class="eyebrow">'+esc(categoryLabels[e.category])+' / '+esc(statuses[e.event_phase??e.event_status])+'</p><h2><a href="'+pathFor(e.slug)+'">'+esc(e.name)+'</a></h2><p>'+localTime(e.start,e.start_at)+' / '+esc(formats[e.format])+' / '+value(e.location)+'</p><p>募集：'+esc(registration[e.registration_state])+'　学生支援：'+esc(e.support==='yes'?'あり':e.support==='no'?'なし':'未確認')+'</p>'+(e.event_recheck_required||e.scholarship_recheck_required?'<p role="status">公式情報の再確認が必要です。</p>':'')+tagMarkup(e)+(e.description?'<p>'+esc(e.description)+'</p>':'')+'<p class="small">公式確認：'+esc(e.source_checked_at?.slice(0,10)??'未確認')+'</p></article>';
 }
 function tagMarkup(e){return '<p class="tags">'+[...e.tags.map(t=>TAGS[t]),...(e.fee_kind==='free'?['無料']:[]),...(e.networking==='yes'?['懇親会あり']:[]),...e.audiences.map(t=>AUDIENCES[t])].map(t=>'<span>'+esc(t)+'</span>').join('')+'</p>';}
 const tracking=k=>/^utm_/i.test(k)||['gclid','fbclid'].includes(k.toLowerCase());
@@ -91,7 +91,7 @@ export async function listPage(request,env,fixed={}){
 }
 export function eventSchema(e,canonical){
  // Google's Event feature requires a real physical location and a specific event page.
- if(e.public_access!=='yes'||e.format!=='offline'||!e.venue_name||!e.street_address||!e.address_locality||!e.address_region||!e.address_country||!e.description||!canonical||e.event_status==='postponed')return null;
+ if(e.event_recheck_required||e.public_access!=='yes'||e.format!=='offline'||!e.venue_name||!e.street_address||!e.address_locality||!e.address_region||!e.address_country||!e.description||!canonical||e.event_status==='postponed')return null;
  const address={'@type':'PostalAddress',streetAddress:e.street_address,addressLocality:e.address_locality,addressRegion:e.address_region,addressCountry:e.address_country,...(e.postal_code?{postalCode:e.postal_code}:{})};
  const schema={'@context':'https://schema.org','@type':'Event',name:e.name,startDate:e.start,url:canonical,description:e.description,location:{'@type':'Place',name:e.venue_name,address},...(e.end?{endDate:e.end}:{}),...(e.organizer?{organizer:{'@type':'Organization',name:e.organizer}}:{})};
  if(e.event_status==='cancelled')schema.eventStatus='https://schema.org/EventCancelled';
