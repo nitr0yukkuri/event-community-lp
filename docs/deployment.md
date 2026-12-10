@@ -45,3 +45,6 @@ Follow docs/publisher.md. Static Astro builds do not require EVENTS_DB. Enable c
 
 ## Required production abuse controls (not deployed)
 Before enabling catalog, configure Cloudflare zone WAF/rate limiting for dynamic event/category/API/feed/sitemap routes, inspect default pages.dev and preview access paths, and test that alternate hosts cannot bypass controls. Bound request rates according to measured D1 rows read, not only HTTP request count. Review verified crawler behavior and quota alerts; do not add an in-memory limiter that resets per isolate or promise that a WAF rule is deployed. Keep catalog off until production controls and recovery have been verified. https://developers.cloudflare.com/waf/rate-limiting-rules/
+
+## Community-only catalog
+Apply migration 0014 before enabling catalog. Public HTML, APIs, sitemap, feeds and MCP read the intersection of approved events and trusted shared official URLs. Never backfill sharing evidence from research drafts. Use the separate community-ingress Worker and opt-in Discord bridge as documented in community-sharing.md. Existing static LP remains usable with the catalog disabled.

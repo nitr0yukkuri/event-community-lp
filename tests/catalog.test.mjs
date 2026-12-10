@@ -554,3 +554,14 @@ test('community public endpoints exclude approved but never shared events and UR
  await c.edit(v.slug,1,{url:'https://events.example.net/another',listing_permission:'yes',source_checked_at:'2025-01-01T10:00+09:00'},context());await approve(c,v.slug,2,context());
  assert.equal((await detailPage(req(path),env,v.slug)).status,404);assert.ok(!(await (await feed(req('/events.ics'),env,'ics')).text()).includes(v.slug));
  }finally{sqlite.close();}});
+
+import {handleCommunityShare} from '../workers/community-ingress/index.mjs';
+test('Discord ingress accepts only opt-in guild/channel and official source, deduplicates, and never auto-publishes',async()=>{const {db,sqlite}=database({syntheticShared:false});try{
+ const env={EVENTS_DB:db,SHARE_ENABLED:'true',SHARE_ORIGIN:'https://share.example.net',SHARE_GUILD_ID:'123456789012345678',SHARE_CHANNEL_IDS:'123456789012345679',SHARE_TOKEN:'x'.repeat(43),SHARE_RATE_LIMIT:{limit:async()=>({success:true})},SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/'}])};
+ const body={guild_id:env.SHARE_GUILD_ID,channel_id:env.SHARE_CHANNEL_IDS,url:fixture().url};
+ const post=(data=body,auth=env.SHARE_TOKEN,settings=env)=>handleCommunityShare(new Request(env.SHARE_ORIGIN+'/share',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify(data)}),settings);
+ assert.equal((await post(body,'y'.repeat(43))).status,401);assert.equal((await post({...body,channel_id:'123456789012345680'})).status,403);assert.equal((await post({...body,message:'private'})).status,403);assert.equal((await post({...body,url:'https://evil.example.net/event'})).status,422);assert.equal((await post(body,env.SHARE_TOKEN,{...env,SHARE_ENABLED:'false'})).status,404);
+ assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:false});assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:true});
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_shared_urls').get().n,1);assert.equal(sqlite.prepare('SELECT count(*) AS n FROM discovery_candidates').get().n,1);assert.equal((await catalog(db,{communityOnly:true}).list()).length,0);
+ const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());assert.equal((await catalog(db,{communityOnly:true}).list()).length,1);
+ }finally{sqlite.close();}});
