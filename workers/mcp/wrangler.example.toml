@@ -5,6 +5,7 @@ workers_dev = false
 preview_urls = false
 [vars]
 MCP_ENABLED = "false"
+MCP_DAILY_TOOL_LIMIT = "0"
 MCP_RELEASE_APPROVED = "false"
 CATALOG_ENABLED = "false"
 PUBLIC_INDEXABLE = "false"
@@ -28,3 +29,10 @@ namespace_id = "73002"
 [ratelimits.simple]
 limit = 15
 period = 60
+
+[[durable_objects.bindings]]
+name = "MCP_BUDGET"
+class_name = "McpBudget"
+[[migrations]]
+tag = "mcp-budget-v1"
+new_sqlite_classes = ["McpBudget"]

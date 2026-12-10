@@ -36,7 +36,7 @@ try{
  const promoted=await service.promote(a.id,review.version,event,context());
  const c=catalog(db),env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-invite'};
  const limiter={limit:async()=>({success:true})};
- const mcpEnv={...env,MCP_ENABLED:'true',MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
+ const mcpEnv={...env,MCP_ENABLED:'true',MCP_DAILY_TOOL_LIMIT:'100',MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:204})})},MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
  async function mcpSearch(){const r=await handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_events',arguments:{tag:'go'}}})}),mcpEnv);assert.equal(r.status,200);const raw=await r.text();const value=r.headers.get('Content-Type')?.includes('text/event-stream')?JSON.parse(raw.split(/\r?\n/).find(x=>x.startsWith('data:')).slice(5)):JSON.parse(raw);return value.result.structuredContent.events;}
  assert.equal((await mcpSearch()).length,0);
  const req=path=>new Request('https://community.example.net'+path),path='/events/'+promoted.slug+'/';

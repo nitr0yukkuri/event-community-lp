@@ -1,3 +1,4 @@
+import {admitTool} from './budget.mjs';
 import {createMcpHandler,McpServer,fromJsonSchema} from '@modelcontextprotocol/server';
 import {catalog} from '../catalog/repository.mjs';
 import {siteConfig} from '../../src/lib/seo.mjs';
@@ -47,6 +48,7 @@ export async function handleMcp(req,env){
  const handler=createMcpHandler(()=>{
   const server=new McpServer({name:'event-share-jp',version:VERSION},{instructions:LIMITATIONS.join(' ')});
   for(const t of tools)server.registerTool(t.name,{description:t.description,inputSchema:fromJsonSchema(t.inputSchema),annotations:t.annotations},async args=>{
+   const admission=await admitTool(env);if(admission!==204)return result({error:admission===429?'Daily search budget exhausted; retry after UTC midnight':'Search budget unavailable'},true);
    try{return await withDeadline(()=>executeTool(t.name,args,env.EVENTS_DB,site.url));}
    catch(e){return result({error:e instanceof InputError?'Invalid arguments':'Catalog unavailable; retry later'},true);}
   });

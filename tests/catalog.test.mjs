@@ -374,7 +374,7 @@ test('MCP read-only protocol and public projection lifecycle',async()=>{
  const {db,sqlite}=database();try{
  const c=catalog(db),v=await c.add(fixture({tags:['go'],travel_support:'yes',vocational_eligible:'yes',scholarship_programs:[{id:'travel',name:'Travel',url:'https://events.example.net/support',travel_support:'yes',vocational_eligible:'yes'}]}),context());
  const limiter={limit:async()=>({success:true})};
- const env={...envFor(db),MCP_ENABLED:'true',MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
+ const env={...envFor(db),MCP_ENABLED:'true',MCP_DAILY_TOOL_LIMIT:'100',MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:204})})},MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
  const call=(method,params={},extra={},id=1)=>handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream',...extra},body:JSON.stringify({jsonrpc:'2.0',id,method,params})}),env);
  const readRpc=async response=>{const raw=await response.text();if(response.headers.get('Content-Type')?.includes('text/event-stream')){const line=raw.split(/\r?\n/).find(x=>x.startsWith('data:'));assert.ok(line,raw);return JSON.parse(line.slice(5));}return JSON.parse(raw);};
  const hello=await readRpc(await call('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}}));assert.equal(hello.result.protocolVersion,'2025-11-25');
@@ -384,6 +384,7 @@ test('MCP read-only protocol and public projection lifecycle',async()=>{
  const hits=await search();assert.equal(hits.events.length,1);assert.equal(hits.events[0].canonical_url,'https://community.example.net/events/'+v.slug+'/');assert.ok(!Object.hasOwn(hits.events[0],'actor_id'));
  assert.equal((await call('tools/list',{}, {Origin:'https://evil.example'})).status,403);
  assert.ok(!(await call('tools/list',{}, {'MCP-Protocol-Version':'invalid'})).ok);
+ const quota=await readRpc(await handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_events',arguments:{}}})}),{...env,MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:429})})}}));assert.equal(quota.result.isError,true);assert.match(quota.result.structuredContent.error,/budget exhausted/);
  const invalid=await readRpc(await call('tools/call',{name:'search_events',arguments:{sql:'select *'}}));assert.ok(invalid.error||invalid.result?.isError);
  await c.emergencyUnpublish(v.slug,context());assert.equal((await search()).events.length,0);
  const detail=await readRpc(await call('tools/call',{name:'get_event_details',arguments:{slug:v.slug}}));assert.equal(detail.result.isError,true);
