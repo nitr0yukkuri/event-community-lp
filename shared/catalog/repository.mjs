@@ -58,13 +58,20 @@ export function catalog(db){return {
  // Trusted editorial port; caller authenticates and authorizes the reviewer.
  async confirmReview(slug,version,reviewedEvent,ctx,fieldSources){
   target(slug,version);checkContext(ctx);requireCapability(ctx,'catalog:review');const d=primary(db);
-  const current=await stmt(d,'SELECT e.id,e.head_version,e.state,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.head_version WHERE e.slug=?',slug).first();
-  if(!current||current.state!=='REVIEW'||current.head_version!==version)throw new InputError('現在の確認待ち版を取得してください');
-  const e=requirePublishable(validateEvent(JSON.parse(current.payload)));
+  const current=await stmt(d,'SELECT e.id,e.head_version,e.state,r.payload FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=? WHERE e.slug=?',version,slug).first();
+  if(!current)throw new InputError('確認対象の版がありません');
+  const e=validateEvent(JSON.parse(current.payload));
   if(JSON.stringify(validateEvent(reviewedEvent))!==JSON.stringify(e))throw new InputError('プレビューと確認内容が一致しません');
-  const now=Date.now(),at=new Date(now).toISOString(),expires=new Date(now+15*60000).toISOString(),evidence=validateReviewEvidence(e,fieldSources,now);
-  const result=await stmt(d,"INSERT INTO revision_reviews(event_id,version,actor_id,reviewed_at,expires_at,evidence_json) SELECT id,head_version,?,?,?,? FROM events WHERE id=? AND head_version=? AND state='REVIEW' ON CONFLICT(event_id,version,actor_id) DO UPDATE SET reviewed_at=excluded.reviewed_at,expires_at=excluded.expires_at,evidence_json=excluded.evidence_json RETURNING event_id",ctx.actorId,at,expires,JSON.stringify(evidence),current.id,version).first();
-  if(!result)throw new InputError('版が変更されました');
+  const now=Date.now(),at=new Date(now).toISOString(),expires=new Date(now+15*60000).toISOString(),evidence=JSON.stringify(validateReviewEvidence(e,fieldSources,now));
+  const prior=async()=>stmt(d,'SELECT event_id,version,actor_id,expires_at,evidence_json FROM review_confirmation_receipts WHERE operation_id=?',ctx.operationId).first();
+  const replay=row=>{if(row.event_id!==current.id||row.version!==version||row.actor_id!==ctx.actorId||row.evidence_json!==evidence)throw new InputError('Operation ID conflict');return {slug,version,expiresAt:row.expires_at,replayed:true};};
+  const existing=await prior();if(existing)return replay(existing);
+  if(current.state!=='REVIEW'||current.head_version!==version)throw new InputError('現在の確認待ち版を取得してください');
+  requirePublishable(e);
+  try{
+   const result=await stmt(d,"INSERT INTO review_confirmation_receipts(operation_id,event_id,version,actor_id,reviewed_at,expires_at,evidence_json) SELECT ?,id,head_version,?,?,?,? FROM events WHERE id=? AND head_version=? AND state='REVIEW' RETURNING operation_id",ctx.operationId,ctx.actorId,at,expires,evidence,current.id,version).first();
+   if(!result)throw new InputError('版が変更されました');
+  }catch(error){const existing=await prior();if(existing)return replay(existing);throw error;}
   return {slug,version,expiresAt:expires};
  },
  async action(action,slug,version,ctx){

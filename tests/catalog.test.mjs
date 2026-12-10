@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  const db={prepare(sql){return {bind(...args){const statement=sqlite.prepare(sql);return {first:async()=>statement.get(...args)??null,all:async()=>({results:statement.all(...args)}),run:async()=>({meta:{changes:statement.run(...args).changes}}),runSync:()=>({meta:{changes:statement.run(...args).changes}})};}};},async batch(stmts){sqlite.exec('BEGIN');try{const result=stmts.map(s=>s.runSync());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}},withSession(){return db;}};
@@ -503,4 +503,16 @@ test('initial scholarship observation re-fetches after concurrent publication',a
  const upstream=async()=>{if(++calls===1){started();await gate;}return new Response('baseline '+calls,{headers:{'Content-Type':'text/html'}});};
  const delayed=checkScholarshipSources(env,upstream,Date.now());await ready;try{await c.edit(v.slug,1,{description:'Revised description',source_checked_at:'2025-01-01T10:00+09:00'},context());await approve(c,v.slug,2,context());}finally{release();}
  assert.deepEqual(await delayed,['baseline']);assert.equal(calls,2);assert.equal(sqlite.prepare('SELECT revision FROM scholarship_source_checks').get().revision,2);
+ }finally{sqlite.close();}});
+
+test('confirmation retry never extends review lifetime and conflicts on changed evidence',async()=>{const {db,sqlite}=database();try{
+ const c=catalog(db),v=await c.add(fixture(),context()),p=await c.preview(v.slug),ctx=context(),sources=evidence(p.event);
+ const first=await c.confirmReview(v.slug,1,p.event,ctx,sources);
+ const replay=await c.confirmReview(v.slug,1,p.event,ctx,sources);
+ assert.equal(replay.replayed,true);assert.equal(replay.expiresAt,first.expiresAt);
+ const changed={...sources,name:{...sources.name,checked_at:'2025-01-02T10:00+09:00'}};
+ await assert.rejects(c.confirmReview(v.slug,1,p.event,ctx,changed),InputError);
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM review_confirmation_receipts').get().n,1);
+ await c.action('approve',v.slug,1,context());
+ assert.equal((await c.confirmReview(v.slug,1,p.event,ctx,sources)).expiresAt,first.expiresAt);
  }finally{sqlite.close();}});
