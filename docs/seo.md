@@ -48,3 +48,5 @@ Six evergreen guides and a guide hub provide direct answers, comparison criteria
 
 ## First-hand and primary source editorial evidence
 The student support guide includes dated closed recruitment examples from SRE Kaigi and ABEMA, and an official CloudNative Days student LT record. They are editorial comparisons, not current open listings; no automatic D1 seeding or approval bypass. The organizer's published Qiita article and official session page are linked. After a verified canonical site is launched, the article author may add a relevant reference to the matching guide/catalog. No external article or profile edited and no backlink claimed. See docs/launch-distribution.md.
+
+The GEO probe now detects nonempty Disallow directives, missing/duplicate/foreign sitemap URLs, canonical mismatch and targeted noindex. Dynamic page checks are sampled, not exhaustive. No live probe or index measurement until canonical launch.

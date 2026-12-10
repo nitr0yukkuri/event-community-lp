@@ -1,20 +1,20 @@
-// Operator-run diagnostic for the site's own production origin. No spoofed bot
-// identities, no bypass of access controls, no claim of actual indexing.
 import {measurementOrigin} from '../geo/measure.mjs';
 import {staticRoutes} from '../src/lib/seo.mjs';
+import {auditRobots,auditSitemap,auditHtml} from '../geo/audit.mjs';
 const origin=measurementOrigin(process.argv[2]);
 let failed=0;
-for(const path of ['/robots.txt','/sitemap.xml',...staticRoutes]){
- try{
-  const url=new URL(path,origin);
-  const r=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{'User-Agent':'EventShare-operator-audit/1.0'}});
-  const text=await r.text();
-  const indexable=!/noindex/i.test(r.headers.get('x-robots-tag')??'')&&!/<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(text);
-  const html=staticRoutes.includes(path);
-  const canonical=!html||text.includes('rel="canonical" href="'+url.href+'"');
-  const valid=r.ok&&indexable&&canonical&&(!html||/<h1\b/i.test(text))&&(path!='/sitemap.xml'||text.includes(origin+'/guides/'))&&(path!='/robots.txt'||text.includes('Sitemap: '+origin+'/sitemap.xml'));
-  if(!valid)failed++;
-  console.log(JSON.stringify({path,status:r.status,indexable,canonical,pass:valid}));
- }catch{failed++;console.log(JSON.stringify({path,pass:false,error:'request_failed'}));}
+async function get(path,limit=2000000){
+ const r=await fetch(new URL(path,origin),{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{'User-Agent':'EventShare-operator-audit/1.1'}});
+ if(!r.ok)throw Error('HTTP '+r.status);
+ const reader=r.body.getReader();let size=0,text='';const decoder=new TextDecoder();
+ try{while(true){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('response limit');}text+=decoder.decode(value,{stream:true});}text+=decoder.decode();}finally{reader.releaseLock();}
+ return {text,headers:r.headers};
 }
+function record(path,problems){if(problems.length)failed++;console.log(JSON.stringify({path,pass:!problems.length,problems}));}
+let dynamic=[];
+try{const r=await get('/robots.txt',128000);record('/robots.txt',auditRobots(r.text,origin));}catch(e){record('/robots.txt',[e.message]);}
+try{const r=await get('/sitemap.xml');const a=auditSitemap(r.text,origin,staticRoutes);record('/sitemap.xml',a.problems);dynamic=a.paths.filter(p=>!staticRoutes.includes(p));}catch(e){record('/sitemap.xml',[e.message]);}
+const sampled=dynamic.slice(0,20);
+for(const path of [...staticRoutes,...sampled]){try{const r=await get(path);record(path,auditHtml(r.text,r.headers,new URL(path,origin).href));}catch(e){record(path,[e.message]);}}
+console.log(JSON.stringify({dynamicSitemapCount:dynamic.length,dynamicChecked:sampled.length,note:'HTTP audit only; verify actual bot logs, index status and revocation separately'}));
 if(failed)process.exitCode=1;
