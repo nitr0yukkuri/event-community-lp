@@ -1,0 +1,60 @@
+# Event Search Dataset v0.1 — Data card
+
+関連: #65（評価基盤）、#63 / #64（検索契約）、#66 / #67（モデルと推論比較）。
+
+## 目的と範囲
+
+国内技術イベント向け検索文から、現在の SearchIntent v2 / 共通検索契約で表現可能な条件を抽出する。イベントの実在・事実・公開可否は学習対象ではない。SQL生成、任意URL取得、管理データアクセス、AIによる公開承認は対象外。
+
+現行実装の対応範囲ではなく、現行**検索契約**を教師ラベルの基準とする。対応できない必須条件を含む入力は clarify とする。例えば学生限定、一般参加資格、懇親会費、CfP、宿泊支援、金額範囲、複数タグ・OR は、契約に対応する条件が追加されるまで勝手に緩和しない。交通費等はこのドメインの学生支援検索として扱う例を含む。意図が曖昧な場合の判断は今後のレビュー対象。
+
+## データの構成
+
+| Split | 件数 | 用途 |
+|---|---:|---|
+| train | 700 | 学習候補（10テンプレート族） |
+| validation | 150 | 調整・比較（5族） |
+| test | 150 | テンプレート族を分離した固定合成評価（5族） |
+| challenge | 40 | 別途アシスタントが記述した口語・境界日・曖昧・非対象ケース |
+
+合計1,040件。1,000件は決定的レシピから生成し、40件はJSONで固定。利用者の実検索ログ、Discord投稿、個人情報、実イベント名・URL、外部コーパスは使用していない。教師ラベルはテンプレートの意味・契約から構成し、既存パーサーの出力を正解として使わない。
+
+データは合成であり実ユーザー分布を再現するとは限らない。同じ語彙・条件組合せが異なるsplitに存在しうる。テンプレート族分離と正規化完全一致検査は、意味的な近重複がないことを保証しない。challengeは人手独立レビュー済みではない。公開前に第三者レビュー、誤ラベル修正、独立実ユーザー相当のデータと近重複監査が必要。テスト結果を見て調整した場合は、新しい未使用の評価集合を作る。公開再配布・学習済み重み公開時はリポジトリおよび採用モデルのライセンス方針を別途確認する。
+
+## レコード
+
+id / split / group / referenceTime (ISO UTC, JSTで解釈) / origin / query / expected.status / expected.args / reason（棄権理由の分類）。
+
+ready は条件全てが現契約で表現可能。clarify は非対応・矛盾・不明・対象外など。partial args は実行しない。日付の上限は排他的。期間・金額・対象資格は意味の違いを保つ。
+
+## 実行（Node.js 22、追加依存なし）
+
+```sh
+node --test tests/ml-evaluation.test.mjs
+node ml/evaluation/run.mjs export train > train.jsonl
+node ml/evaluation/run.mjs rules validation > validation-report.json
+node ml/evaluation/run.mjs rules test > test-report.json
+node ml/evaluation/run.mjs rules challenge > challenge-report.json
+```
+
+生成データは同じレシピ・Nodeバージョンで再現し、出力レポートに全データのSHA-256、版、runtime、splitを記録。データ変更時は版を更新し、評価対象を固定する。JSONLには教師ラベルが含まれるため、モデル推論には id/query/referenceTime だけを渡す。test/challengeを学習・プロンプト例・しきい値調整に使わない。
+
+外部モデルはオフライン予測ファイルで同じ評価器に接続できる。1行ごとに id / datasetSha256 / intentVersion / prediction（status と args）を含め、全行を揃える。
+
+```sh
+node ml/evaluation/run.mjs predictions validation predictions.jsonl
+```
+
+現段階で外部APIは呼ばない。APIキー、GPU、モデル重み、Python依存、Cloudflareの設定やデプロイは不要。
+
+## 指標
+
+- 完全一致率: statusが一致し、readyなら全argsが一致。
+- スキーマ妥当率: 有効な出力エンベロープとreadyの条件検証。無効出力は棄権として正解に数えない。
+- falseReady: clarify正解に対してreadyを返した件数（無効readyも含む）。
+- overAbstain: ready正解に対して有効readyを返せなかった件数。
+- 項目別・micro・macro F1: キーと値の完全一致。値違いはFPとFN。棄権時のpartial argsは実行しない。
+- missing / added: 必須条件の欠落・誤値・余計な条件があるレコード数。
+- latency: 1回の同期呼び出しのプロセス内計測。オフライン予測モードのlatencyは検索テーブル参照時間でありモデル推論性能ではない。
+
+現時点では精度目標をCIの合否にしない。評価器の整合性とスキーマ境界をCIで検査し、ベースラインを記録する。実際のD1検索結果のprecision/recall、実ユーザー価値、モデル学習・費用・GPU/CPU推論性能は別工程。
