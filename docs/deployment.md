@@ -2,7 +2,7 @@
 
 ## Initial rollout: Workers Static Assets
 
-Deploy the static Astro LP first to the existing `event-community-lp` Worker. The root Wrangler configuration deliberately has no Worker entry point or database bindings. This does not migrate or enable the existing Pages Functions, member-count API, or event catalog.
+Deploy the static Astro LP first to the existing `event-community-lp` Worker. The root Wrangler configuration uses static assets plus a narrow Worker entry point for /api/members. It does not enable the legacy Pages catalog or database bindings. The member API reads the shared public JSON snapshot produced by the profile repository's Discord Actions workflow; no per-visitor Discord requests or new KV namespace are required.
 
 Workers Builds settings:
 - Production branch: `main`; root directory: `/`
@@ -21,7 +21,7 @@ npx wrangler deploy --dry-run
 npx wrangler dev
 ```
 
-Check the homepage, guide pages, invite, static assets, custom 404 status and noindex metadata on the actual deployment. `/api/members` and catalog routes are not available in this phase; the LP retains its dated member-count fallback. Pages routing metadata is excluded from Workers uploads by `public/.assetsignore`. Do not publish an unverified invite or claim live member counts.
+Check the homepage, guide pages, invite, static assets, custom 404 status and noindex metadata on the actual deployment. Verify /api/members returns an API-verified snapshot with count, updatedAt and stale, or 503 if unavailable. The LP retains its dated fallback on failure. Catalog routes remain disabled. The upstream workflow must run successfully before live counts can be claimed. Check source freshness and GitHub/Cloudflare cache delays; do not enable catalog or indexing merely because this API works. Pages routing metadata is excluded from Workers uploads by `public/.assetsignore`. Do not publish an unverified invite or claim live member counts.
 
 ## Existing Pages-based backend runbook (legacy / not deployed)
 

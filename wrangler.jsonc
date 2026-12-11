@@ -2,9 +2,15 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "event-community-lp",
   "compatibility_date": "2026-12-10",
+  "previews": {},
   "assets": {
     "directory": "./dist",
     "not_found_handling": "404-page",
-    "html_handling": "auto-trailing-slash"
-  }
+    "html_handling": "auto-trailing-slash",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/members"
+    ]
+  },
+  "main": "workers/site/index.mjs"
 }
