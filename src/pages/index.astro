@@ -39,7 +39,7 @@ const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
     <h1 id="hero-title">技術イベントに、<br/><em>出会おう。</em></h1>
     <p class="lead">カンファレンス、ハッカソン、勉強会、学生支援。<br class="desktop"/> 技術イベントの情報を共有するDiscordコミュニティです。</p>
     {invite ? <a class="cta" href={invite} rel="noopener noreferrer">Discordに参加する <span aria-hidden="true">↗</span></a> : <p class="pending">招待リンク準備中</p>}
-    <p class="note">情報を見るだけでも、気軽にイベントを共有しても。</p>
+    <p class="note">情報を見るだけの参加も歓迎です。参加条件は各イベントの公式ページで確認できます。</p>
   </div>
   <div class="visual" id="visual" data-renderer="static">
     <div class="grid-bg" aria-hidden="true"></div><div class="orbit o1" aria-hidden="true"></div><div class="orbit o2" aria-hidden="true"></div><div class="orbit o3" aria-hidden="true"></div>
@@ -51,7 +51,7 @@ const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
 {catalogEnabled ? <><form class="quick-search" action="/events/" method="get"><label class="sr-only" for="event-query">イベントを検索</label><input id="event-query" name="q" maxlength="80" placeholder="イベントを検索"><button type="submit">検索</button></form><nav class="event-tabs" aria-label="イベントの種類"><a href="/events/">すべて</a><a href="/events/?category=conference">カンファレンス</a><a href="/events/?category=hackathon">ハッカソン</a><a href="/events/?category=meetup">勉強会・LT</a><a href="/events/?support=yes">学生支援</a></nav><p class="note" id="latest-status" role="status" aria-live="polite">イベント一覧から共有情報を確認できます。</p><div id="latest-events" class="event-list"></div></> : <p class="empty">Webでのイベント掲載は準備中です。{invite && <a href={invite} rel="noopener noreferrer">Discordで最新のイベントを見る ↗</a>}</p>}
 </section>
 </main>
-<footer><span>© イベント共有鯖</span><a href="/about/">掲載・訂正について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub ↗</a></footer>
+<footer><span>© イベント共有鯖</span><a href="/about/">掲載・訂正について</a><a href="/ai-tools/">AI連携について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub ↗</a></footer>
 <script>
   import "../scripts/community";
   import "../scripts/catalog-preview";

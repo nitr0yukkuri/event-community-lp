@@ -1,4 +1,10 @@
 ---
 import GuideLayout from '../layouts/GuideLayout.astro';
 ---
-<GuideLayout title="AIエージェント向け技術イベント検索・Agent Skills" description="技術イベントの検索手順を提供するAgent Skillsと、公開情報を読むためのMCPサーバーの開発状況を紹介します。" path="/ai-tools/"><section><h2>Agent Skills</h2><p>技術イベント、学生支援、ハッカソン、登壇・スタッフ募集を探す手順を、対応エージェント向けにまとめています。</p><p><a href="https://github.com/nitr0yukkuri/event-community-lp/tree/main/skills">GitHubのSkills（main反映後）</a>。導入はクライアントの対応状況を確認してください。</p></section><section><h2>MCPによるイベント検索</h2><p>読み取り専用の公開イベント検索を開発中です。現時点では公開接続URLや実クライアント対応は未確認です。Discordの内部投稿や個人情報にはアクセスしません。MCPを接続しても、一般のAI回答への自動掲載は保証されません。</p></section><section><h2>公式情報の確認</h2><p>募集状況、参加資格、支援内容は主催者の公式ページで確認してください。<a href="/guides/student-support/">学生支援の探し方</a>。</p></section></GuideLayout>
+<GuideLayout title="AIからイベントを探す" description="技術イベントを探すためのAI連携について、開発状況と利用時の注意を紹介します。" path="/ai-tools/">
+<section><h2>現在の状況</h2><p>AI連携は開発中です。MCPの公開接続先や対応クライアントはまだ確認できていません。接続手順、利用条件、制限は検証後に案内します。</p></section>
+<section><h2>できること</h2><p>公開済みの国内イベントや学生支援を、対応するAIから探せるよう準備しています。例えば「大阪で来週開催されるGoの勉強会を探して」のような使い方を想定しています。掲載範囲は網羅的ではありません。</p></section>
+<section><h2>Agent Skills</h2><p>イベント、学生支援、ハッカソン、登壇・スタッフ募集について、公式情報を確認しながら調べる手順を用意しています。MCP接続は必須ではありません。Skillsの配布とライセンスは確認中です。</p></section>
+<section><h2>情報の扱い</h2><p>MCPは読み取り専用の公開イベント検索として開発中です。Discordの内部投稿や個人情報にはアクセスしません。接続時に送信される検索条件や利用制限は、公開時に案内します。</p></section>
+<section><h2>今すぐ確認するには</h2><p>募集状況、参加資格、支援内容は主催者の公式ページで確認してください。<a href="/guides/student-support/">学生支援の探し方</a>。イベント一覧は公開後に利用できます。</p></section>
+</GuideLayout>
