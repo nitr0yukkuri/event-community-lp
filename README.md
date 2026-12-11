@@ -129,7 +129,7 @@ npm run build:wasm
 npm run dev
 ```
 
-Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to a verified public invitation code. No token needed for the LP. Without configuration the invitation is intentionally disabled. Static snapshot and fallback remain visible without WebGPU.
+The public Discord invitation defaults to `ZUzsuH3cuA`. Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to override it; an empty or invalid value disables the invitation. No token is needed for the LP. Static snapshot and fallback remain visible without WebGPU.
 
 ## Verification
 

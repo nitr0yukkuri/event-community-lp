@@ -5,7 +5,7 @@ import {categoryContent,guidePath,breadcrumbSchema} from '../../src/lib/editoria
 import {TAGS,AUDIENCES} from './taxonomy.mjs';
 import {catalog} from './repository.mjs';
 import {categoryLabels,validSlug} from './domain.mjs';
-import {siteConfig,staticRoutes} from '../../src/lib/seo.mjs';
+import {siteConfig,staticRoutes,discordInviteCode,discordInviteUrl} from '../../src/lib/seo.mjs';
 const SITE='イベント共有鯖';
 const PAGE_SIZE=30;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,10 +16,11 @@ const registration={open:'募集あり（公式情報確認時点）',closed:'�
 const support={none:'支援なし',unknown:'未確認',closed:'応募期限終了・受付対象外',deadline_future:'応募期限前（募集状況は公式サイトを確認）'};
 const formats={online:'オンライン',offline:'現地開催',hybrid:'ハイブリッド'};
 export function config(env,request){
- const s=siteConfig(env.PUBLIC_SITE_URL,env.PUBLIC_INDEXABLE,env.PUBLIC_DISCORD_INVITE_CODE);
+ const code=discordInviteCode(env.PUBLIC_DISCORD_INVITE_CODE);
+ const s=siteConfig(env.PUBLIC_SITE_URL,env.PUBLIC_INDEXABLE,code);
  const origin=new URL(request.url).origin;
  const enabled=env.CATALOG_ENABLED==='true';
- return {...s,enabled,indexable:enabled&&s.indexable&&origin===new URL(s.url).origin,invite:/^[A-Za-z0-9-]{2,64}$/.test(env.PUBLIC_DISCORD_INVITE_CODE??'')?'https://discord.gg/'+env.PUBLIC_DISCORD_INVITE_CODE:null};
+ return {...s,enabled,indexable:enabled&&s.indexable&&origin===new URL(s.url).origin,invite:discordInviteUrl(code)};
 }
 function headers(type='text/html; charset=utf-8',index=false){
  return {'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",...(!index?{'X-Robots-Tag':'noindex, follow'}:{})};
