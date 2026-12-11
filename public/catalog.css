@@ -9,3 +9,21 @@ header,main,footer{max-width:1100px}header{align-items:center;height:76px;paddin
 
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #aeb8ff;outline-offset:3px}.filters a,.active-filters a,.pagination a{display:inline-flex;align-items:center;min-height:44px}.active-filters{margin:18px 0}.active-filters h2{font-size:15px;margin:0 0 8px}.active-filters ul{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 6px;padding:0}.active-filters li a{border:1px solid #59617b;border-radius:999px;padding:6px 12px;color:#e0e4ff;text-decoration:none}.active-filters li span{margin-left:8px}.empty-state{padding:18px;border:1px solid #3b4057;border-radius:10px}.empty-state p{margin:4px 0}.event-card:not(:has(.event-row)){padding:18px 22px}.event-date{overflow-wrap:normal;font-size:12px}.small,.eyebrow{font-size:13px}@media(max-width:540px){.event-date{font-size:11px}.search-form button,.search-form select{min-height:44px}.filters a{font-size:14px}.event-row{grid-template-columns:60px 1fr auto}.event-card:not(:has(.event-row)){padding:14px}}
 form button{min-height:44px;border:0;border-radius:8px;background:#5865f2;color:white;font-weight:700}@media(max-width:540px){dt{padding:8px 0 2px}dd{padding:2px 0 10px}}
+
+/* Match the homepage's black-and-white palette while keeping catalog controls readable. */
+:root{color-scheme:light;background:#fafaf9;color:#202020}
+header,footer,dl,dt,dd,.search-form{border-color:#d9d9d6}
+a,header>a{color:#202020}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline-color:#555}
+.eyebrow,.small,dt,footer,.event-row p{color:#595959}
+.event-card{background:#fff;border-color:#dededb}
+.event-row{color:#202020}.event-row:hover{background:#f0f0ee}
+.event-date,.event-date strong,.event-row>span{color:#333}
+header .nav-join,.cta,.search-form button,form button{background:#222;color:#fff;border-color:#222}
+.search-form input,.search-form select,textarea{background:#fff;color:#202020;border-color:#999}
+.tags span,main th,main td,.editorial-note,.empty-state{border-color:#c9c9c6}
+.discord-cta{background:#efefec;border-color:#d9d9d6}
+.filters a,.filters a[aria-current],.active-filters li a{background:#fff;border-color:#bcbcb9;color:#202020}
+.filters a[aria-current]{background:#e6e6e3;font-weight:700}
+.breadcrumbs>*+*::before{color:#595959}
+.warning{color:#333!important}
