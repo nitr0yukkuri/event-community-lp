@@ -2,7 +2,7 @@
 
 ## Initial rollout: Workers Static Assets
 
-Deploy the static Astro LP first to the existing `event-community-lp` Worker. The root Wrangler configuration has a read-only Worker entry point with Static Assets and route adapters. It deliberately has no real database bindings or catalog activation flags. Existing static LP remains usable.
+Deploy the static Astro LP first to the existing `event-community-lp` Worker. The root Wrangler configuration has a read-only Worker entry point with Static Assets and route adapters. It binds the production event D1 and member-count KV, while catalog activation remains disabled until its release gates are met. Existing static LP remains usable.
 
 Workers Builds settings:
 - Production branch: `main`; root directory: `/`
@@ -10,7 +10,7 @@ Workers Builds settings:
 - Build variables: `NODE_VERSION=22`, a verified `PUBLIC_DISCORD_INVITE_CODE`, `PUBLIC_INDEXABLE=false`, `PUBLIC_CATALOG_ENABLED=false`.
 - Do not enable indexing until the actual HTTPS origin is verified. Keep the catalog disabled until its Worker routes, D1 and release gates are ready.
 
-This build intentionally ships the static graphics fallback without generated WASM. For the full GPU build, install Rust stable, wasm32-unknown-unknown and wasm-pack in a verified build environment, then run `npm run build:wasm && npm run build` before deploying. The existing CI graphics job builds WASM separately. A successful static deploy does not establish GPU readiness.
+Production includes checked-in WebGPU WASM built from graphics/ using Rust 1.100.1 and wasm-pack 0.15.1. CI rebuilds the files and fails if they differ from the committed assets. When changing graphics sources, regenerate the four public/wasm/graphics files with the pinned toolchain and commit them. WebGPU requires a compatible browser and device; the page retains its static fallback.
 
 Local verification without deploying:
 
@@ -52,3 +52,9 @@ Apply migration 0014 before enabling catalog. Public HTML, APIs, sitemap, feeds 
 Dynamic site deployment example: workers/site/wrangler.example.jsonc (copy locally; replace placeholder IDs, use verified origin and invite, keep disabled until verified). Build with PUBLIC_CATALOG_ENABLED=true only when runtime CATALOG_ENABLED and staging D1 are ready. The root build uses assets-first for ordinary static pages and Worker-first only for API/catalog/feed/sitemap routes. Do not overwrite actual environment bindings when deploying; review Wrangler configuration and dashboard before release. See https://developers.cloudflare.com/workers/static-assets/binding/ .
 
 Static fallback count is a dated approximation from the public GitHub profile badge (2026-12-10, 221; source commit 161cb0af8f5d4ec5be01604fe3aae3d3e7653d53). The actual member API overrides it only with a valid snapshot. CI catalog previews use synthetic data and enable PUBLIC_CATALOG_ENABLED for browser coverage; this does not change production flags.
+
+
+## Production resources (configured)
+- D1 event-community-catalog: all 15 migrations applied. Catalog and natural search remain disabled until community consent, trusted sharing, review, production abuse controls and recovery are verified.
+- KV event-community-members: shared by the site and the scheduled event-community-member-count Worker. Deploy workers/member-count/wrangler.production.toml and verify /api/members after releases.
+- The production site remains noindex until the search launch gate is verified.
