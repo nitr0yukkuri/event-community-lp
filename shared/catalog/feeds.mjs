@@ -31,5 +31,5 @@ export function rss(events,origin){
 export async function feed(request,env,type){
  const c=config(env,request),h={'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Type':type==='ics'?'text/calendar; charset=utf-8':'application/rss+xml; charset=utf-8'};
  if(!c.enabled||!c.url)return new Response('Not found',{status:404,headers:h});
- try{const rows=await catalog(env.EVENTS_DB).list({limit:200,when:type==='rss'?'upcoming':'calendar',sort:type==='rss'?'new':'date'});return new Response(type==='ics'?calendar(rows,c.url):rss(rows,c.url),{headers:h});}catch{return new Response('Unavailable',{status:503,headers:h});}
+ try{const rows=await catalog(env.EVENTS_DB,{communityOnly:true}).list({limit:200,when:type==='rss'?'upcoming':'calendar',sort:type==='rss'?'new':'date'});return new Response(type==='ics'?calendar(rows,c.url):rss(rows,c.url),{headers:h});}catch{return new Response('Unavailable',{status:503,headers:h});}
 }

@@ -1,6 +1,6 @@
 ---
 import '../styles/home.css';
-import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, faq } from '../lib/seo.mjs';
+import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema } from '../lib/seo.mjs';
 const code = import.meta.env.PUBLIC_DISCORD_INVITE_CODE || '';
 const invite = /^[A-Za-z0-9-]{2,64}$/.test(code) ? 'https://discord.gg/' + code : '';
 const seo = siteConfig(import.meta.env.PUBLIC_SITE_URL, import.meta.env.PUBLIC_INDEXABLE, code);
@@ -9,14 +9,7 @@ const seoExtras = (seo.url ? '<link rel="canonical" href="'+seo.url+'"><meta pro
 const socialImage = seo.url ? new URL('/ogp.png',seo.url).href : null;
 const socialTags = socialImage ? '<meta property="og:image" content="'+socialImage+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:image" content="'+socialImage+'">' : '';
 const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
-const catalogPaths=['/conferences/','/hackathons/','/meetups/','/scholarships/'];
-const catalogKeys=['conference','hackathon','meetup','scholarship'];
-const categories = [
-  ['01','CONFERENCE','カンファレンス','ソフトウェア開発、Web、クラウドなどの技術カンファレンスの開催・参加募集情報。'],
-  ['02','HACKATHON','ハッカソン','学生向け・一般向けのハッカソンやチーム開発イベントを見つける。'],
-  ['03','MEETUP / LT','勉強会・LT','オンライン・オフラインの勉強会やLT（ライトニングトーク）の情報をチェック。'],
-  ['04','SCHOLARSHIP','学生支援','学生スカラシップや参加費・交通費の支援制度などの情報も共有。支援条件は主催者の案内を確認してください。']
-];
+
 ---
 <!doctype html>
 <html lang="ja">
@@ -35,33 +28,30 @@ const categories = [
 <meta name="twitter:title" content={TITLE} />
 <meta name="twitter:description" content={DESCRIPTION} />
 <Fragment set:html={seoExtras + socialTags} />
-<meta name="theme-color" content="#101311" />
+<meta name="theme-color" content="#0b0c10" />
 <title>{TITLE}</title>
 </head>
 <body>
-<header><a class="brand" href="#top"><span class="mark" aria-hidden="true">↗</span> イベント共有鯖 <small>EVENT SHARE</small></a><nav aria-label="ページ内ナビゲーション"><a href="#about">コミュニティ</a><a href="#events">イベント情報</a><a href="/guides/">探し方ガイド</a><a href="#faq">FAQ</a></nav></header>
-<main id="top">
-<section class="hero">
-  <div class="hero-copy"><p class="eyebrow"><span class="dot"></span> EST. 2026.11.27 / DISCORD COMMUNITY</p>
-    <h1>技術イベントを、<br/>知っている人だけの<br/><em>ものにしない。</em></h1>
-    <p class="lead">イベント共有鯖は、IT・ソフトウェア開発の技術イベント情報を共有するDiscordコミュニティです。<br class="desktop"/> カンファレンス、ハッカソン、勉強会、学生支援の情報に出会えます。</p>
-    {invite ? <a class="cta" href={invite} rel="noopener noreferrer">Discordに参加する <span aria-hidden="true">↗</span></a> : <p class="cta pending">招待リンク準備中</p>}
-    <p class="note">情報を見るだけでも、イベントを共有しても。</p>
+<header><a class="brand" href="/"><span class="mark" aria-hidden="true">↗</span> イベント共有鯖</a><nav aria-label="メインナビゲーション"><a href="#events">イベント</a>{invite && <a class="nav-join" href={invite} rel="noopener noreferrer">Discordに参加 <span aria-hidden="true">↗</span></a>}</nav></header>
+<main>
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-copy"><p class="eyebrow"><span class="dot"></span> Discordコミュニティ</p>
+    <h1 id="hero-title">技術イベントに、<br/><em>出会おう。</em></h1>
+    <p class="lead">カンファレンス、ハッカソン、勉強会、学生支援。<br class="desktop"/> 技術イベントの情報を共有するDiscordコミュニティです。</p>
+    {invite ? <a class="cta" href={invite} rel="noopener noreferrer">Discordに参加する <span aria-hidden="true">↗</span></a> : <p class="pending">招待リンク準備中</p>}
+    <p class="note">情報を見るだけでも、気軽にイベントを共有しても。</p>
   </div>
   <div class="visual" id="visual" data-renderer="static">
     <div class="grid-bg" aria-hidden="true"></div><div class="orbit o1" aria-hidden="true"></div><div class="orbit o2" aria-hidden="true"></div><div class="orbit o3" aria-hidden="true"></div>
     <canvas id="particles" aria-hidden="true"></canvas>
-    <div class="counter"><span class="eyebrow">参加メンバー / MEMBERS</span><strong id="member-count">160</strong><span id="count-label">2026.12.09 時点の記録</span></div>
-    <span class="visual-tag tag-top">01 / NETWORK</span><span class="visual-tag tag-bottom" id="renderer-label">STATIC / FALLBACK</span>
+    <div class="counter"><span>参加メンバー</span><strong id="member-count">221</strong><span id="count-label">2026.12.10 時点の概算記録</span></div>
   </div>
 </section>
-<section id="about" class="intro"><p class="eyebrow">01 / ABOUT US</p><h2>きっかけは、<br/>一つのイベントから。</h2><p>知らなかったカンファレンスや勉強会に出会える場所を作りたい。技術や経験年数に関わらず、イベント情報を共有するためのコミュニティです。学生やエンジニアが、興味のある分野のイベントや新しい学習機会を見つけるきっかけを目指しています。</p></section>
-<section id="events"><p class="eyebrow">02 / DISCOVER</p><h2>こんな情報を共有しています。</h2><p class="note"><a href="/guides/find-tech-events/">IT・技術イベントの探し方ガイド ↗</a> ／ <a href="/guides/">目的別ガイド一覧 ↗</a>{catalogEnabled && <span> ／ <a href="/events/">公開イベント一覧 ↗</a></span>}</p><div class="cards">{categories.map(([n,en,title,desc],i) => <article><span class="eyebrow">{n} / {en}</span><h3>{catalogEnabled ? <a href={catalogPaths[i]}>{title} ↗</a> : title}</h3><p>{desc}</p>{catalogEnabled && <p class="catalog-count" data-count={catalogKeys[i]}></p>}</article>)}</div></section>
-{catalogEnabled && <section class="intro" id="latest"><p class="eyebrow">03 / LATEST EVENTS</p><h2>新着イベント</h2><p class="note" id="latest-status" role="status" aria-live="polite">最新の公開情報はイベント一覧から確認できます。</p><div id="latest-events" class="cards"></div><p class="note"><a href="/events/?sort=new">新着イベントをもっと見る ↗</a></p>{invite && <a class="cta" href={invite}>最新の情報共有はDiscordへ ↗</a>}</section>}
-<section id="faq" class="intro"><p class="eyebrow">03 / FAQ</p><h2>イベント共有鯖についてよくある質問</h2><div class="faq">{faq.map(({question,answer})=><details><summary>{question}</summary><p>{answer}</p></details>)}</div></section>
-<section class="closing"><p class="eyebrow">04 / JOIN THE COMMUNITY</p><h2>次のイベントで、会おう。</h2>{invite ? <a class="cta" href={invite}>Discordに参加する <span aria-hidden="true">↗</span></a> : <p>招待リンク準備中</p>}</section>
+<section id="events" aria-labelledby="event-title"><div class="section-head"><div><h2 id="event-title">共有されたイベント</h2><p class="note">Discordで共有され、公式情報を確認したイベント。</p></div>{catalogEnabled && <a class="all-link" href="/events/">すべて見る <span aria-hidden="true">↗</span></a>}</div>
+{catalogEnabled ? <><form class="quick-search" action="/events/" method="get"><label class="sr-only" for="event-query">イベントを検索</label><input id="event-query" name="q" maxlength="80" placeholder="イベントを検索"><button type="submit">検索</button></form><nav class="event-tabs" aria-label="イベントの種類"><a href="/events/">すべて</a><a href="/events/?category=conference">カンファレンス</a><a href="/events/?category=hackathon">ハッカソン</a><a href="/events/?category=meetup">勉強会・LT</a><a href="/events/?support=yes">学生支援</a></nav><p class="note" id="latest-status" role="status" aria-live="polite">イベント一覧から共有情報を確認できます。</p><div id="latest-events" class="event-list"></div></> : <p class="empty">Webでのイベント掲載は準備中です。{invite && <a href={invite} rel="noopener noreferrer">Discordで最新のイベントを見る ↗</a>}</p>}
+</section>
 </main>
-<footer><span>EVENT SHARE COMMUNITY / SINCE 2026</span><a href="https://github.com/nitr0yukkuri/event-community-lp">Source code ↗</a><a href="https://github.com/nitr0yukkuri">Organizer ↗</a></footer>
+<footer><span>© イベント共有鯖</span><a href="/about/">掲載・訂正について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub ↗</a></footer>
 <script>
   import "../scripts/community";
   import "../scripts/catalog-preview";

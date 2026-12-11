@@ -36,6 +36,8 @@ try{
  const actorId='123456789012345678';let i=0;
  const context=()=>({actorId,capabilities:['catalog:review','catalog:approve','catalog:unpublish'],operationId:String(223456789012345678n+BigInt(++i))});
  const promoted=await service.promote(a.id,review.version,event,context());
+ const markShared=async url=>db.prepare('INSERT OR IGNORE INTO community_shared_urls VALUES(?,?)').bind(url,new Date().toISOString()).run();
+ await markShared(url);
  const c=catalog(db),env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-invite'};
  const limiter={limit:async()=>({success:true})};
  const mcpEnv={...env,MCP_ENABLED:'true',MCP_DAILY_TOOL_LIMIT:'100',MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:204})})},MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
@@ -56,6 +58,7 @@ try{
  console.log('Local workerd D1 migrations, candidate promotion, approval, public search, SDK MCP and unpublish passed.');
  // Exercise actual Pages routing, not only direct handler calls, on the same
  // disposable state. No remote binding or account credentials are used.
+ await markShared(url+'/visible');
  const visible=await c.add({...event,name:'Visible integration event',url:url+'/visible'},context());
  const vctx=context(),v=(await c.preview(visible.slug)).event;
  await c.confirmReview(visible.slug,1,v,vctx,Object.fromEntries(evidenceKeys(v).map(k=>[k,{url:v.url,checked_at:v.source_checked_at}])));

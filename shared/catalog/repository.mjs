@@ -35,7 +35,7 @@ async function mutation(db,ctx,expected,fn){
 }
 const INSERT_REVISION='INSERT INTO event_revisions(event_id,version,payload,identity_key,category,start_at,deadline_at,support_status,created_at,operation_id,actor_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)';
 const revisionArgs=(id,v,e,at,ctx)=>[id,v,JSON.stringify(e),identityKey(e),e.category,e.start_at,e.deadline_at,e.support,at,ctx.operationId,ctx.actorId];
-export function catalog(db){return {
+export function catalog(db,{communityOnly=false}={}){const scope=communityOnly?'community_events':'public_events';const select=SELECT_PUBLIC.replaceAll('public_events',scope);return {
  async add(input,ctx){
   const d=primary(db);
   return mutation(d,ctx,{action:'add',input},async()=>{
@@ -137,14 +137,14 @@ export function catalog(db){return {
  },
  async get(slug){
   if(!validSlug(slug))return null;
-  const row=await stmt(primary(db),SELECT_PUBLIC+' WHERE slug=?',slug).first();
+  const row=await stmt(primary(db),select+' WHERE slug=?',slug).first();
   return row?publicEvent(row):null;
  },
  // Use one SQL snapshot of the current public revision and approved history.
  // Stop/republication starts a fresh public history; rejected and draft revisions never appear.
  async changes(slug,revision){
   if(!validSlug(slug)||!validVersion(revision))return [];
-  const rows=(await stmt(primary(db),`SELECT r.version,r.payload,max(a.occurred_at) AS published_at FROM public_events p JOIN events e ON e.slug=p.slug JOIN event_revisions r ON r.event_id=e.id JOIN publication_evidence pe ON pe.event_id=r.event_id AND pe.version=r.version JOIN event_actions a ON a.event_id=r.event_id AND a.version=r.version AND a.action='approve' WHERE p.slug=? AND p.published_version=? AND r.version<=p.published_version AND r.version>coalesce((SELECT max(version) FROM event_actions WHERE event_id=e.id AND action='unpublish'),0) GROUP BY r.version,r.payload ORDER BY r.version DESC LIMIT 11`,slug,revision).all()).results??[];
+  const rows=(await stmt(primary(db),`SELECT r.version,r.payload,max(a.occurred_at) AS published_at FROM ${scope} p JOIN events e ON e.slug=p.slug JOIN event_revisions r ON r.event_id=e.id JOIN publication_evidence pe ON pe.event_id=r.event_id AND pe.version=r.version JOIN event_actions a ON a.event_id=r.event_id AND a.version=r.version AND a.action='approve' WHERE p.slug=? AND p.published_version=? AND r.version<=p.published_version AND r.version>coalesce((SELECT max(version) FROM event_actions WHERE event_id=e.id AND action='unpublish'),0) GROUP BY r.version,r.payload ORDER BY r.version DESC LIMIT 11`,slug,revision).all()).results??[];
   const result=[];
   for(let i=0;i<Math.min(10,rows.length);i++){const current=rows[i],previous=rows[i+1];const kinds=changeKinds(previous?JSON.parse(previous.payload):null,JSON.parse(current.payload));if(kinds.length)result.push({revision:current.version,published_at:current.published_at,kinds});}
   return result;
@@ -177,24 +177,24 @@ export function catalog(db){return {
   const order=sort==='new'?'first_published_at DESC':sort==='deadline'?"CASE WHEN deadline_at IS NULL OR deadline_at<=? THEN 1 ELSE 0 END, deadline_at ASC":('start_at '+(when==='upcoming'||when==='calendar'?'ASC':'DESC'));
   const where=parts.length?' WHERE '+parts.join(' AND '):'';
    if(sort==='deadline')args.push(new Date(now).toISOString());
-  const r=await stmt(primary(db),SELECT_PUBLIC+where+' ORDER BY '+order+',slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
+  const r=await stmt(primary(db),select+where+' ORDER BY '+order+',slug ASC LIMIT ? OFFSET ?',...args,limit,offset).all();
   return (r.results??[]).map(row=>publicEvent(row,now));
  },
  async summary(now=Date.now()){
   const d=primary(db),at=new Date(now).toISOString();
-  const row=await stmt(d,"SELECT count(*) AS total,coalesce(sum(category='conference'),0) AS conference,coalesce(sum(category='hackathon'),0) AS hackathon,coalesce(sum(category='meetup'),0) AS meetup,coalesce(sum(support_status='yes'),0) AS scholarship FROM public_events WHERE coalesce(json_extract(payload,'$.end_at'),start_at)>? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')",at).first();
-  return {counts:row,latest:await this.list({when:'upcoming',sort:'new',limit:4,now})};
+  const row=await stmt(d,"SELECT count(*) AS total,coalesce(sum(category='conference'),0) AS conference,coalesce(sum(category='hackathon'),0) AS hackathon,coalesce(sum(category='meetup'),0) AS meetup,coalesce(sum(support_status='yes'),0) AS scholarship FROM "+scope+" WHERE coalesce(json_extract(payload,'$.end_at'),start_at)>? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')",at).first();
+  return {counts:row,latest:await this.list({when:'upcoming',sort:'new',limit:6,now})};
  },
  // Snapshot aggregates only; never treat an unreviewed or unknown value as no.
  async scholarshipReport(now=Date.now()){
   if(!Number.isFinite(now))throw new InputError('Invalid report time');
   const at=new Date(now).toISOString();
-  const row=await stmt(primary(db),`WITH scope AS (SELECT payload,support_status FROM public_events WHERE json_extract(payload,'$.address_country')='JP' AND coalesce(json_extract(payload,'$.end_at'),start_at)>? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')), programs AS (SELECT j.value AS program FROM scope,json_each(scope.payload,'$.scholarship_programs') j)
+  const row=await stmt(primary(db),`WITH scope AS (SELECT payload,support_status FROM ${scope} WHERE json_extract(payload,'$.address_country')='JP' AND coalesce(json_extract(payload,'$.end_at'),start_at)>? AND json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')), programs AS (SELECT j.value AS program FROM scope,json_each(scope.payload,'$.scholarship_programs') j)
  SELECT (SELECT count(*) FROM scope) AS events,(SELECT count(*) FROM scope WHERE support_status='yes') AS support_events,(SELECT count(*) FROM scope WHERE support_status='unknown') AS unknown_events,(SELECT count(*) FROM scope WHERE support_status='no') AS no_support_events,(SELECT count(*) FROM scope WHERE support_status='yes' AND coalesce(json_array_length(payload,'$.scholarship_programs'),0)=0) AS aggregate_only_events,(SELECT count(*) FROM programs) AS programs,(SELECT count(*) FROM programs WHERE json_extract(program,'$.travel_support')='yes') AS travel,(SELECT count(*) FROM programs WHERE json_extract(program,'$.lodging_support')='yes') AS lodging,(SELECT count(*) FROM programs WHERE json_extract(program,'$.ticket_support')='yes') AS ticket,(SELECT count(*) FROM programs WHERE json_extract(program,'$.vocational_eligible')='yes') AS vocational,(SELECT count(*) FROM programs WHERE json_extract(program,'$.travel_support')='yes' AND json_extract(program,'$.vocational_eligible')='yes') AS travel_vocational,(SELECT count(*) FROM programs WHERE json_extract(program,'$.deadline_at')>?) AS future_deadline`,at,at).first();
   return {as_of:at,...row};
  },
  async sitemapRows(){
-  const r=await stmt(primary(db),"SELECT slug,published_at FROM public_events WHERE json_extract(payload,'$.description') IS NOT NULL ORDER BY slug LIMIT 10001").all();
+  const r=await stmt(primary(db),"SELECT slug,published_at FROM "+scope+" WHERE json_extract(payload,'$.description') IS NOT NULL ORDER BY slug LIMIT 10001").all();
   if((r.results??[]).length>10000)throw Error('sitemap partition required');
   return r.results??[];
  }

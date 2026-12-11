@@ -20,7 +20,7 @@ function result(value,error=false){const text=JSON.stringify(value);const payloa
 export async function executeTool(name,args,db,origin){
  if(!tools.some(t=>t.name===name))throw new InputError('Unknown tool');
  const opts=validateArgs(name,args);
- const c=catalog(db);
+ const c=catalog(db,{communityOnly:true});
  if(name==='get_event_details'){const e=await c.get(opts.slug);return e&&e.address_country==='JP'?result({event:project(e,origin),changes:await c.changes(e.slug,e.revision),limitations:LIMITATIONS}):result({error:'event not found'},true);}
  const {page,pageSize,...filters}=opts;
  const now=Date.now();const events=await c.list({...filters,now});

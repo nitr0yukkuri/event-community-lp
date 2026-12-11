@@ -1,0 +1,22 @@
+name = "event-share-ingress"
+main = "index.mjs"
+compatibility_date = "2026-12-10"
+workers_dev = false
+preview_urls = false
+[vars]
+SHARE_ENABLED = "false"
+SHARE_ORIGIN = ""
+SHARE_GUILD_ID = ""
+SHARE_CHANNEL_IDS = ""
+SOURCE_RULES = "[]"
+# SHARE_TOKEN: dedicated secret, never the editor or Discord token.
+[[d1_databases]]
+binding = "EVENTS_DB"
+database_name = "event-community-catalog"
+database_id = "00000000-0000-0000-0000-000000000000"
+[[ratelimits]]
+name = "SHARE_RATE_LIMIT"
+namespace_id = "73004"
+[ratelimits.simple]
+limit = 30
+period = 60

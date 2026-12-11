@@ -2,7 +2,6 @@ const visual = document.querySelector<HTMLElement>('#visual')!;
 let canvas = document.querySelector<HTMLCanvasElement>('#particles')!;
 const countNode = document.querySelector<HTMLElement>('#member-count')!;
 const countLabel = document.querySelector<HTMLElement>('#count-label')!;
-const rendererLabel = document.querySelector<HTMLElement>('#renderer-label')!;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let count = Number(countNode.textContent)||0;
 let worker: Worker | undefined;
@@ -19,7 +18,7 @@ function stop(permanent=false) {
   clearTimeout(startup); clearTimeout(deferred); deferred=undefined;
   observer?.disconnect(); observer=undefined; worker?.terminate(); worker=undefined;
   if(transferred){const replacement=canvas.cloneNode(false) as HTMLCanvasElement;canvas.replaceWith(replacement);canvas=replacement;transferred=false;}
-  visual.dataset.renderer = 'static'; rendererLabel.textContent = 'STATIC / FALLBACK';
+  visual.dataset.renderer = 'static';
 }
 function size() {
   const rect = visual.getBoundingClientRect();
@@ -45,7 +44,7 @@ function startRenderer() {
     visual.dataset.renderer='starting';
     w.onmessage=({data})=>{
       if(worker!==w)return;
-      if(data.type==='ready'){clearTimeout(startup);visual.dataset.renderer='webgpu';rendererLabel.textContent='RUST / WGPU / WEBGPU';pause();}
+      if(data.type==='ready'){clearTimeout(startup);visual.dataset.renderer='webgpu';pause();}
       if(data.type==='error')stop(true);
     };
     w.onerror=()=>{if(worker===w)stop(true);};
