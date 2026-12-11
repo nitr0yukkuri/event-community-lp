@@ -20,7 +20,7 @@
 
 | 領域 | 状況 |
 | --- | --- |
-| Astro LP / Rust・WebGPU | 実装あり。静的HTML・GPU描画の分離・フォールバック。実機GPU性能の検証は残る |
+| Astro LP | コミュニティ紹介・Discord参加・共有イベント一覧を表示。実験用のRust・WebGPUコードは別途保持 |
 | Event Publisher / D1 | [PR #40](https://github.com/nitr0yukkuri/event-community-lp/pull/40) をmainへマージ済み。版管理・公開境界・承認用の内部処理 |
 | Discovery | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理の基盤を実装。自動公開なし |
 | 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。本番データ・公開設定は未整備 |
@@ -50,7 +50,7 @@ flowchart TD
     K --> L
 ```
 
-図は目標構成です。認可済みの投稿検知やAI/MCP連携を含む全体フローは未完成です。LPのGPU描画は情報配信から独立し、WebGPUが利用できない環境でも情報を読める設計を維持します。
+図は目標構成です。認可済みの投稿検知やAI/MCP連携を含む全体フローは未完成です。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
 
 ## Technology stack
 
@@ -129,7 +129,7 @@ npm run build:wasm
 npm run dev
 ```
 
-The public Discord invitation defaults to `ZUzsuH3cuA`. Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to override it; an empty or invalid value disables the invitation. No token is needed for the LP. Static snapshot and fallback remain visible without WebGPU.
+The public Discord invitation defaults to `ZUzsuH3cuA`. Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to override it; an empty or invalid value disables the invitation. No token is needed for the LP. Event listings remain unavailable until the catalog is configured.
 
 ## Verification
 
@@ -145,7 +145,7 @@ npm run check:mcp
 npm run test:d1
 ```
 
-GPU tests are opt-in: `GPU_TEST=1 npm run test:e2e`. Static fallback tests are not proof of GPU rendering. See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for actual CI results. Local D1 and Pages tests do not establish production or real Discord integration readiness.
+See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for actual CI results. Local D1 and Pages tests do not establish production or real Discord integration readiness.
 
 ## Documentation & deployment
 

@@ -1,60 +1,75 @@
 ---
 import '../styles/home.css';
 import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, discordInviteCode, discordInviteUrl } from '../lib/seo.mjs';
+
 const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
 const invite = discordInviteUrl(code);
 const seo = siteConfig(import.meta.env.PUBLIC_SITE_URL, import.meta.env.PUBLIC_INDEXABLE, code);
 const schemaJson = seo.indexable ? JSON.stringify(websiteSchema(seo.url)).replaceAll('<', '\\u003c') : '';
-const seoExtras = (seo.url ? '<link rel="canonical" href="'+seo.url+'"><meta property="og:url" content="'+seo.url+'">' : '') + (seo.indexable ? '<script type="application/ld+json">'+schemaJson+'</script>' : '');
-const socialImage = seo.url ? new URL('/ogp.png',seo.url).href : null;
-const socialTags = socialImage ? '<meta property="og:image" content="'+socialImage+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:image" content="'+socialImage+'">' : '';
-const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
-
+const socialImage = seo.url ? new URL('/ogp.png', seo.url).href : null;
+const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
 ---
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="description" content={DESCRIPTION} />
-<meta name="robots" content={seo.indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />
-<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<meta property="og:title" content={TITLE} />
-<meta property="og:description" content={DESCRIPTION} />
-<meta property="og:type" content="website" />
-<meta property="og:site_name" content={SITE_NAME} />
-<meta property="og:locale" content="ja_JP" />
-<meta name="twitter:card" content={socialImage?"summary_large_image":"summary"} />
-<meta name="twitter:title" content={TITLE} />
-<meta name="twitter:description" content={DESCRIPTION} />
-<Fragment set:html={seoExtras + socialTags} />
-<meta name="theme-color" content="#0b0c10" />
-<title>{TITLE}</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content={DESCRIPTION} />
+  <meta name="robots" content={seo.indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  {seo.url && <link rel="canonical" href={seo.url} />}
+  <meta property="og:title" content={TITLE} />
+  <meta property="og:description" content={DESCRIPTION} />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content={SITE_NAME} />
+  <meta property="og:locale" content="ja_JP" />
+  {seo.url && <meta property="og:url" content={seo.url} />}
+  {socialImage && <><meta property="og:image" content={socialImage} /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" /><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ" /><meta name="twitter:image" content={socialImage} /></>}
+  <meta name="twitter:card" content={socialImage ? 'summary_large_image' : 'summary'} />
+  <meta name="twitter:title" content={TITLE} />
+  <meta name="twitter:description" content={DESCRIPTION} />
+  <meta name="theme-color" content="#f7f7f5" />
+  {seo.indexable && <script type="application/ld+json" set:html={schemaJson} />}
+  <title>{TITLE}</title>
 </head>
 <body>
-<header><a class="brand" href="/"><span class="mark" aria-hidden="true">↗</span> イベント共有鯖</a><nav aria-label="メインナビゲーション"><a href="#events">イベント</a>{invite && <a class="nav-join" href={invite} rel="noopener noreferrer">Discordに参加 <span aria-hidden="true">↗</span></a>}</nav></header>
-<main>
-<section class="hero" aria-labelledby="hero-title">
-  <div class="hero-copy"><p class="eyebrow"><span class="dot"></span> Discordコミュニティ</p>
-    <h1 id="hero-title">技術イベントに、<br/><em>出会おう。</em></h1>
-    <p class="lead">カンファレンス、ハッカソン、勉強会、学生支援。<br class="desktop"/> 技術イベントの情報を共有するDiscordコミュニティです。</p>
-    {invite ? <a class="cta" href={invite} rel="noopener noreferrer">Discordに参加する <span aria-hidden="true">↗</span></a> : <p class="pending">招待リンク準備中</p>}
-    <p class="note">情報を見るだけの参加も歓迎です。参加条件は各イベントの公式ページで確認できます。</p>
-  </div>
-  <div class="visual" id="visual" data-renderer="static">
-    <div class="grid-bg" aria-hidden="true"></div><div class="orbit o1" aria-hidden="true"></div><div class="orbit o2" aria-hidden="true"></div><div class="orbit o3" aria-hidden="true"></div>
-    <canvas id="particles" aria-hidden="true"></canvas>
-    <div class="counter"><span>参加メンバー</span><strong id="member-count">221</strong><span id="count-label">2026.12.10 時点の概算記録</span></div>
-  </div>
-</section>
-<section id="events" aria-labelledby="event-title"><div class="section-head"><div><h2 id="event-title">共有されたイベント</h2><p class="note">Discordで共有され、公式情報を確認したイベント。</p></div>{catalogEnabled && <a class="all-link" href="/events/">すべて見る <span aria-hidden="true">↗</span></a>}</div>
-{catalogEnabled ? <><form class="quick-search" action="/events/" method="get"><label class="sr-only" for="event-query">イベントを検索</label><input id="event-query" name="q" maxlength="80" placeholder="イベントを検索"><button type="submit">検索</button></form><nav class="event-tabs" aria-label="イベントの種類"><a href="/events/">すべて</a><a href="/events/?category=conference">カンファレンス</a><a href="/events/?category=hackathon">ハッカソン</a><a href="/events/?category=meetup">勉強会・LT</a><a href="/events/?support=yes">学生支援</a></nav><p class="note" id="latest-status" role="status" aria-live="polite">イベント一覧から共有情報を確認できます。</p><div id="latest-events" class="event-list"></div></> : <p class="empty">Webでのイベント掲載は準備中です。{invite && <a href={invite} rel="noopener noreferrer">Discordで最新のイベントを見る ↗</a>}</p>}
-</section>
-</main>
-<footer><span>© イベント共有鯖</span><a href="/about/">掲載・訂正について</a><a href="/ai-tools/">AI連携について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub ↗</a></footer>
-<script>
-  import "../scripts/community";
-  import "../scripts/catalog-preview";
-</script>
-</body></html>
+  <header class="site-header">
+    <a class="brand" href="/">イベント共有鯖</a>
+    <nav class="header-nav" aria-label="メインナビゲーション">
+      <a href="#events">イベント情報</a>
+    </nav>
+  </header>
 
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <p class="hero-label">技術イベントの情報共有コミュニティ</p>
+      <h1 id="hero-title">気になるイベントを、<br />みんなで見つける。</h1>
+      <p class="hero-description">カンファレンス、勉強会、ハッカソンなどの情報を<br class="desktop-break" />Discordで共有しています。見るだけでも気軽にどうぞ。</p>
+      {invite ? <a class="button" href={invite} rel="noopener noreferrer">Discordに参加する</a> : <p class="invite-unavailable">招待リンク準備中</p>}
+    </section>
+
+    <section class="events" id="events" aria-labelledby="events-title">
+      <div class="section-heading">
+        <div><h2 id="events-title">共有されたイベント</h2>{catalogEnabled && <p>Discordで共有され、公式情報を確認したイベントです。</p>}</div>
+        {catalogEnabled && <a class="text-link" href="/events/">すべてのイベントを見る</a>}
+      </div>
+      <div class="event-panel">
+        {catalogEnabled ? (
+          <div class="event-content">
+            <p class="event-status" id="latest-status" role="status" aria-live="polite">イベント一覧から公開情報を確認できます。</p>
+            <div id="latest-events" class="event-list"></div>
+          </div>
+        ) : (
+          <div class="empty-state">
+            <h3>Webでのイベント掲載は準備中です</h3>
+            <p>イベント情報はDiscordで共有しています。</p>
+          </div>
+        )}
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><span>イベント共有鯖</span><div><a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
+  {catalogEnabled && <script>import '../scripts/catalog-preview';</script>}
+</body>
+</html>
