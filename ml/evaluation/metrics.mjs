@@ -41,6 +41,7 @@ export function evaluate(rows,predict){
   try{
    if(!raw||!['ready','clarify'].includes(raw.status)||!raw.args||typeof raw.args!=='object'||Array.isArray(raw.args))throw Error('bad envelope');
    if(raw.status==='ready'){if(!Object.keys(raw.args).length)throw Error('empty ready');validateSearch(raw.args);}
+   else for(const [key,value] of Object.entries(raw.args))validateSearch({[key]:value});
   }catch{valid=false;invalid++;group.invalid++;}
   // Invalid model responses fail closed but never receive credit for a correct abstention.
   const effective=valid&&raw.status==='ready'?raw.args:{};

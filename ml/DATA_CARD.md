@@ -52,7 +52,7 @@ node ml/evaluation/run.mjs predictions validation predictions.jsonl
 ## 指標
 
 - 完全一致率: statusが一致し、readyなら全argsが一致。
-- スキーマ妥当率: 有効な出力エンベロープとreadyの条件検証。無効出力は棄権として正解に数えない。
+- スキーマ妥当率: 有効な出力エンベロープと条件検証。clarify の部分条件は各項目の型・値を検証するが、組み合わせの矛盾は許す。無効出力は棄権として正解に数えない。
 - falseReady: clarify正解に対してreadyを返した件数（無効readyも含む）。
 - overAbstain: ready正解に対して有効readyを返せなかった件数。
 - 項目別・micro・macro F1: キーと値の完全一致。値違いはFPとFN。棄権時のpartial argsは実行しない。

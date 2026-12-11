@@ -43,6 +43,15 @@ test('rule baseline produces a measurable report; no accuracy gate before indepe
   t.diagnostic(JSON.stringify({split,count:result.count,exact:result.exact,readyGold:result.readyGold,clarifyGold:result.clarifyGold,falseReady:result.falseReady,overAbstain:result.overAbstain,macroF1:result.macroF1,micro:result.micro}));
  }
 });
+test('clarification accepts valid partial fields but rejects unknown or invalid fields',()=>{
+ const row={id:'x',group:'g',query:'q',expected:{status:'clarify',args:{}}};
+ for(const args of [{sql:'SELECT 1'},{tag:'unknown'},{page:'1'}]){
+  const result=evaluate([row],()=>({status:'clarify',args}));
+  assert.equal(result.invalid,1);assert.equal(result.exact,0);assert.equal(result.schemaValidRate,0);
+ }
+ const valid=evaluate([row],()=>({status:'clarify',args:{prefecture:'大阪府',format:'online'}}));
+ assert.equal(valid.invalid,0);assert.equal(valid.exact,1);
+});
 
 test('near-overlap audit compares only cross-split pairs and reports lexical matches',()=>{
  const rows=[
