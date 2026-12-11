@@ -1,0 +1,28 @@
+{
+  "action": "add",
+  "operationId": "initial-gophercon-japan-2027",
+  "event": {
+    "category": "conference",
+    "address_country": "JP",
+    "technical_relevance": "yes",
+    "listing_permission": "unknown",
+    "source_checked_at": null,
+    "registration": "unknown",
+    "public_access": "unknown",
+    "format": "offline",
+    "support": "unknown",
+    "name": "GopherCon Japan 2027",
+    "url": "https://gophercon.jp/ja/2027/",
+    "start": "2027-02-13T10:00+09:00",
+    "end": "2027-02-14T18:00+09:00",
+    "location": "Abema Towers",
+    "venue_name": "Abema Towers",
+    "address_region": "東京都",
+    "address_locality": "渋谷区",
+    "street_address": "宇田川町40-1",
+    "organizer": "GopherCon Japan 運営委員会",
+    "tags": [
+      "go"
+    ]
+  }
+}

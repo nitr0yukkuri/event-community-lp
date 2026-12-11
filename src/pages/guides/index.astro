@@ -1,0 +1,5 @@
+---
+import GuideLayout from '../../layouts/GuideLayout.astro';
+import {guides,guidePath} from '../../lib/editorial.mjs';
+---
+<GuideLayout title="技術イベントの探し方・参加ガイド一覧" description="IT勉強会、カンファレンス、ハッカソン、学生支援など、参加目的に合わせて公式情報を探す方法をまとめています。" path="/guides/"><section><h2>目的別のガイド</h2>{guides.map(g=><article><h3><a href={guidePath(g.slug)}>{g.title}</a></h3><p>{g.summary}</p></article>)}</section><section><h2>情報の使い方</h2><p>これらは探し方と比較の手順を示すガイドです。現在募集中であることや参加資格を保証するものではありません。実際の申し込みは公式募集ページで確認してください。</p></section></GuideLayout>

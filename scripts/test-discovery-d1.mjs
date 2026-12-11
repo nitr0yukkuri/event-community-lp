@@ -12,6 +12,8 @@ import {discovery} from '../shared/discovery/candidates.mjs';
 import {processOne} from '../shared/discovery/extract.mjs';
 import {evidenceKeys} from '../shared/catalog/review.mjs';
 import {catalog} from '../shared/catalog/repository.mjs';
+import {handleEditor} from '../workers/editor/index.mjs';
+import {handleMcp} from '../shared/mcp/server.mjs';
 import {listPage,detailPage,sitemapResponse} from '../shared/catalog/public-web.mjs';
 const persist=await mkdtemp(join(tmpdir(),'event-catalog-d1-'));
 const configPath=resolve('workers/discovery/wrangler.example.toml');
@@ -30,33 +32,50 @@ try{
  const outcome=await processOne(service,{policy,request:async()=>new Response('{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',{headers:{'Content-Type':'application/json'}})});
  assert.equal(outcome.status,'review');
  const [review]=await service.review();
- const event={name:'Go Conference',url,start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'online',description:'Synthetic integration fixture',tags:['go'],public_access:'yes',listing_permission:'yes',technical_relevance:'yes',source_checked_at:'2025-01-01T10:00+09:00'};
+ const event={name:'Go Conference',url,start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'online',address_country:'JP',description:'Synthetic integration fixture',tags:['go'],public_access:'yes',listing_permission:'yes',technical_relevance:'yes',source_checked_at:'2025-01-01T10:00+09:00'};
  const actorId='123456789012345678';let i=0;
  const context=()=>({actorId,capabilities:['catalog:review','catalog:approve','catalog:unpublish'],operationId:String(223456789012345678n+BigInt(++i))});
  const promoted=await service.promote(a.id,review.version,event,context());
+ const markShared=async url=>db.prepare('INSERT OR IGNORE INTO community_shared_urls VALUES(?,?)').bind(url,new Date().toISOString()).run();
+ await markShared(url);
  const c=catalog(db),env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-invite'};
+ const limiter={limit:async()=>({success:true})};
+ const mcpEnv={...env,MCP_ENABLED:'true',MCP_DAILY_TOOL_LIMIT:'100',MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:204})})},MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
+ async function mcpSearch(){const r=await handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_events',arguments:{tag:'go'}}})}),mcpEnv);assert.equal(r.status,200);const raw=await r.text();const value=r.headers.get('Content-Type')?.includes('text/event-stream')?JSON.parse(raw.split(/\r?\n/).find(x=>x.startsWith('data:')).slice(5)):JSON.parse(raw);return value.result.structuredContent.events;}
+ assert.equal((await mcpSearch()).length,0);
  const req=path=>new Request('https://community.example.net'+path),path='/events/'+promoted.slug+'/';
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
  const reviewCtx=context(),snapshot=(await c.preview(promoted.slug)).event;await c.confirmReview(promoted.slug,1,snapshot,reviewCtx,Object.fromEntries(evidenceKeys(snapshot).map(k=>[k,{url:snapshot.url,checked_at:snapshot.source_checked_at}])));
  await c.action('approve',promoted.slug,1,reviewCtx);
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,200);
+ assert.equal((await mcpSearch())[0].slug,promoted.slug);
  assert.match(await (await listPage(req('/events/?tag=go'),env)).text(),/Go Conference/);
  assert.ok((await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
  await c.action('unpublish',promoted.slug,1,context());
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
  assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
- console.log('Local workerd D1 migrations, candidate promotion, approval, public search and unpublish passed.');
+ assert.equal((await mcpSearch()).length,0);
+ console.log('Local workerd D1 migrations, candidate promotion, approval, public search, SDK MCP and unpublish passed.');
  // Exercise actual Pages routing, not only direct handler calls, on the same
  // disposable state. No remote binding or account credentials are used.
+ await markShared(url+'/visible');
  const visible=await c.add({...event,name:'Visible integration event',url:url+'/visible'},context());
  const vctx=context(),v=(await c.preview(visible.slug)).event;
  await c.confirmReview(visible.slug,1,v,vctx,Object.fromEntries(evidenceKeys(v).map(k=>[k,{url:v.url,checked_at:v.source_checked_at}])));
  await c.action('approve',visible.slug,1,vctx);
+ const editorToken='test_'.padEnd(43,'a'),editorEnv={EVENTS_DB:db,EDITOR_ENABLED:'true',EDITOR_ORIGIN:'https://editor.example.net',EDITOR_ACTOR_ID:'local-operator',EDITOR_TOKEN:editorToken,EDITOR_RATE_LIMIT:limiter};
+ const editorCall=async body=>{const res=await handleEditor(new Request('https://editor.example.net/editor',{method:'POST',headers:{Authorization:'Bearer '+editorToken,'Content-Type':'application/json'},body:JSON.stringify(body)}),editorEnv);assert.equal(res.status,200);return (await res.json()).result;};
+ const draft=await editorCall({action:'add',operationId:'editor-add',event:{...event,url:url+'/editor-test',name:'Editor integration'}});
+ const ep=await editorCall({action:'preview',slug:draft.slug});assert.equal(await c.get(draft.slug),null);
+ await editorCall({action:'confirm',operationId:'editor-confirm',slug:draft.slug,version:1,event:ep.event,sources:Object.fromEntries(evidenceKeys(ep.event).map(k=>[k,{url:ep.event.url,checked_at:ep.event.source_checked_at}]))});
+ await editorCall({action:'approve',operationId:'editor-approve',slug:draft.slug,version:1});assert.equal((await c.get(draft.slug)).name,'Editor integration');
+ await editorCall({action:'unpublish',operationId:'editor-stop',slug:draft.slug});assert.equal(await c.get(draft.slug),null);
+ console.log('Private editor with real local D1: draft, exact review, approval and stop passed.');
  await proxy.dispose();proxy=undefined;
  pagesRoot=await createLocalPagesProject();
  const port=await freePort(),origin='http://127.0.0.1:'+port;
  let logs='',spawnError;
- server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'pages','dev','public','--ip','127.0.0.1','--port',String(port),'--compatibility-date','2026-12-09','--persist-to',persist,'--d1','EVENTS_DB=00000000-0000-0000-0000-000000000000','--binding','CATALOG_ENABLED=true','--binding','PUBLIC_SITE_URL=https://community.example.net/','--binding','PUBLIC_INDEXABLE=false','--binding','PUBLIC_DISCORD_INVITE_CODE=test-invite'],{cwd:pagesRoot,stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+ server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'pages','dev','public','--ip','127.0.0.1','--port',String(port),'--compatibility-date','2026-12-09','--persist-to',persist,'--d1','EVENTS_DB=00000000-0000-0000-0000-000000000000','--binding','CATALOG_ENABLED=true','--binding','NATURAL_SEARCH_ENABLED=true','--binding','PUBLIC_SITE_URL=https://community.example.net/','--binding','PUBLIC_INDEXABLE=false','--binding','PUBLIC_DISCORD_INVITE_CODE=test-invite'],{cwd:pagesRoot,stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
  server.on('error',e=>{spawnError=e;});for(const pipe of [server.stdout,server.stderr])pipe.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-12000);});
  try{
   let response;
@@ -66,6 +85,7 @@ try{
   }
   assert.ok(response,'Pages dev did not become ready');assert.equal(response.status,200);
   const summary=await response.json();assert.equal(summary.counts.total,1);assert.equal(summary.latest[0].slug,visible.slug);
+  const preview=await fetch(origin+'/events/ai/',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({query:'Goのカンファレンス'})});assert.equal(preview.status,200);assert.match(await preview.text(),/country=JP/);
   const list=await fetch(origin+'/conferences/?tag=go');assert.equal(list.status,200);assert.match(await list.text(),/Visible integration event/);
   assert.equal((await fetch(origin+'/events/'+visible.slug+'/')).status,200);
   assert.equal((await fetch(origin+path)).status,404);
@@ -75,4 +95,26 @@ try{
   console.log('Local Pages HTTP routes, D1 binding, catalog, feeds and preview noindex passed.');
  }catch(e){console.error(logs);throw e;}
 
+ await stopServer();server=undefined;
+ const mcpPort=await freePort(),mcpOrigin='http://127.0.0.1:'+mcpPort;
+ logs='';spawnError=undefined;
+ server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--ip','127.0.0.1','--port',String(mcpPort),'--persist-to',persist,'--config',resolve('tests/fixtures/mcp-local.toml')],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
+ server.on('error',e=>{spawnError=e;});for(const pipe of [server.stdout,server.stderr])pipe.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-12000);});
+ try{
+  let response;for(let i=0;i<120;i++){if(spawnError||server.exitCode!==null)throw Error('MCP worker exited');try{response=await fetch(mcpOrigin+'/health',{signal:AbortSignal.timeout(1000)});break;}catch{await sleep(250);}}
+  assert.equal(response?.status,404);
+  async function rpc(method,params={}){
+   const r=await fetch(mcpOrigin+'/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+   const raw=await r.text();assert.equal(r.status,200,raw);
+   return r.headers.get('Content-Type')?.includes('text/event-stream')?JSON.parse(raw.split(/\r?\n/).find(x=>x.startsWith('data:')).slice(5)):JSON.parse(raw);
+  }
+  const hello=await rpc('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'local-worker-test',version:'1'}});assert.equal(hello.result.protocolVersion,'2025-11-25');
+  const list=await rpc('tools/list');assert.equal(list.result.tools.length,3);
+  const skills=await rpc('skills/list');assert.equal(skills.result.skills.length,4);
+  const read=await rpc('resources/read',{uri:'skill://find-tech-events/SKILL.md'});assert.match(read.result.contents[0].text,/name: find-tech-events/);
+  const search=()=>rpc('tools/call',{name:'search_events',arguments:{tag:'go'}});
+  for(let i=0;i<2;i++){const hit=await search();assert.equal(hit.result.structuredContent.events[0].slug,visible.slug);}
+  const exhausted=await search();assert.equal(exhausted.result.isError,true);assert.match(exhausted.result.structuredContent.error,/budget exhausted/);
+  console.log('Local MCP Worker HTTP, real D1, bundled Skills and global Durable Object admission passed.');
+ }catch(e){console.error(logs);throw e;}
 }finally{try{await stopServer();await proxy?.dispose();}finally{try{if(pagesRoot)await rm(pagesRoot,{recursive:true,force:true});}finally{await rm(persist,{recursive:true,force:true});}}}

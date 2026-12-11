@@ -42,8 +42,20 @@ export function instant(raw,label,required=false) {
   const at=Date.parse(s);if(!Number.isFinite(at))fail(label+'が不正です');
   return {original:s,utc:new Date(at).toISOString()};
 }
+// A program belongs to the immutable event revision, not the current draft.
+function programs(raw){
+ if(raw==null)return [];
+ if(!Array.isArray(raw)||raw.length>8)fail('支援制度は最大8件です');
+ const seen=new Set();
+ return raw.map(p=>{
+  if(!p||typeof p!=='object'||Array.isArray(p)||typeof p.id!=='string'||!(/^[a-z0-9][a-z0-9-]{0,39}$/).test(p.id??'')||seen.has(p.id))fail('支援制度IDが不正です');
+  seen.add(p.id);
+  const deadline=instant(p.deadline,'支援制度応募期限');
+  return {id:p.id,name:string(p.name,'支援制度名',120,true),provider:string(p.provider,'提供者',120),url:officialUrl(p.url),deadline:deadline?.original??null,deadline_at:deadline?.utc??null,eligibility:string(p.eligibility,'支援対象',500),benefits:string(p.benefits,'支援内容',500),travel_support:choice(p.travel_support,AXES.travel_support,'交通費支援','unknown'),lodging_support:choice(p.lodging_support,AXES.lodging_support,'宿泊費支援','unknown'),ticket_support:choice(p.ticket_support,AXES.ticket_support,'参加費支援','unknown'),vocational_eligible:choice(p.vocational_eligible,AXES.vocational_eligible,'専門学生の支援資格','unknown')};
+ });
+}
 export function validateEvent(input) {
-  if(!input||typeof input!=='object')fail('入力が不正です');
+  if(!input||typeof input!=='object'||Array.isArray(input))fail('入力が不正です');
   const name=string(input.name,'イベント名',150,true);
   const url=officialUrl(input.url);
   const start=instant(input.start,'開催日時',true);
@@ -52,9 +64,10 @@ export function validateEvent(input) {
   const supportDeadline=instant(input.support_deadline,'学生支援期限');
   if(end&&end.utc<start.utc)fail('終了日時が開始日時より前です');
   const support=choice(input.support,['yes','no','unknown'],'学生支援','unknown');
+  const scholarship_programs=programs(input.scholarship_programs);if(scholarship_programs.length&&support!=='yes')fail('支援制度と支援有無が矛盾しています');
   const supportDetails=string(input.support_details,'学生支援の条件・内容',500);
   const supportUrl=officialUrl(input.support_url,false);
-  if(support==='yes'&&!supportUrl)fail('学生支援ありの場合は公式支援URLが必要です');
+  if(support==='yes'&&!supportUrl&&!scholarship_programs.length)fail('学生支援ありの場合は公式支援URLが必要です');
   if(support==='no'&&(supportDeadline||supportDetails||supportUrl))fail('支援なしと支援情報が矛盾しています');
   const format=choice(input.format,FORMATS,'開催形式');
   const location=string(input.location,'開催地域・会場',150);
@@ -79,7 +92,7 @@ export function validateEvent(input) {
     description:string(input.description,'独自の紹介文',600),
     event_status:choice(input.event_status,STATUSES,'開催状況','scheduled'),
     registration:choice(input.registration,['open','closed','unknown'],'募集状況','unknown'),
-    support,support_details:supportDetails,support_url:supportUrl,
+    support,scholarship_programs,support_details:supportDetails,support_url:supportUrl,
     support_deadline:supportDeadline?.original??null,support_deadline_at:supportDeadline?.utc??null
   };
 }
@@ -98,8 +111,9 @@ export function registrationStatus(e,now=Date.now()) {
 }
 export function supportStatus(e,now=Date.now()){
   if(e.support!=='yes')return e.support==='no'?'none':'unknown';
-  if(e.event_status==='cancelled'||e.event_status==='completed'||e.event_status==='postponed'||Date.parse(e.end_at??e.start_at)<=now||(e.support_deadline_at&&Date.parse(e.support_deadline_at)<=now))return 'closed';
-  return e.support_deadline_at?'deadline_future':'unknown';
+  if(e.event_status==='cancelled'||e.event_status==='completed'||e.event_status==='postponed'||Date.parse(e.end_at??e.start_at)<=now )return 'closed';
+  if(e.scholarship_programs?.length){if(e.scholarship_programs.some(p=>p.deadline_at&&Date.parse(p.deadline_at)>now))return 'deadline_future';return e.scholarship_programs.some(p=>!p.deadline_at)?'unknown':'closed';}
+  if(e.support_deadline_at&&Date.parse(e.support_deadline_at)<=now)return 'closed';return e.support_deadline_at?'deadline_future':'unknown';
 }
 export function transitionAllowed(action,state,hasPublished) {
   if(action==='approve'||action==='reject')return state==='REVIEW';
@@ -111,5 +125,5 @@ export function eventPhase(e,now=Date.now()){if(['cancelled','postponed','comple
 export function publicEvent(row,now=Date.now()){
   if(!row||!validSlug(row.slug))throw Error('invalid public row');
   const e=validateEvent(JSON.parse(row.payload));
-  return {...e,slug:row.slug,verified_at:e.source_checked_at,published_at:row.published_at,first_published_at:row.first_published_at??row.published_at,event_phase:eventPhase(e,now),revision:row.published_version??null,stale:!Number.isFinite(Date.parse(e.source_checked_at))||now-Date.parse(e.source_checked_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
+  return {...e,scholarship_recheck_required:Boolean(row.scholarship_recheck_required),event_recheck_required:Boolean(row.event_recheck_required),slug:row.slug,verified_at:e.source_checked_at,published_at:row.published_at,first_published_at:row.first_published_at??row.published_at,event_phase:eventPhase(e,now),revision:row.published_version??null,stale:!Number.isFinite(Date.parse(e.source_checked_at))||now-Date.parse(e.source_checked_at)>14*86400000,registration_state:registrationStatus(e,now),support_state:supportStatus(e,now)};
 }

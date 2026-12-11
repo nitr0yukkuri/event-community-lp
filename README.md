@@ -6,7 +6,7 @@
 
 [![Discord参加者数（概算・自動更新）](https://raw.githubusercontent.com/nitr0yukkuri/nitr0yukkuri/main/assets/discord-community.svg)](https://discord.gg/ZUzsuH3cuA)
 
-LPから、イベント情報の収集・確認・公開・検索・AIエージェント連携を担う情報プラットフォームへ段階的に発展させています。主な対象は日本国内の技術イベントです。
+公開UIはコミュニティの紹介とDiscordで共有されたイベントに集中します。公式情報を確認・承認したもののみを掲載し、検索・AI連携・運用機能は裏側に分離します。
 
 > 開発中のプロジェクトです。以下の実装済み項目はリポジトリ上の実装を指し、本番稼働や実ユーザーによる検証を意味しません。Discord参加者数はWebサービスの利用者数ではありません。
 
@@ -25,9 +25,9 @@ LPから、イベント情報の収集・確認・公開・検索・AIエージ�
 | Discovery | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理の基盤を実装。自動公開なし |
 | 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。本番データ・公開設定は未整備 |
 | SEO / GEO | メタデータ・sitemap・構造化データ・評価用質問セットの基盤あり。実際の検索順位・AI引用は未検証 |
-| Discord通常投稿からの連携 | 計画中。許諾・Gateway・認可済みアダプター・管理者確認UIが必要 |
-| AI検索 / 特化型モデル | 計画中・研究課題 |
-| MCP / Agent Skills | 計画中 |
+| Discord通常投稿からの連携 | 許諾済みチャンネル向け専用受信Worker・Go Bot連携を実装。実環境での設定と検証は未実施 |
+| AI検索 / 特化型モデル | 日本語ルールベースの条件確認MVP。学習・推論比較は研究課題 |
+| MCP / Agent Skills | 読取専用MCP試験実装（無効）・4つのSkills。公式SDKを固定済み、実クライアント検証・ライセンス確認は残る |
 | 英語対応 / 国際SEO・GEO | 低優先度の将来構想 |
 
 **本番公開の前提:** Cloudflare実リソース、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
@@ -42,9 +42,9 @@ flowchart TD
     D --> E["D1: versioned events / public projection"]
     E --> F["Shared search contract"]
     F --> G["Web catalog / API / RSS / ICS"]
-    F -.-> H["AI query interpreter (planned)"]
-    F -.-> I["Remote MCP (planned)"]
-    I -.-> J["Agent Skills (planned)"]
+    F -.-> H["Rule-based intent preview (experimental)"]
+    F -.-> I["Remote MCP (experimental, disabled)"]
+    I -.-> J["Agent Skills (draft distribution)"]
     G --> K["SEO / GEO discovery"]
     G --> L["Discord invite"]
     K --> L
@@ -81,9 +81,9 @@ flowchart TD
 
 詳細な完了条件は [Issues](https://github.com/nitr0yukkuri/event-community-lp/issues) を参照してください。
 
-### AI search & Event Search Model (planned)
+### AI search & Event Search Model (experimental / research)
 
-自然言語の質問を検証可能な検索条件に変換し、承認済みのイベントDBを検索する構想です。
+自然言語の質問から限定された検索条件をルールで抽出し、確認後に承認済みイベントの通常検索へ移動する試験実装です。未対応条件は確認を求めます。 [ADR](docs/search-intent.md)
 
 例: 「関西で専門学生が応募できる、交通費支援付きのGoのイベント」
 
@@ -92,9 +92,9 @@ flowchart TD
 - 独立評価セット、条件抽出精度、p95レイテンシ、費用、フォールバックを検証する。AI検索の初期性能目標はp95 3秒以下（未測定）。
 - 研究成果の優位性が確認できた場合にのみ独自モデルを本番採用する。
 
-### MCP & Agent Skills (planned)
+### MCP & Agent Skills (experimental)
 
-対応クライアントに同じ公開イベント情報を提供する読み取り専用のRemote MCP Serverを構想しています。
+読み取り専用のRemote MCP Server試験実装を追加。公開接続先は未確認で、公式SDK 2.5.0を採用し、実クライアント互換性の検証前は無効にします。 [MCP ADR](docs/mcp.md)
 
 | Proposed tool | Purpose |
 | --- | --- |
@@ -102,7 +102,7 @@ flowchart TD
 | `search_scholarships` | 学生支援・応募条件検索 |
 | `get_event_details` | 公式出典付きイベント詳細 |
 
-Agent Skillsは `find-tech-events`、`find-student-scholarships`、`find-hackathons`、`find-conference-opportunities` を候補とし、公式情報の確認手順とMCP未接続時の代替手段を提供します。現時点では接続URL・配布物は未公開です。
+Agent Skillsは `find-tech-events`、`find-student-scholarships`、`find-hackathons`、`find-conference-opportunities` の4つを [skills/](skills/README.md) に収録し、公式情報の確認手順とMCP未接続時の代替手段を提供します。実クライアント互換性と配布ライセンスは未確認です。
 
 MCPは既存検索ロジックを再利用し、サーバー側LLMなし・Cloudflare無料枠優先とする方針です。無料運用とクライアント互換性は実測・実機確認が必要です。
 
@@ -141,6 +141,7 @@ npx playwright install chromium
 npm run test:e2e
 npm run check:pages
 npm run check:discovery
+npm run check:mcp
 npm run test:d1
 ```
 
@@ -159,5 +160,5 @@ Cloudflare resources, source permissions, verified invite/domain and dedicated s
 
 ## English overview
 
-Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository includes an experimental Rust/WebGPU landing page and event publishing, discovery and search foundations. AI search, a specialized query-understanding model, remote MCP, Agent Skills, and international discovery are roadmap items, not released features. Japan remains the primary event coverage; broader English support is a lower-priority extension.
+Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository includes an experimental Rust/WebGPU landing page and event publishing, discovery and search foundations. Experimental rule-based query interpretation, remote MCP, and Agent Skills are implemented in this branch but not released; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
 

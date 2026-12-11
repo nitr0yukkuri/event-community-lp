@@ -14,9 +14,17 @@
     "check:pages": "node scripts/check-pages.mjs",
     "check:discovery": "wrangler deploy --dry-run --config workers/discovery/wrangler.example.toml --outdir .wrangler/discovery",
     "test:d1": "node scripts/test-discovery-d1.mjs",
-    "classify:report": "node scripts/classification-report.mjs"
+    "classify:report": "node scripts/classification-report.mjs",
+    "geo:probe": "node scripts/geo-probe.mjs",
+    "check:mcp": "wrangler deploy --dry-run --config workers/mcp/wrangler.example.toml --outdir .wrangler/mcp",
+    "editor": "node scripts/editor.mjs",
+    "check:editor": "wrangler deploy --dry-run --config workers/editor/wrangler.example.toml --outdir .wrangler/editor",
+    "editor:ui": "node scripts/editor-ui.mjs",
+    "perf:probe": "node scripts/perf-probe.mjs",
+    "check:ingress": "wrangler deploy --dry-run --config workers/community-ingress/wrangler.example.toml --outdir .wrangler/ingress"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
     "astro": "5.13.2"
   },
   "devDependencies": {

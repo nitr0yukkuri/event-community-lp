@@ -1,0 +1,29 @@
+{
+  "action": "add",
+  "operationId": "initial-osc-osaka-2027",
+  "event": {
+    "category": "conference",
+    "address_country": "JP",
+    "technical_relevance": "yes",
+    "listing_permission": "unknown",
+    "source_checked_at": null,
+    "registration": "unknown",
+    "public_access": "unknown",
+    "format": "offline",
+    "support": "unknown",
+    "name": "オープンソースカンファレンス2027 Osaka",
+    "url": "https://event.ospn.jp/osc2027-osaka/",
+    "start": "2027-01-30T10:00+09:00",
+    "end": "2027-01-30T17:45+09:00",
+    "location": "大阪産業創造館 3F-4F",
+    "venue_name": "大阪産業創造館",
+    "address_region": "大阪府",
+    "address_locality": "大阪市",
+    "organizer": "オープンソースカンファレンス実行委員会",
+    "fee_kind": "free",
+    "networking": "yes",
+    "tags": [
+      "oss"
+    ]
+  }
+}

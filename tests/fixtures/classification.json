@@ -31,7 +31,8 @@
     "category": "conference",
     "tags": [
       "cloud",
-      "sre"
+      "sre",
+      "kubernetes"
     ]
   },
   {
@@ -39,7 +40,9 @@
     "description": "WebGL とグラフィックス",
     "category": "meetup",
     "tags": [
-      "graphics"
+      "graphics",
+      "webgpu",
+      "webgl"
     ]
   },
   {
@@ -91,7 +94,9 @@
     "description": "生成AI・機械学習",
     "category": "conference",
     "tags": [
-      "ai"
+      "ai",
+      "generative_ai",
+      "machine_learning"
     ]
   },
   {

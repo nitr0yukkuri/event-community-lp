@@ -117,4 +117,4 @@ export async function handle(request,env,ctx,upstream=fetch){
  })());
  return json({type:5,data:{flags:64}});
 }
-export default {fetch:handle,scheduled(_event,env,ctx){ctx.waitUntil(runMaintenance(env).catch(()=>console.warn('publisher_maintenance_failed')));}};
+export default {fetch:handle,scheduled(_event,env,ctx){ctx.waitUntil(runMaintenance(env));}};

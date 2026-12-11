@@ -16,6 +16,7 @@ jobs:
     env:
       PUBLIC_DISCORD_INVITE_CODE: test-invite
       PUBLIC_INDEXABLE: 'false'
+      PUBLIC_CATALOG_ENABLED: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +34,9 @@ jobs:
       - run: npm run test:d1
       - run: npm run check:pages
       - run: npm run check:discovery
+      - run: npm run check:mcp
+      - run: npm run check:editor
+      - run: npm run check:ingress
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Production-config build (synthetic URL; never deployed)

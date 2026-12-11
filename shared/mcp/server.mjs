@@ -1,0 +1,66 @@
+import {skillCatalog} from './skill-catalog.mjs';
+import {admitTool} from './budget.mjs';
+import {createMcpHandler,McpServer,fromJsonSchema} from '@modelcontextprotocol/server';
+import {catalog} from '../catalog/repository.mjs';
+import {siteConfig} from '../../src/lib/seo.mjs';
+import {InputError} from '../catalog/domain.mjs';
+import {tools,validateArgs,project,VERSION,LIMITATIONS} from './contract.mjs';
+const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
+const reply=(body,status=200,extra={})=>Response.json(body,{status,headers:{...headers,...extra}});
+const err=(id,code,message,status=200)=>reply({jsonrpc:'2.0',id,error:{code,message}},status);
+const plain=(status,extra={})=>new Response(null,{status,headers:{...headers,...extra}});
+const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+async function boundedBody(req){
+ const reader=req.body?.getReader();if(!reader)throw Error('body');let total=0;const chunks=[];
+ try{while(true){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>16384){void reader.cancel().catch(()=>{});throw new RangeError('body');}chunks.push(value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(total);let n=0;for(const x of chunks){bytes.set(x,n);n+=x.length;}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+}
+async function withDeadline(fn){let timer;try{return await Promise.race([fn(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),4000);})]);}finally{clearTimeout(timer);}}
+function result(value,error=false){const text=JSON.stringify(value);const payload={content:[{type:'text',text}],structuredContent:value,...(error?{isError:true}:{})};if(new TextEncoder().encode(JSON.stringify(payload)).length>48000)return result({error:'response too large; reduce limit'},true);return payload;}
+export async function executeTool(name,args,db,origin){
+ if(!tools.some(t=>t.name===name))throw new InputError('Unknown tool');
+ const opts=validateArgs(name,args);
+ const c=catalog(db,{communityOnly:true});
+ if(name==='get_event_details'){const e=await c.get(opts.slug);return e&&e.address_country==='JP'?result({event:project(e,origin),changes:await c.changes(e.slug,e.revision),limitations:LIMITATIONS}):result({error:'event not found'},true);}
+ const {page,pageSize,...filters}=opts;
+ const now=Date.now();const events=await c.list({...filters,now});
+ return result({events:events.slice(0,pageSize).map(e=>project(e,origin,filters,now)),page,hasNext:events.length>pageSize&&page<20,truncated:events.length>pageSize&&page===20,limitations:LIMITATIONS});
+}
+export async function handleMcp(req,env){
+ const url=new URL(req.url);const site=siteConfig(env.PUBLIC_SITE_URL,env.PUBLIC_INDEXABLE,env.PUBLIC_DISCORD_INVITE_CODE);
+ if(env.MCP_ENABLED!=='true'||env.MCP_RELEASE_APPROVED!=='true'||env.CATALOG_ENABLED!=='true'||!site.indexable||!env.EVENTS_DB)return plain(404);
+ let host;try{host=new URL(env.MCP_PUBLIC_ORIGIN);if(host.protocol!=='https:'||host.origin!==env.MCP_PUBLIC_ORIGIN||url.origin!==host.origin)return plain(404);}catch{return plain(404);}
+ if(req.headers.has('host')&&req.headers.get('host')!==host.host)return plain(403);
+ if(url.pathname!=='/mcp'||url.search)return plain(404);
+ const origin=req.headers.get('Origin');
+ // Native/server clients generally omit Origin; browser origins require exact opt-in.
+ if(origin!==null&&!String(env.MCP_ALLOWED_ORIGINS??'').split(',').map(x=>x.trim()).filter(Boolean).includes(origin))return plain(403);
+ if(req.method!=='POST')return plain(405,{Allow:'POST'});
+ if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return plain(415);
+ if(req.headers.has('Mcp-Session-Id'))return plain(400);
+ if(!env.MCP_RATE_LIMIT||!env.MCP_CLIENT_LIMIT)return plain(503);
+ try{const ip=req.headers.get('CF-Connecting-IP')??'unknown';const global=await env.MCP_RATE_LIMIT.limit({key:'all'});if(!global.success)return plain(429,{'Retry-After':'60'});if(!(await env.MCP_CLIENT_LIMIT.limit({key:ip})).success)return plain(429,{'Retry-After':'60'});}catch{return plain(503);}
+ if(Number(req.headers.get('content-length'))>16384)return plain(413);
+ let msg;try{msg=await boundedBody(req);}catch(e){return e instanceof RangeError?plain(413):err(null,-32700,'Parse error',400);}
+ if(!object(msg)||msg.jsonrpc!=='2.0'||typeof msg.method!=='string'||msg.params!==undefined&&!object(msg.params))return err(null,-32600,'Invalid request',400);
+ // No long-lived streams, server-initiated actions, or arbitrary methods.
+ const serveSkills=env.MCP_SKILLS_ENABLED==='true'&&env.MCP_SKILLS_LICENSE_APPROVED==='true';
+ if(!['initialize','server/discover','ping','tools/list','tools/call','notifications/initialized','notifications/cancelled',...(serveSkills?['skills/list','resources/read','resources/list']:[])].includes(msg.method))return err(msg.id??null,-32601,'Method not found');
+ if(msg.method==='tools/call'&&(!tools.some(t=>t.name===msg.params?.name)))return err(msg.id??null,-32602,'Unknown tool');
+ let skills;try{if(serveSkills)skills=await skillCatalog();}catch{return plain(503);}
+ const handler=createMcpHandler(()=>{
+  const server=new McpServer({name:'event-share-jp',version:VERSION},{instructions:LIMITATIONS.join(' ')});
+  skills?.attach(server);
+  for(const t of tools)server.registerTool(t.name,{description:t.description,inputSchema:fromJsonSchema(t.inputSchema),annotations:t.annotations},async args=>{
+   const admission=await admitTool(env);if(admission!==204)return result({error:admission===429?'Daily search budget exhausted; retry after UTC midnight':'Search budget unavailable'},true);
+   try{return await withDeadline(()=>executeTool(t.name,args,env.EVENTS_DB,site.url));}
+   catch(e){return result({error:e instanceof InputError?'Invalid arguments':'Catalog unavailable; retry later'},true);}
+  });
+  return server;
+ },{legacy:'stateless',maxRequestBodySize:16384,responseMode:'json',keepAliveMs:0,logger:{debug(){},info(){},warn(){},error(){}}});
+ try{
+  const response=await handler.fetch(req,{parsedBody:msg});
+  const h=new Headers(response.headers);for(const [key,value] of Object.entries(headers))h.set(key,value);
+  return new Response(response.body,{status:response.status,headers:h});
+ }catch{return plain(503);}
+}

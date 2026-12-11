@@ -19,6 +19,6 @@ struct Out { @builtin(position) pos:vec4f, @location(0) uv:vec2f, @location(1) c
 }
 @fragment fn fragment_main(frag:Out)->@location(0) vec4f {
  let d=length(frag.uv);let glow=1.-smoothstep(0.,1.,d);
- let col=mix(vec3f(0.35,0.72,0.45),vec3f(0.82,1.,0.34),frag.cluster/3.);
+ let col=mix(vec3f(0.29,0.36,0.82),vec3f(0.76,0.80,1.),frag.cluster/3.);
  return vec4f(col,glow);
 }
