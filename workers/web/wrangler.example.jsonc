@@ -1,0 +1,17 @@
+{
+  "name": "event-community-web-staging",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-10",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../../dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/events", "/events/*", "/conferences", "/conferences/*", "/hackathons", "/hackathons/*", "/meetups", "/meetups/*", "/scholarships", "/scholarships/*", "/events.ics", "/events.xml", "/sitemap.xml"],
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  "vars": {"CATALOG_ENABLED":"false","PUBLIC_INDEXABLE":"false","PERF_METRICS":"false"},
+  "d1_databases": [{"binding":"EVENTS_DB","database_name":"event-community-catalog-staging","database_id":"00000000-0000-0000-0000-000000000000","migrations_dir":"../publisher/migrations"}],
+  "kv_namespaces": [{"binding":"MEMBERS_KV","id":"00000000000000000000000000000000"}]
+}
