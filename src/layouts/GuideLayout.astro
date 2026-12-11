@@ -1,14 +1,14 @@
 ---
-import { SITE_NAME, siteConfig } from '../lib/seo.mjs';
+import { SITE_NAME, siteConfig, discordInviteCode, discordInviteUrl } from '../lib/seo.mjs';
 const { title, description, path } = Astro.props;
-const code = import.meta.env.PUBLIC_DISCORD_INVITE_CODE || '';
+const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
 const site=siteConfig(import.meta.env.PUBLIC_SITE_URL,import.meta.env.PUBLIC_INDEXABLE,code);
 const canonical=site.url?new URL(path,site.url).href:null;
 const metaTitle=title+' | '+SITE_NAME;
 const extra=canonical?'<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'">':'';
 const image=site.url?new URL('/ogp.png',site.url).href:null;
 const social=image?'<meta property="og:image" content="'+image+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+image+'">':'';
-const invite=/^[A-Za-z0-9-]{2,64}$/.test(code)?'https://discord.gg/'+code:null;
+const invite=discordInviteUrl(code);
 const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
 ---
 <!doctype html>

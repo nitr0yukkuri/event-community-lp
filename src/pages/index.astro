@@ -1,8 +1,8 @@
 ---
 import '../styles/home.css';
-import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, faq } from '../lib/seo.mjs';
-const code = import.meta.env.PUBLIC_DISCORD_INVITE_CODE || '';
-const invite = /^[A-Za-z0-9-]{2,64}$/.test(code) ? 'https://discord.gg/' + code : '';
+import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, faq, discordInviteCode, discordInviteUrl } from '../lib/seo.mjs';
+const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
+const invite = discordInviteUrl(code);
 const seo = siteConfig(import.meta.env.PUBLIC_SITE_URL, import.meta.env.PUBLIC_INDEXABLE, code);
 const schemaJson = seo.indexable ? JSON.stringify(websiteSchema(seo.url)).replaceAll('<', '\\u003c') : '';
 const seoExtras = (seo.url ? '<link rel="canonical" href="'+seo.url+'"><meta property="og:url" content="'+seo.url+'">' : '') + (seo.indexable ? '<script type="application/ld+json">'+schemaJson+'</script>' : '');
