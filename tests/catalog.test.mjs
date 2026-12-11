@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql','0015_community_canonical_identity.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database({syntheticShared=true}={}){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  // Legacy tests use synthetic Discord-shared fixtures. Boundary tests disable this fixture-only trigger.
@@ -553,6 +553,19 @@ test('community public endpoints exclude approved but never shared events and UR
  assert.equal((await detailPage(req(path),env,v.slug)).status,200);assert.equal((await (await listApi(req('/api/events'),env)).json()).events.length,1);
  await c.edit(v.slug,1,{url:'https://events.example.net/another',listing_permission:'yes',source_checked_at:'2025-01-01T10:00+09:00'},context());await approve(c,v.slug,2,context());
  assert.equal((await detailPage(req(path),env,v.slug)).status,404);assert.ok(!(await (await feed(req('/events.ics'),env,'ics')).text()).includes(v.slug));
+ }finally{sqlite.close();}});
+
+test('community matching uses the published revision canonical URL without tracking parameters',async()=>{const {db,sqlite}=database({syntheticShared:false});try{
+ const c=catalog(db),env=envFor(db);
+ const original=fixture({url:'https://events.example.net/conference?utm_source=discord&gclid=tracking'});
+ const v=await c.add(original,context());await approve(c,v.slug,1,context());
+ sqlite.prepare('INSERT INTO community_shared_urls VALUES(?,?)').run('https://events.example.net/conference',new Date().toISOString());
+ assert.equal((await detailApi(req('/api/events/'+v.slug),env,v.slug)).status,200);
+ assert.equal((await (await listApi(req('/api/events'),env)).json()).events.length,1);
+ await c.edit(v.slug,1,{url:'https://events.example.net/other?utm_source=discord',listing_permission:'yes',source_checked_at:'2025-01-01T10:00+09:00'},context());
+ assert.equal((await detailApi(req('/api/events/'+v.slug),env,v.slug)).status,200);
+ await approve(c,v.slug,2,context());
+ assert.equal((await detailApi(req('/api/events/'+v.slug),env,v.slug)).status,404);
  }finally{sqlite.close();}});
 
 import {handleCommunityShare} from '../workers/community-ingress/index.mjs';
