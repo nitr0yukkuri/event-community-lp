@@ -1,6 +1,7 @@
 name = "event-community-member-count"
 main = "index.mjs"
 compatibility_date = "2026-12-09"
+compatibility_flags = ["fetch_redirect_error"]
 workers_dev = false
 preview_urls = false
 
