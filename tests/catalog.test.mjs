@@ -419,6 +419,20 @@ test('natural language preview never silently relaxes unsupported constraints or
  }finally{sqlite.close();}
 });
 
+test('search refinements preserve and expose every active condition',async()=>{
+ const {db,sqlite}=database();try{
+  const c=catalog(db),v=await c.add(fixture({name:'Go勉強会',category:'meetup',tags:['go']}),context());await approve(c,v.slug,1,context());
+  const env=envFor(db),path='/events/?country=JP&category=meetup&prefecture=%E5%A4%A7%E9%98%AA%E5%BA%9C&tag=go&startDate=2090-01-01&endDate=2090-02-01';
+  const html=await (await listPage(req(path),env)).text();
+  for(const [name,value] of [['country','JP'],['category','meetup'],['prefecture','大阪府'],['tag','go'],['startDate','2090-01-01'],['endDate','2090-02-01']])assert.ok(html.includes('name="'+name+'" value="'+value+'"'),name);
+  assert.match(html,/都道府県：大阪府/);assert.match(html,/技術分野：Go/);assert.match(html,/開催日（この日より前）：2090-02-01/);
+  const conference=html.match(/<a[^>]+href="([^"]+)"[^>]*>カンファレンス<\/a>/);assert.ok(conference);const link=new URL(conference[1].replaceAll('&amp;','&'),'https://community.example.net');assert.equal(link.searchParams.get('category'),'conference');assert.equal(link.searchParams.get('prefecture'),'大阪府');assert.equal(link.searchParams.get('tag'),'go');assert.equal(link.searchParams.get('endDate'),'2090-02-01');
+  const empty=await (await listPage(req('/events/?q=not-a-match'),env)).text();assert.match(empty,/この条件に合う掲載イベントはありません/);assert.match(empty,/すべての掲載イベントを見る/);
+  const detail=await (await detailPage(req('/events/'+v.slug+'/'),env,v.slug)).text();assert.match(detail,/募集状況/);assert.match(detail,/参加費<\/dt><dd>未確認/);assert.match(detail,/公式サイトで詳細を確認/);
+  const post=new Request('https://community.example.net/events/ai/',{method:'POST',headers:{Origin:'https://community.example.net','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({query:'大阪でGoの勉強会'})});const preview=await (await naturalSearchPage(post,{...env,NATURAL_SEARCH_ENABLED:'true'})).text();assert.match(preview,/<dt>都道府県<\/dt><dd>大阪府/);assert.match(preview,/<dt>技術分野<\/dt><dd>Go/);
+ }finally{sqlite.close();}
+});
+
 test('scholarship predicates must match the same approved program',async()=>{const {db,sqlite}=database();try{const c=catalog(db);const a={id:'travel',name:'Travel',url:'https://events.example.net/support/travel',travel_support:'yes',vocational_eligible:'no',deadline:'2089-12-20T23:59+09:00'},b={id:'ticket',name:'Ticket',url:'https://events.example.net/support/ticket',travel_support:'no',vocational_eligible:'yes'};const v=await c.add(fixture({scholarship_programs:[a,b],travel_support:'yes',vocational_eligible:'yes'}),context());await approve(c,v.slug,1,context());assert.equal((await c.list({travelSupport:true,vocationalEligible:true})).length,0);assert.equal((await c.list({travelSupport:true})).length,1);await c.edit(v.slug,1,fixture({scholarship_programs:[{...a,vocational_eligible:'yes'},b]}),context());assert.equal((await c.list({travelSupport:true,vocationalEligible:true})).length,0);await approve(c,v.slug,2,context());assert.equal((await c.list({travelSupport:true,vocationalEligible:true,support:'deadline_future'})).length,1);await c.emergencyUnpublish(v.slug,context());assert.equal((await c.list({travelSupport:true})).length,0);}finally{sqlite.close();}});
 
 test('program IDs must be strings, unique and tied to their own official URL',()=>{const p={name:'Program',url:'https://events.example.net/support'};for(const ids of [[123],['123',123],[['travel']],['travel','travel']])assert.throws(()=>validateEvent(fixture({scholarship_programs:ids.map(id=>({...p,id}))})),InputError);assert.equal(validateEvent(fixture({support_url:null,scholarship_programs:[{...p,id:'travel'}]})).scholarship_programs.length,1);});
