@@ -67,26 +67,3 @@ jobs:
         with:
           name: wasm-build
           path: public/wasm/
-
-  gpu-browser:
-    if: github.event_name == 'workflow_dispatch'
-    needs: graphics
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      GPU_TEST: '1'
-      PUBLIC_DISCORD_INVITE_CODE: test-invite
-      PUBLIC_INDEXABLE: 'false'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci --no-audit --no-fund
-      - uses: actions/download-artifact@v4
-        with:
-          name: wasm-build
-          path: public/wasm
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --grep 'GPU worker initializes'

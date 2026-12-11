@@ -1,5 +1,7 @@
 # Experimental Graphics Architecture
 
+This document describes the retained graphics experiment. The current homepage no longer starts the renderer or displays the dated member-count snapshot.
+
 ## Context and decisions
 This LP must first communicate the value of the community and provide an invitation link. Rendering is optional. No React or Three.js. Astro emits static HTML; the canvas and count are isolated progressive enhancements (island-style, without a framework hydration runtime). Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. No per-frame readback.
 
@@ -25,4 +27,4 @@ flowchart LR
 - Security: configured invite code is public, validated as a path segment; fixed Discord API origin; redirects disabled; no user-supplied proxy target. Failures retain last good snapshot.
 
 ## Graphics lifecycle hardening
-The renderer waits for the first submitted GPU work to complete, registers uncaptured-error and device-loss callbacks, and reports transient surface misses separately. Canvas is recreated when stopping, enabling reduced-motion and BFCache restoration without reusing a transferred canvas. Persistent GPU failures retain static content. A manually dispatched GPU CI job consumes the WASM artifact; browser GPU and real-device performance must still be verified. The animation is procedural GPU particle motion, not a physical simulation.
+The renderer waits for the first submitted GPU work to complete, registers uncaptured-error and device-loss callbacks, and reports transient surface misses separately. Canvas is recreated when stopping, enabling reduced-motion and BFCache restoration without reusing a transferred canvas. Persistent GPU failures retain static content. The renderer is not currently mounted on the homepage; browser GPU and real-device performance remain unverified. The animation is procedural GPU particle motion, not a physical simulation.
