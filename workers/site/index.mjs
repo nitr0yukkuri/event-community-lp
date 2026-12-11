@@ -7,7 +7,9 @@ const unavailable = () => Response.json({error:'snapshot unavailable'},{status:5
 export async function members(request, upstream=fetch, now=Date.now()){
  if(request.method!=='GET')return Response.json({error:'method not allowed'},{status:405,headers:{...headers,Allow:'GET','Cache-Control':'no-store'}});
  try{
-  const response=await upstream(SOURCE,{redirect:'error',signal:AbortSignal.timeout(3000),cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':300,'300-599':0}}});
+  // Workers before compatibility date 2026-12-22 do not support redirect:'error'.
+  // Manual mode preserves the no-redirect policy; non-2xx responses fail closed.
+  const response=await upstream(SOURCE,{redirect:'manual',signal:AbortSignal.timeout(3000),cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':300,'300-599':0}}});
   if(!response.ok)return unavailable();
   const raw=await response.json();
   // The initial operator observation is not an API-verified measurement.
