@@ -675,3 +675,33 @@ test('lodging support filters the same approved program across search, API, UI a
   await c.emergencyUnpublish(split.slug,context());assert.equal((await c.list({lodgingSupport:true})).length,0);
  }finally{sqlite.close();}
 });
+
+
+// Exercise the official SDK's HTTP transport and Skills verifier against the
+// actual handler using an in-memory database. No network or real records.
+test('official MCP client interoperates with catalog and verifies all Skills', async () => {
+ const {Client,StreamableHTTPClientTransport}=await import('@modelcontextprotocol/client');
+ const {SkillsClient}=await import('@modelcontextprotocol/client/ext/skills');
+ const {db,sqlite}=database();
+ const limiter={limit:async()=>({success:true})};
+ const env={...envFor(db),MCP_ENABLED:'true',MCP_RELEASE_APPROVED:'true',MCP_SKILLS_ENABLED:'true',MCP_SKILLS_LICENSE_APPROVED:'true',MCP_DAILY_TOOL_LIMIT:'100',MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:204})})},MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
+ const transport=new StreamableHTTPClientTransport(new URL('https://mcp.example.net/mcp'),{fetch:(input,init)=>handleMcp(new Request(input,init),env)});
+ const client=new Client({name:'event-community-interop-test',version:'1.0.0'});
+ try{
+  const c=catalog(db),v=await c.add(fixture(),context());
+  await client.connect(transport);
+  assert.deepEqual((await client.listTools()).tools.map(t=>t.name).sort(),['get_event_details','search_events','search_scholarships']);
+  const search=()=>client.callTool({name:'search_events',arguments:{}});
+  assert.equal((await search()).structuredContent.events.length,0);
+  await approve(c,v.slug,1,context());
+  const published=await search();assert.equal(published.structuredContent.events.length,1);
+  assert.equal(published.structuredContent.events[0].canonical_url,'https://community.example.net/events/'+v.slug+'/');
+  const skills=new SkillsClient(client);assert.equal(skills.supported,true);
+  const listing=await skills.list();assert.equal(listing.skills.length,4);assert.equal(listing.invalid.length,0);
+  for(const skill of listing.skills){
+   const manifest=await skills.read(skill);assert.equal(manifest.verified,true);assert.ok(manifest.body);
+   const contract=await skills.read(skill,'references/search-contract.md');assert.equal(contract.verified,true);assert.match(contract.text,/search_events/);
+  }
+  await c.emergencyUnpublish(v.slug,context());assert.equal((await search()).structuredContent.events.length,0);
+ }finally{await client.close();sqlite.close();}
+});
