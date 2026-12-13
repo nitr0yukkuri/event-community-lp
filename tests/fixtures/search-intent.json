@@ -1,0 +1,125 @@
+[
+  [
+    "関西でGoの勉強会探して",
+    "ready",
+    {
+      "category": "meetup",
+      "region": "kansai",
+      "tag": "go"
+    }
+  ],
+  [
+    "来週大阪でGoの勉強会",
+    "ready",
+    {
+      "category": "meetup",
+      "prefecture": "大阪府",
+      "tag": "go",
+      "startDate": "2026-12-14",
+      "endDate": "2026-12-21"
+    }
+  ],
+  [
+    "交通費支援ありのカンファレンス",
+    "ready",
+    {
+      "category": "conference",
+      "travelSupport": true
+    }
+  ],
+  [
+    "学生向けハッカソン",
+    "ready",
+    {
+      "category": "hackathon",
+      "audience": "student"
+    }
+  ],
+  [
+    "専門学生の支援対象のカンファレンス",
+    "ready",
+    {
+      "category": "conference",
+      "vocationalEligible": true
+    }
+  ],
+  [
+    "学生だけのハッカソン",
+    "clarify"
+  ],
+  [
+    "学生限定のハッカソン",
+    "clarify"
+  ],
+  [
+    "Go以外の勉強会",
+    "clarify"
+  ],
+  [
+    "GoまたはRustの勉強会",
+    "clarify"
+  ],
+  [
+    "懇親会無料のイベント",
+    "clarify"
+  ],
+  [
+    "東京でLT登壇",
+    "clarify"
+  ],
+  [
+    "来月のイベント",
+    "clarify"
+  ],
+  [
+    "東京と大阪の勉強会",
+    "clarify"
+  ],
+  [
+    "ハッカソンかカンファレンス",
+    "clarify"
+  ],
+  [
+    "京都でKotlinの勉強会",
+    "ready",
+    {
+      "category": "meetup",
+      "prefecture": "京都府",
+      "tag": "kotlin"
+    }
+  ],
+  [
+    "無料のオンライン勉強会",
+    "ready",
+    {
+      "category": "meetup",
+      "format": "online",
+      "fee": "free"
+    }
+  ],
+  [
+    "支援額2万円のイベント",
+    "clarify"
+  ],
+  [
+    "明日無料の勉強会",
+    "ready",
+    {
+      "category": "meetup",
+      "fee": "free",
+      "startDate": "2026-12-11",
+      "endDate": "2026-12-12"
+    }
+  ],
+  [
+    "学生支援期限前のイベント",
+    "ready",
+    {
+      "support": "deadline_future"
+    }
+  ],
+  [
+    "秘密のイベント",
+    "clarify"
+  ]
+]

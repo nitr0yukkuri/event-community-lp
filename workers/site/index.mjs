@@ -1,28 +1,28 @@
-import {readSnapshot} from '../../shared/member-snapshot.mjs';
-
-export const SOURCE = 'https://raw.githubusercontent.com/nitr0yukkuri/nitr0yukkuri/main/assets/discord-community.json';
-const headers = {'X-Content-Type-Options':'nosniff'};
-const unavailable = () => Response.json({error:'snapshot unavailable'},{status:503,headers:{...headers,'Cache-Control':'no-store'}});
-
-export async function members(request, upstream=fetch, now=Date.now()){
- if(request.method!=='GET')return Response.json({error:'method not allowed'},{status:405,headers:{...headers,Allow:'GET','Cache-Control':'no-store'}});
- try{
-  // Workers before compatibility date 2026-12-22 do not support redirect:'error'.
-  // Manual mode preserves the no-redirect policy; non-2xx responses fail closed.
-  const response=await upstream(SOURCE,{redirect:'manual',signal:AbortSignal.timeout(3000),cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':300,'300-599':0}}});
-  if(!response.ok)return unavailable();
-  const raw=await response.json();
-  // The initial operator observation is not an API-verified measurement.
-  if(raw?.source!=='discord')return unavailable();
-  const data=readSnapshot(raw,now);
-  if(!data)return unavailable();
-  return Response.json(data,{headers:{...headers,'Cache-Control':'public, max-age=60, s-maxage=300'}});
- }catch{return unavailable();}
+import {listPage,detailPage,listApi,detailApi,summaryApi,sitemapResponse,naturalSearchPage,scholarshipReportPage} from '../../shared/site/catalog-web.mjs';
+import {feed} from '../../shared/site/catalog-feeds.mjs';
+import {memberSnapshotResponse} from '../../shared/site/member-response.mjs';
+const categoryPaths={'/conferences':{category:'conference'},'/hackathons':{category:'hackathon'},'/meetups':{category:'meetup'},'/scholarships':{support:true},'/events/kansai':{region:'kansai'},'/events/online':{format:'online'}};
+const unavailable=(code=404)=>new Response('Not found',{status:code,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
+export async function handleSite(request,env){
+ const u=new URL(request.url),path=u.pathname.replace(/\/+$/,'')||'/';
+ if(path==='/events/ai'&&request.method==='POST')return naturalSearchPage(request,env);
+ if(request.method!=='GET'&&request.method!=='HEAD')return unavailable(405);
+ // Preserve asset handling, including static sitemap when catalog is disabled.
+ const get=request.method==='HEAD'?new Request(request.url,{method:'GET',headers:request.headers}):request;
+ let response;
+ if(path==='/api/members')response=await memberSnapshotResponse(env);
+ else if(path==='/api/events/summary')response=await summaryApi(get,env);
+ else if(path==='/api/events')response=await listApi(get,env);
+ else if(path.startsWith('/api/events/'))response=await detailApi(get,env,path.slice('/api/events/'.length));
+ else if(path==='/events')response=await listPage(get,env);
+ else if(path==='/events/ai')response=await naturalSearchPage(get,env);
+ else if(path==='/scholarships/report')response=await scholarshipReportPage(get,env);
+ else if(Object.hasOwn(categoryPaths,path))response=await listPage(get,env,categoryPaths[path]);
+ else if(path.startsWith('/events/'))response=await detailPage(get,env,path.slice('/events/'.length));
+ else if(path==='/events.xml'||path==='/events.ics')response=await feed(get,env,path.endsWith('.ics')?'ics':'rss');
+ else if(path==='/sitemap.xml')response=await sitemapResponse(get,env,()=>env.ASSETS.fetch(get));
+ else if(path.startsWith('/api/'))response=unavailable();
+ else return env.ASSETS.fetch(request);
+ return request.method==='HEAD'?new Response(null,{status:response.status,headers:response.headers}):response;
 }
-
-export default {
- async fetch(request,env){
-  if(new URL(request.url).pathname==='/api/members')return members(request);
-  return env.ASSETS.fetch(request);
- }
-};
+export default {fetch:handleSite};

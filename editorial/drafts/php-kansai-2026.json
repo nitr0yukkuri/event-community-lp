@@ -1,0 +1,30 @@
+{
+  "action": "add",
+  "operationId": "initial-php-kansai-2026",
+  "event": {
+    "category": "conference",
+    "address_country": "JP",
+    "technical_relevance": "yes",
+    "listing_permission": "unknown",
+    "source_checked_at": null,
+    "registration": "unknown",
+    "public_access": "unknown",
+    "name": "PHPカンファレンス関西2026",
+    "url": "https://2026.kphpug.jp/",
+    "start": "2027-01-16T10:00+09:00",
+    "end": "2027-01-16T17:30+09:00",
+    "format": "offline",
+    "location": "京都リサーチパーク 4号館",
+    "venue_name": "京都リサーチパーク 4号館",
+    "address_region": "京都府",
+    "address_locality": "京都市",
+    "street_address": "下京区中堂寺粟田町93",
+    "postal_code": "600-8815",
+    "fee_kind": "paid",
+    "fee": "通常2,000円・お誘い1,500円",
+    "tags": [
+      "php"
+    ],
+    "support": "unknown"
+  }
+}

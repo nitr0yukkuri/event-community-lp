@@ -1,0 +1,41 @@
+{
+  "action": "add",
+  "operationId": "initial-janog59",
+  "event": {
+    "category": "conference",
+    "address_country": "JP",
+    "technical_relevance": "yes",
+    "listing_permission": "unknown",
+    "source_checked_at": null,
+    "registration": "unknown",
+    "public_access": "unknown",
+    "name": "JANOG59 Meeting in Fukui",
+    "url": "https://www.janog.gr.jp/meeting/janog59/",
+    "start": "2027-01-20T10:00+09:00",
+    "end": "2027-01-22T18:00+09:00",
+    "format": "hybrid",
+    "location": "福井市体育館・フェニックス・プラザ",
+    "address_region": "福井県",
+    "address_locality": "福井市",
+    "networking": "yes",
+    "tags": [
+      "network"
+    ],
+    "support": "yes",
+    "scholarship_programs": [
+      {
+        "id": "ipnx-youth",
+        "name": "若者支援プログラム",
+        "provider": "一般社団法人IPネクスト育成協会",
+        "url": "https://www.janog.gr.jp/meeting/janog59/wakamono/",
+        "deadline": "2026-11-11T18:00+09:00",
+        "eligibility": "18歳以上30歳未満の学生（専修学校含む）。会場までの通いが困難な者。",
+        "benefits": "交通・宿泊・懇親会費用。原則パックツアー、領収書による後日精算。参加後レポート。",
+        "travel_support": "yes",
+        "lodging_support": "yes",
+        "ticket_support": "unknown",
+        "vocational_eligible": "yes"
+      }
+    ]
+  }
+}

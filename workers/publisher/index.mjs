@@ -1,7 +1,7 @@
 import {catalog} from '../../shared/catalog/repository.mjs';
 import {InputError,officialUrl} from '../../shared/catalog/domain.mjs';
 import {runMaintenance} from './maintenance.mjs';
-import {fetchOfficial,extractCandidates} from './sources.mjs';
+import {fetchOfficial,extractCandidates} from '../../shared/sources/official.mjs';
 import {parseCommand} from './commands.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const ephemeral=content=>({type:4,data:{content,flags:64,allowed_mentions:{parse:[]}}});
@@ -117,4 +117,4 @@ export async function handle(request,env,ctx,upstream=fetch){
  })());
  return json({type:5,data:{flags:64}});
 }
-export default {fetch:handle,scheduled(_event,env,ctx){ctx.waitUntil(runMaintenance(env).catch(()=>console.warn('publisher_maintenance_failed')));}};
+export default {fetch:handle,scheduled(_event,env,ctx){ctx.waitUntil(runMaintenance(env));}};

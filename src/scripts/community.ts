@@ -2,10 +2,8 @@ const visual = document.querySelector<HTMLElement>('#visual')!;
 let canvas = document.querySelector<HTMLCanvasElement>('#particles')!;
 const countNode = document.querySelector<HTMLElement>('#member-count')!;
 const countLabel = document.querySelector<HTMLElement>('#count-label')!;
-const rendererLabel = document.querySelector<HTMLElement>('#renderer-label')!;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let count = Number(countNode.textContent)||0;
-let observedAt = Date.parse(countNode.dataset.updatedAt || '') || 0;
 let worker: Worker | undefined;
 let observer: ResizeObserver | undefined;
 let startup: ReturnType<typeof setTimeout> | undefined;
@@ -20,7 +18,7 @@ function stop(permanent=false) {
   clearTimeout(startup); clearTimeout(deferred); deferred=undefined;
   observer?.disconnect(); observer=undefined; worker?.terminate(); worker=undefined;
   if(transferred){const replacement=canvas.cloneNode(false) as HTMLCanvasElement;canvas.replaceWith(replacement);canvas=replacement;transferred=false;}
-  visual.dataset.renderer = 'static'; rendererLabel.textContent = 'STATIC / FALLBACK';
+  visual.dataset.renderer = 'static';
 }
 function size() {
   const rect = visual.getBoundingClientRect();
@@ -46,7 +44,7 @@ function startRenderer() {
     visual.dataset.renderer='starting';
     w.onmessage=({data})=>{
       if(worker!==w)return;
-      if(data.type==='ready'){clearTimeout(startup);visual.dataset.renderer='webgpu';rendererLabel.textContent='RUST / WGPU / WEBGPU';pause();}
+      if(data.type==='ready'){clearTimeout(startup);visual.dataset.renderer='webgpu';pause();}
       if(data.type==='error')stop(true);
     };
     w.onerror=()=>{if(worker===w)stop(true);};
@@ -71,10 +69,6 @@ async function refreshCount(){
     if(!response.ok)return;
     const data=await response.json();
     if(!Number.isSafeInteger(data.count)||data.count<0||data.count>100000000||typeof data.updatedAt!=='string'||!Number.isFinite(Date.parse(data.updatedAt))||Date.parse(data.updatedAt)>Date.now()+60000)return;
-    const at=Date.parse(data.updatedAt);
-    // A late response or stale upstream cache must not replace a newer observation.
-    if(at<observedAt)return;
-    observedAt=at;
     count=data.count;countNode.textContent=String(count);
     countLabel.textContent=(data.stale?'最終取得：':'概算・取得：')+new Date(data.updatedAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'});
     worker?.postMessage({type:'count',count});

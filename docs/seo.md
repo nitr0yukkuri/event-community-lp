@@ -11,8 +11,8 @@ Do not promise to rank or manufacture pages for every keyword. Build useful cont
 ## Technical SEO
 - Static Astro HTML contains brand, purpose, member snapshot date, categories, FAQ and invitation. Canvas is decorative. No essential text depends on WASM, WebGPU or API success.
 - Title, description, og:site_name, locale, favicon, canonical (configured origin), WebSite JSON-LD (production only). FAQ is plain semantic HTML, not a promise of FAQ rich results. Social raster image remains a follow-up.
-- robots.txt allows crawling so noindex can be read; sitemap lists only canonical indexable production URLs. Unconfigured builds intentionally noindex. Production enablement must follow verified domain and invitation. Cloudflare Pages preview noindex HTTP header must be verified.
-- 404 page prevents default SPA fallback; verify actual HTTP 404 on Pages. Redirect duplicate production origins to canonical URL; do not block CSS/JS/WASM from crawler.
+- robots.txt allows crawling so noindex can be read; sitemap lists only canonical indexable production URLs. Unconfigured builds intentionally noindex. Production enablement must follow verified domain and invitation. Verify noindex headers on Wrangler preview and staging deployments.
+- 404 page prevents default SPA fallback; verify actual HTTP 404 on the Site Worker deployment. Redirect duplicate production origins to canonical URL; do not block CSS/JS/WASM from crawler.
 - Search console ownership, URL inspection, sitemap submission and index status checks after deploy. No index guarantee.
 
 ## Performance
@@ -34,3 +34,21 @@ Track Search Console queries, impressions, clicks, CTR, indexed URLs and communi
 
 ## Publisher expansion
 Static guides and server-rendered approved event pages provide indexable text, direct official source links, and conservative event schema. A deterministic 1200x630 PNG is generated at build and referenced via absolute canonical-origin OGP URLs when configured. Verify actual X/Discord preview in production. See docs/publisher.md and geo/README.md; the 30-question benchmark has no measurements until real deployment.
+
+## GEO editorial layer
+Six evergreen guides and a guide hub provide direct answers, comparison criteria and internal links. Guides are not current event listings and synthetic examples are labelled. The public catalog includes category-specific explanations and visible official source links; no internal field-evidence URLs or candidate data are exposed. BreadcrumbList describes visible guide navigation and event hierarchy; it is not an AI-ranking feature. Keep category indexing opt-in and do not seed fake records. Google official guide: https://developers.google.com/search/docs/fundamentals/ai-optimization-guide
+
+## AI search launch gate and measurement (#13 #14)
+- OpenAI OAI-SearchBot supports search discovery; GPTBot is a separate training preference. Existing robots policy remains unchanged; decide training policy explicitly before launch. https://developers.openai.com/api/docs/bots
+- Check Googlebot, Bingbot, OAI-SearchBot and PerplexityBot in Cloudflare AI Crawl Control, bot policies and WAF. Use verified bot signals or official published IP ranges, not user-agent-only security exemptions. Maintain rate limits and do not expose previews. https://developers.cloudflare.com/ai-crawl-control/features/manage-ai-crawlers/
+- Confirm canonical domain and redirects, noindex headers for preview and unpublished records, sitemap and real crawler HTTP responses. The operator diagnostic is not proof of indexing. No Cloudflare account settings have been changed.
+- Verify Google Search Console ownership and its generative AI inclusion/performance settings where available. Verify Bing Webmaster Tools ownership and AI Performance citations. https://blogs.bing.com/webmaster/2026/2/Introducing-AI-Performance-in-Bing-Webmaster-Tools-Public-Preview/
+- GEO experiment validation now separates model, region, language, search setting and experiment; exact-origin citations, repeated trial deduplication, question-level averaging and factual error evaluation. No measurements until launch.
+- Do not add llms.txt or special markup merely to claim AI optimization; prioritize useful publicly verified content and crawlability. No ranking or citation guarantee.
+
+## First-hand and primary source editorial evidence
+The student support guide includes dated closed recruitment examples from SRE Kaigi and ABEMA, and an official CloudNative Days student LT record. They are editorial comparisons, not current open listings; no automatic D1 seeding or approval bypass. The organizer's published Qiita article and official session page are linked. After a verified canonical site is launched, the article author may add a relevant reference to the matching guide/catalog. No external article or profile edited and no backlink claimed. See docs/launch-distribution.md.
+
+The GEO probe now detects nonempty Disallow directives, missing/duplicate/foreign sitemap URLs, canonical mismatch and targeted noindex. Dynamic page checks are sampled, not exhaustive. No live probe or index measurement until canonical launch.
+
+Experimental scholarship report (/scholarships/report/) summarizes a single SQL snapshot of currently approved JP events and individual programs, with separate denominators, unknown counts and timestamp. No fake statistics, no national representativeness claim. SCHOLARSHIP_REPORT_ENABLED is off by default; page remains noindex and is not in sitemap until editorial/index review. Requires real published data before launch.

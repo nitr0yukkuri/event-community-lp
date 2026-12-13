@@ -1,0 +1,38 @@
+name = "event-share-mcp-local-test"
+main = "mcp-local-worker.mjs"
+compatibility_date = "2026-12-09"
+workers_dev = false
+preview_urls = false
+[vars]
+MCP_ENABLED = "true"
+MCP_RELEASE_APPROVED = "true"
+MCP_SKILLS_ENABLED = "true"
+MCP_SKILLS_LICENSE_APPROVED = "true"
+MCP_DAILY_TOOL_LIMIT = "2"
+CATALOG_ENABLED = "true"
+PUBLIC_INDEXABLE = "true"
+PUBLIC_SITE_URL = "https://community.example.net/"
+PUBLIC_DISCORD_INVITE_CODE = "test-invite"
+MCP_PUBLIC_ORIGIN = "https://mcp.example.net"
+[[d1_databases]]
+binding = "EVENTS_DB"
+database_name = "event-community-catalog"
+database_id = "00000000-0000-0000-0000-000000000000"
+[[ratelimits]]
+name = "MCP_RATE_LIMIT"
+namespace_id = "73001"
+[ratelimits.simple]
+limit = 60
+period = 60
+[[ratelimits]]
+name = "MCP_CLIENT_LIMIT"
+namespace_id = "73002"
+[ratelimits.simple]
+limit = 15
+period = 60
+[[durable_objects.bindings]]
+name = "MCP_BUDGET"
+class_name = "McpBudget"
+[[migrations]]
+tag = "mcp-budget-v1"
+new_sqlite_classes = ["McpBudget"]

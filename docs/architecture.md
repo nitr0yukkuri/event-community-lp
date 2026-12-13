@@ -1,28 +1,78 @@
-# Experimental Graphics Architecture
+# System architecture
 
-## Context and decisions
-This LP must first communicate the value of the community and provide an invitation link. Rendering is optional. No React or Three.js. Astro emits static HTML; the canvas and count are isolated progressive enhancements (island-style, without a framework hydration runtime). Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. No per-frame readback.
+## Runtime and data flow
+
+The production web entry point is the root Wrangler Worker using Workers Static Assets. Astro builds the static LP into `dist`; `workers/site/index.mjs` serves the assets and routes catalog requests to site adapters. Cloudflare Pages Functions under `functions/` are compatibility adapters for local/legacy checks, not a production deployment target.
+
+```mermaid
+flowchart TD
+    Browser[Browser] --> Assets[Astro static assets]
+    Browser --> Site[Workers Static Assets / Site Worker]
+    Site --> SiteAdapters[shared/site]
+    SiteAdapters --> CatalogRepo[shared/catalog repository]
+    CatalogRepo --> D1[(Catalog D1)]
+    Discord[Discord interaction] --> Publisher[Publisher Worker]
+    Publisher --> CatalogRepo
+    Editor[Private editorial Worker] --> CatalogRepo
+    Bridge[Opt-in Discord bridge] --> Ingress[Community ingress Worker]
+    Ingress --> Discovery[Discovery service and scheduled Worker]
+    Discovery --> D1
+    MCP[MCP Worker, disabled by default] -. read-only .-> CatalogRepo
+    MemberCron[Member-count scheduled Worker] --> InviteAPI[Discord invite API]
+    MemberCron --> KV[(Member snapshot KV)]
+    Site --> KV
+```
+
+The diagram describes code paths, not proof that production credentials, Discord permissions, or source agreements have been configured. Catalog, indexing, natural search, MCP, Publisher, Discovery, Editor, and community ingress remain independently gated. Keep production flags disabled until the release checks in [deployment](deployment.md) are complete.
+
+## Component ownership
+
+| Component | Responsibility | Data access |
+| --- | --- | --- |
+| Astro `src/` | Static pages and build-time routes | No runtime database access |
+| `workers/site` | Static asset fallback and public HTTP route dispatch | Reads through catalog repository; reads member snapshot from KV |
+| `shared/site` | Site configuration, HTML rendering, catalog pages, feeds, member response | Calls catalog repository or snapshot model |
+| `shared/catalog` | Event validation, review rules, repository operations and public projections | Owns catalog data behavior |
+| `shared/discovery` | Candidate lifecycle and bounded extraction workflow | Discovery tables in catalog D1 |
+| Publisher / Editor Workers | Authenticated editorial commands and review operations | Shared catalog repository and D1 |
+| Community ingress Worker | Authenticated, rate-limited event URL sharing | Discovery service and community-sharing table |
+| MCP Worker | Read-only search tools and budget enforcement | Shared catalog repository; disabled by default |
+| Member-count Worker | Scheduled aggregate invite-count refresh | Discord public invite API and member KV |
+| `migrations/` | Canonical D1 schema history used by all catalog consumers | One ordered migration stream |
+
+## Dependency rules
+
+- Runtime adapters (`workers/`, `functions/`, Astro pages) may depend on `shared/` modules. Shared domain and source modules must not import from a Worker, Pages adapter, or Astro `src/` directory.
+- `shared/catalog/domain.mjs` owns event facts and constraints, including geography. Search request contracts may reuse those rules, not own persistence invariants.
+- Site presentation and HTTP responses live under `shared/site/`. Feed handlers use site configuration directly and do not import the catalog page router.
+- Official-source fetching and JSON-LD extraction live under `shared/sources/`; Publisher and Discovery are peers that reuse the same bounded utility.
+- `migrations/` is the schema source of truth. Every Worker binding that applies migrations points to this directory. Apply migrations once per environment before deploying code that depends on them.
+- Capabilities are constructed by trusted adapters after identity checks. Never take capability claims from request bodies. The public Site Worker has no catalog write route.
+
+## Deployment boundaries
+
+The root `wrangler.jsonc` is the production Site Worker config. `workers/site/wrangler.example.jsonc` is a staging example with placeholder IDs. Publisher, Editor, Discovery, community ingress, MCP, and member-count are separate Worker deployments with independent bindings and enable flags, but catalog-facing services share one D1 schema. Schema changes therefore require a coordinated, backward-compatible rollout across those consumers.
+
+Pages compatibility adapters remain under `functions/` only to preserve the older route integration. `npm run check:pages-compat` checks that adapter bundle; `npm run test:d1` exercises the current Site Worker and Static Assets route path.
+
+## Experimental graphics
+
+The GPU renderer is a retained experiment and is not mounted on the homepage. The public page remains static HTML without a decorative WebGPU runtime. No React or Three.js. Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. No per-frame readback.
 
 ```mermaid
 flowchart LR
- A[Astro static HTML / Pages] --> B[Main thread: DOM and visibility]
- B -->|transfer canvas, resize, pause, count| C[Dedicated Worker]
- C --> D[Rust / WASM / wgpu]
- D --> E[WGSL compute + render]
- F[Cloudflare scheduled Worker] --> G[Discord public invite API]
- F --> H[KV snapshot]
- A --> I[Pages Function /api/members]
- I --> H
+    A[Astro static HTML] --> B[Main thread: DOM and visibility]
+    B -->|transfer canvas, resize, pause| C[Dedicated Worker]
+    C --> D[Rust / WASM / wgpu]
+    D --> E[WGSL compute and render]
 ```
 
-## Quality trade-offs
-- Availability: no JS/GPU/network must not block the static LP. Initial count explicitly dated; never present a snapshot as live.
-- Performance: 30 FPS target, DPR max 1.5, canvas max 1920 px per dimension, max 1024 particles. One synthetic particle per member until cap, not a member identity map. Pause when hidden/offscreen; reduced motion uses static fallback. GPU performance is not yet measured.
-- Privacy: only aggregate count and timestamp are persisted. No bot tokens, user IDs or messages. Scheduled polling only; browser requests do not call Discord.
-- Compatibility: Worker WebGPU support varies; runtime capability checks and startup timeout. Surface/device loss and browser compatibility still need real testing. No promise that all supported browsers run GPU.
-- Cost: cron every 30 minutes (48 attempts/day), one KV write per successful poll. Pages Functions read snapshot, not arbitrary URLs. Quotas must be verified for the actual account.
-- Build: pinned direct dependencies; lockfiles and toolchain reproducibility are follow-up tasks until generated by a successful dependency install.
-- Security: configured invite code is public, validated as a path segment; fixed Discord API origin; redirects disabled; no user-supplied proxy target. Failures retain last good snapshot.
+Quality trade-offs:
 
-## Graphics lifecycle hardening
-The renderer waits for the first submitted GPU work to complete, registers uncaptured-error and device-loss callbacks, and reports transient surface misses separately. Canvas is recreated when stopping, enabling reduced-motion and BFCache restoration without reusing a transferred canvas. Persistent GPU failures retain static content. A manually dispatched GPU CI job consumes the WASM artifact; browser GPU and real-device performance must still be verified. The animation is procedural GPU particle motion, not a physical simulation.
+- Availability: no JS, GPU, or network must block the static LP. The current page keeps static content when graphics cannot run.
+- Performance: 30 FPS target, DPR max 1.5, canvas max 1920 px per dimension, max 1024 particles. Pause when hidden/offscreen; reduced motion uses a static fallback. GPU performance is not yet measured.
+- Privacy: the renderer has no user identity or message data. Member count is handled separately by the scheduled Worker and KV snapshot.
+- Compatibility: Worker WebGPU support varies; runtime capability checks and startup timeout are in place. Browser and real-device coverage remain unverified.
+- Build: pinned Rust/wasm-pack toolchain and checked-in WASM artifacts are verified in CI.
+
+The renderer waits for the first submitted GPU work to complete, registers uncaptured-error and device-loss callbacks, and reports transient surface misses separately. The canvas is recreated when stopping so reduced-motion and BFCache restoration do not reuse a transferred canvas. Persistent GPU failures retain static content. The animation is procedural GPU particle motion, not a physical simulation.
