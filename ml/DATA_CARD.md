@@ -57,7 +57,7 @@ node ml/evaluation/run.mjs predictions validation predictions.jsonl
 - overAbstain: ready正解に対して有効readyを返せなかった件数。
 - 項目別・micro・macro F1: キーと値の完全一致。値違いはFPとFN。棄権時のpartial argsは実行しない。
 - missing / added: 必須条件の欠落・誤値・余計な条件があるレコード数。
-- latency: 1回の同期呼び出しのプロセス内計測。オフライン予測モードのlatencyは検索テーブル参照時間でありモデル推論性能ではない。
+- latency: 1回の同期呼び出しのプロセス内計測。オフライン予測モードでは検索テーブル参照時間を表示せず、任意の申告値のみを別に集計する。
 
 現時点では精度目標をCIの合否にしない。評価器の整合性とスキーマ境界をCIで検査し、ベースラインを記録する。実際のD1検索結果のprecision/recall、実ユーザー価値、モデル学習・費用・GPU/CPU推論性能は別工程。
 

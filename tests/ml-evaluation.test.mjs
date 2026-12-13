@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,resolve,sep,basename} from 'node:path';
 import {INTENT_VERSION} from '../shared/search/intent.mjs';
 import { audit } from '../ml/evaluation/overlap.mjs';
 import assert from 'node:assert/strict';
@@ -104,5 +104,5 @@ test('offline prediction CLI does not mistake lookup time for model inference',(
   assert.equal(result.latencyMs,null);assert.equal(result.measurements.count,40);
   assert.deepEqual(result.measurements.latencyMs,{count:1,p50:120,p95:120});
   assert.deepEqual(result.measurements.costUsd,{count:1,total:0.003});
- }finally{rmSync(dir,{recursive:true,force:true});}
+ }finally{const target=resolve(dir),root=resolve(tmpdir());assert.ok(target.startsWith(root+sep)&&basename(target).startsWith('intent-eval-'));rmSync(target,{recursive:true,force:true});}
 });
