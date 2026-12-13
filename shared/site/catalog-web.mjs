@@ -16,7 +16,7 @@ const registration={open:'募集あり（公式情報確認時点）',closed:'�
 const support={none:'支援なし',unknown:'未確認',closed:'応募期限終了・受付対象外',deadline_future:'応募期限前（募集状況は公式サイトを確認）'};
 const formats={online:'オンライン',offline:'現地開催',hybrid:'ハイブリッド'};
 function headers(type='text/html; charset=utf-8',index=false){
- return {'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self' https://www.googletagmanager.com https://static.cloudflareinsights.com; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://cloudflareinsights.com; img-src 'self' https://www.google-analytics.com https://region1.google-analytics.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",...(!index?{'X-Robots-Tag':'noindex, follow'}:{})};
+ return {'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",...(!index?{'X-Robots-Tag':'noindex, follow'}:{})};
 }
 function html(body,{status=200,index=false}={}){return new Response(body,{status,headers:headers(undefined,index)});}
 function errorPage(status,message){return html(renderPage({title:message,description:message,eventHref:'/#events',content:'<h1>'+esc(message)+'</h1>'+(status===503?'<p>時間をおいて再度お試しください。</p><p><a href="/events/">イベント一覧を開き直す</a> ／ <a href="/">トップへ戻る</a></p>':'<p><a href="/">トップへ戻る</a></p>')}),{status});}

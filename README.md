@@ -20,7 +20,7 @@
 
 | 領域 | 状況 |
 | --- | --- |
-| Astro LP / コミュニティUI | コミュニティ紹介・Discord参加・共有イベント案内を表示。掲載が無効なときはDiscordへの案内を表示し、対応ブラウザーではWebGPUの装飾描画を段階的に起動し、非対応環境では静止表示を保つ |
+| Astro LP / コミュニティUI | コミュニティ紹介・Discord参加・共有イベント案内を表示。掲載が無効なときはDiscordへの案内を表示し、WebGPU装飾はホームでは起動せず、描画実験は別途保持 |
 | Web配信 | Astro静的アセットをWorkers Static Assetsから配信し、読み取り専用のSite Workerがカタログ/API/feed/sitemapのルートを担当。Pages Functionsは互換性確認用に保持 |
 | Event Publisher / D1 | [PR #40](https://github.com/nitr0yukkuri/event-community-lp/pull/40) をmainへマージ済み。版管理・公開境界・承認用の内部処理。旧承認経路は必要なレビュー証跡がない場合fail-closed |
 | Discovery / コミュニティ共有 | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理と専用受信Workerを実装。共有連携は初期状態で無効、共有だけでは公開されない |
@@ -173,4 +173,4 @@ Cloudflare resources, source permissions, verified invite/domain and dedicated s
 
 ## English overview
 
-Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository configures an Astro site for Cloudflare Workers Static Assets, event publishing and discovery foundations, and a Rust/WebGPU particle effect mounted as a progressive enhancement with a static fallback. The experimental rule-based query preview and read-only MCP prototype exist in the repository, but MCP is disabled by default. The Agent Skills are draft, client-installable instructions that have not been distributed as released packages; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
+Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository configures an Astro site for Cloudflare Workers Static Assets, event publishing and discovery foundations, and a retained Rust/WebGPU experiment that is not loaded by the homepage. The experimental rule-based query preview and read-only MCP prototype exist in the repository, but MCP is disabled by default. The Agent Skills are draft, client-installable instructions that have not been distributed as released packages; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.

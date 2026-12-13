@@ -40,6 +40,13 @@ jobs:
       - run: npm run check:ingress
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Build and verify the temporary event list
+        env:
+          PUBLIC_CATALOG_ENABLED: 'false'
+          PUBLIC_EVENT_PREVIEW: 'true'
+        run: |
+          npm run build
+          npm run test:e2e
       - name: Production-config build (synthetic URL; never deployed)
         run: |
           PUBLIC_SITE_URL=https://community.example.net PUBLIC_INDEXABLE=true npm run build
@@ -64,9 +71,11 @@ jobs:
       - run: cargo install wasm-pack --version 0.15.1 --locked
       - run: npm run build:wasm
       - run: test -s public/wasm/graphics_bg.wasm && test -s public/wasm/graphics.js
-      - name: Verify checked-in production WASM matches source
-        run: git diff --exit-code -- public/wasm/graphics.js public/wasm/graphics.d.ts public/wasm/graphics_bg.wasm public/wasm/graphics_bg.wasm.d.ts
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: wasm-build
           path: public/wasm/
+          if-no-files-found: ignore
+      - name: Verify checked-in production WASM matches source
+        run: git diff --exit-code -- public/wasm/graphics.js public/wasm/graphics.d.ts public/wasm/graphics_bg.wasm public/wasm/graphics_bg.wasm.d.ts

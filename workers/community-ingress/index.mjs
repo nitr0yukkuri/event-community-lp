@@ -29,9 +29,14 @@ export async function handleCommunityShare(request,env){
  const db=typeof env.EVENTS_DB.withSession==='function'?env.EVENTS_DB.withSession('first-primary'):env.EVENTS_DB;
  try{
   const old=await db.prepare('SELECT 1 AS ok FROM community_shared_urls WHERE canonical_url=?').bind(canonical).first();
-  // Already published/registered URLs need no duplicate candidate. Failed or
-  // incomplete candidate discovery may be retried independently by the editor.
-  if(old)return reply(200,{accepted:true,duplicate:true});
+  // A delivery retry must not reset review or override an editorial rejection.
+  // Restore an expired candidate or retry a failed one after its cooldown.
+  if(old){
+   const candidate=await discovery(db,{policy:env.SOURCE_RULES,enabled:true}).enqueue(canonical,{retryFailed:true});
+   // Do not report acceptance while the candidate remains failed during cooldown.
+   if(candidate.state==='FAILED')return reply(503,{error:'retry later'});
+   return reply(200,{accepted:true,duplicate:true});
+  }
   const capacity=await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first();
   if(capacity.n>=10000)return reply(503,{error:'capacity'});
   await discovery(db,{policy:env.SOURCE_RULES,enabled:true}).enqueue(canonical);
