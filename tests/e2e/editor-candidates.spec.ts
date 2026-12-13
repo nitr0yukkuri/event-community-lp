@@ -1,19 +1,37 @@
 import {test, expect} from '@playwright/test';
 import {editorPage} from '../../scripts/editor-page.mjs';
+import {processOne} from '../../shared/discovery/extract.mjs';
 
-test('candidate form prepares a review draft without claiming approval or permission', async ({page}) => {
-  const candidate = {id:'candidate-1',version:3,canonical_url:'https://events.example.net/a',result_json:JSON.stringify({candidates:[{name:'<img src=x onerror=alert(1)>',start:'2027-01-20T10:00:00+09:00',venue_name:'東京'}]}),items_json:JSON.stringify([{index:0,state:'REVIEW'}])};
-  let commands = 0;
+async function actualCandidate(currency:string | undefined){
+  const url='https://events.example.net/a';
+  const data={'@type':'Event',name:'<img src=x onerror=alert(1)>',startDate:'2027-01-20T10:00:00+09:00',location:{name:'東京'},offers:{price:2500,...(currency?{priceCurrency:currency}:{})}};
+  let extracted:any;
+  const service={claim:async()=>({canonical_url:url}),reserveHost:async()=>true,complete:async(_job:any,result:any)=>{extracted=result;return true;},fail:async()=>true};
+  const outcome=await processOne(service,{policy:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/a'}]),request:async()=>new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}})});
+  expect(outcome.status).toBe('review');
+  return {id:'candidate-1',version:3,canonical_url:url,result_json:JSON.stringify(extracted),items_json:JSON.stringify([{index:0,state:'REVIEW'}])};
+}
+
+test('actual extraction fills a review draft without claiming approval or permission', async ({page}) => {
+  const candidate=await actualCandidate('JPY');
+  let commands=0;
+  await page.setViewportSize({width:375,height:812});
   await page.route('http://editor.test/**', async route => {
-    if (route.request().method() === 'GET') return route.fulfill({contentType:'text/html',body:editorPage('nonce','csrf')});
+    if(route.request().method()==='GET')return route.fulfill({contentType:'text/html',body:editorPage('nonce','csrf')});
     commands++;
     return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,result:[candidate]})});
   });
   await page.goto('http://editor.test/');
   await page.getByRole('button',{name:'新規候補'}).click();
-  await page.getByRole('button',{name:'候補を確認'}).click();
+  await expect(page.locator('#rows')).toContainText('<img src=x onerror=alert(1)>');
   await expect(page.locator('#rows img')).toHaveCount(0);
+  await page.getByRole('button',{name:'候補を確認'}).click();
   await expect(page.getByRole('link',{name:'公式ページを開く'})).toHaveAttribute('href',candidate.canonical_url);
+  await expect(page.locator('[data-candidate-field="name"]')).toHaveValue('<img src=x onerror=alert(1)>');
+  await expect(page.locator('[data-candidate-field="start"]')).toHaveValue('2027-01-20T10:00:00+09:00');
+  await expect(page.locator('[data-candidate-field="location"]')).toHaveValue('東京');
+  await expect(page.locator('[data-candidate-field="fee"]')).toHaveValue('2500 JPY');
+  await expect(page.locator('[data-candidate-field="source_checked_at"]')).toHaveValue('');
   await page.getByRole('button',{name:'登録案を準備'}).click();
   await expect(page.locator('#status')).toContainText('入力してください');
   await page.locator('[data-candidate-field="category"]').selectOption('meetup');
@@ -22,9 +40,19 @@ test('candidate form prepares a review draft without claiming approval or permis
   await page.locator('[data-candidate-field="source_checked_at"]').fill('2026-12-13T12:00:00+09:00');
   await page.getByRole('button',{name:'登録案を準備'}).click();
   const command=JSON.parse(await page.locator('#command').inputValue());
-  expect(command).toMatchObject({action:'promote',id:'candidate-1',version:3,itemIndex:0,event:{url:candidate.canonical_url}});
+  expect(command).toMatchObject({action:'promote',id:'candidate-1',version:3,itemIndex:0,event:{url:candidate.canonical_url,name:'<img src=x onerror=alert(1)>',start:'2027-01-20T10:00:00+09:00',fee:'2500 JPY'}});
   expect(command.event.listing_permission).toBeUndefined();
   expect(command.event.technical_relevance).toBeUndefined();
   expect(command.operationId).toBeUndefined();
   expect(commands).toBe(1);
+});
+
+test('price without currency is not copied as a confirmed fee',async({page})=>{
+  const candidate=await actualCandidate(undefined);
+  await page.route('http://editor.test/**',async route=>route.request().method()==='GET'?route.fulfill({contentType:'text/html',body:editorPage('nonce','csrf')}):route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,result:[candidate]})}));
+  await page.goto('http://editor.test/');
+  await page.getByRole('button',{name:'新規候補'}).click();
+  await page.getByRole('button',{name:'候補を確認'}).click();
+  await expect(page.locator('[data-candidate-field="fee"]')).toHaveValue('');
+  await expect(page.locator('#candidate-form')).toContainText('通貨は未確認');
 });
