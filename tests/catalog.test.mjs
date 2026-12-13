@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../shared/sources/official.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql','0015_community_canonical_identity.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql','0015_community_canonical_identity.sql','0016_community_shared_url_lookup.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database({syntheticShared=true}={}){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  // Legacy tests use synthetic Discord-shared fixtures. Boundary tests disable this fixture-only trigger.

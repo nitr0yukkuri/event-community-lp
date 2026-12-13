@@ -40,7 +40,7 @@ jobs:
       - run: npm run check:ingress
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
-      - name: Build and verify the temporary event list
+      - name: Verify unapproved events stay hidden
         env:
           PUBLIC_CATALOG_ENABLED: 'false'
           PUBLIC_EVENT_PREVIEW: 'true'
