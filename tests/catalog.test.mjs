@@ -628,3 +628,26 @@ test('Workers site routes use shared-only catalog, safe static fallback and HEAD
  assert.equal((await handleSite(new Request('https://community.example.net/api/events',{method:'POST'}),env)).status,405);
  assert.equal(await (await handleSite(req('/sitemap.xml'),{...env,CATALOG_ENABLED:'false'})).text(),'static /sitemap.xml');
  }finally{sqlite.close();}});
+
+test('relative month intent uses the shared public search dates and excludes drafts',async()=>{
+ const {interpret,intentQuery}=await import('../shared/search/intent.mjs');
+ const {db,sqlite}=database();try{
+  const c=catalog(db);
+  for(const [name,start,publish] of [
+   ['before','2089-12-31T23:59+09:00',true],
+   ['first','2090-01-01T00:00+09:00',true],
+   ['last','2090-01-31T23:59+09:00',true],
+   ['after','2090-02-01T00:00+09:00',true],
+   ['draft','2090-01-15T10:00+09:00',false],
+  ]){
+   const v=await c.add(fixture({name,url:'https://events.example.net/'+name,start,end:null}),context());
+   if(publish)await approve(c,v.slug,1,context());
+  }
+  const intent=interpret('来月のイベント',Date.parse('2089-12-10T03:00:00Z'));
+  assert.equal(intent.status,'ready');
+  const response=await listApi(req('/api/events?'+intentQuery(intent.args)),envFor(db));
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.deepEqual(body.events.map(e=>e.name),['first','last']);
+ }finally{sqlite.close();}
+});

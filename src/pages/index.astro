@@ -1,5 +1,6 @@
 ---
 import '../styles/home.css';
+import SiteAnalytics from '../components/SiteAnalytics.astro';
 import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, discordInviteCode, discordInviteUrl } from '../../shared/site/seo.mjs';
 
 const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
@@ -31,6 +32,7 @@ const indexable = seo.indexable;
   <meta name="twitter:description" content={DESCRIPTION} />
   <meta name="theme-color" content="#f7f7f5" />
   {indexable && <script type="application/ld+json" set:html={schemaJson} />}
+  <SiteAnalytics searchConsoleVerification />
   <title>{TITLE}</title>
 </head>
 <body>
