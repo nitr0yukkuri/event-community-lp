@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep, basename } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { getPlatformProxy } from 'wrangler';
 import {handleWeb} from '../workers/web/index.mjs';
@@ -33,23 +33,37 @@ try {
   proxy = await getPlatformProxy({configPath,persist:{path:join(persist,'v3')}});
   const db = proxy.env.EVENTS_DB;
   const writer = catalog(db);
+  const variant = process.env.PERF_COMPARE === '1';
+  // Keep the old view explicit so comparison remains reproducible after 0016.
+  await db.prepare(`CREATE VIEW perf_community_legacy AS
+    SELECT p.* FROM public_events p JOIN events e ON e.slug=p.slug
+    JOIN event_revisions r ON r.event_id=e.id AND r.version=p.published_version
+    JOIN community_shared_urls s ON r.identity_key=s.canonical_url || char(10) || r.start_at`).run();
+  // Local experimental view: keep the original identity equality as a guard.
+  // The extra equality gives SQLite an indexed canonical_url lookup.
+  await db.prepare(`CREATE VIEW perf_community_indexed AS
+    SELECT p.* FROM public_events p
+    JOIN events e ON e.slug=p.slug
+    JOIN event_revisions r ON r.event_id=e.id AND r.version=p.published_version
+    JOIN community_shared_urls s ON s.canonical_url=substr(r.identity_key,1,length(r.identity_key)-length(r.start_at)-1)
+      AND r.identity_key=s.canonical_url || char(10) || r.start_at`).run();
   const observed = [];
   function instrument(target) {
     return {
       withSession: mode => instrument(typeof target.withSession==='function' ? target.withSession(mode) : target),
-      prepare: sql => ({
-        bind: (...args) => ({
+      prepare: sql => {
+        const measuredSql=variant?sql.replace(/\bcommunity_events\b/g,'perf_community_legacy'):sql;
+        return {bind: (...args) => ({
           all: async () => {
-            const result = await target.prepare(sql).bind(...args).all();
-            observed.push({sql,args,meta:result.meta});
+            const result = await target.prepare(measuredSql).bind(...args).all();
+            observed.push({sql:measuredSql,args,meta:result.meta});
             return result;
           },
-        }),
-      }),
+        })};
+      },
     };
   }
-  const reader = catalog(instrument(db));
-  const variant = process.env.PERF_COMPARE === '1';
+  const reader = catalog(instrument(db),{communityOnly:true});
   const cases = {
     upcoming: {limit:31},
     category: {category:'conference',limit:31},
@@ -92,7 +106,7 @@ try {
       await db.batch([
         db.prepare('DROP TABLE IF EXISTS perf_public_tags'),
         db.prepare('DROP TABLE IF EXISTS perf_read_events'),
-        db.prepare('CREATE TABLE perf_read_events AS SELECT * FROM public_events'),
+        db.prepare('CREATE TABLE perf_read_events AS SELECT * FROM perf_community_indexed'),
         db.prepare('CREATE UNIQUE INDEX perf_slug ON perf_read_events(slug)'),
         db.prepare('CREATE INDEX perf_start ON perf_read_events(start_at,slug)'),
         db.prepare('CREATE INDEX perf_category_start ON perf_read_events(category,start_at,slug)'),
@@ -123,15 +137,29 @@ try {
       }
       const baseline={
         kind:'local-workerd',size,case:name,repeats,returned:warmup.length,
-        p50_ms:round(percentile(durations,.5)),p95_ms:round(percentile(durations,.95)),
+        p50_ms:round(percentile(durations,.5)),p95_ms:round(percentile(durations,.95)),p99_ms:round(percentile(durations,.99)),
         rows_read_p95:rowsRead.length?percentile(rowsRead,.95):null,
         db_duration_p95_ms:durationsDb.length?round(percentile(durationsDb,.95)):null,
         query_plan:(plan.results??[]).map(x=>x.detail),
       };
-      console.log(JSON.stringify({...baseline,variant:'current'}));
+      console.log(JSON.stringify({...baseline,variant:variant?'legacy':'current'}));
       if(variant){
-        const sql=query.sql.replace(/\bpublic_events\b/g,'perf_read_events')
-          .replace("EXISTS(SELECT 1 FROM json_each(payload,'$.tags') WHERE value=?)","EXISTS(SELECT 1 FROM perf_public_tags t WHERE t.slug=perf_read_events.slug AND t.tag=?)");
+        const indexedSql=query.sql.replace(/\bperf_community_legacy\b/g,'perf_community_indexed');
+        const originalRows=await db.prepare(query.sql).bind(...query.args).all();
+        const indexedRows=await db.prepare(indexedSql).bind(...query.args).all();
+        assert.deepEqual(indexedRows.results,originalRows.results,'Indexed view must preserve result rows and order');
+        const indexedPlan=await db.prepare('EXPLAIN QUERY PLAN '+indexedSql).bind(...query.args).all();
+        const indexedTimes=[],indexedReads=[];
+        for(let i=0;i<repeats;i++){
+          const t=performance.now(),result=await db.prepare(indexedSql).bind(...query.args).all();
+          indexedTimes.push(performance.now()-t);assert.deepEqual(result.results,originalRows.results);
+          if(Number.isFinite(result.meta?.rows_read))indexedReads.push(result.meta.rows_read);
+        }
+        console.log(JSON.stringify({kind:'local-workerd-indexed-view',size,case:name,repeats,
+          p95_ms:round(percentile(indexedTimes,.95)),rows_read_p95:indexedReads.length?percentile(indexedReads,.95):null,
+          plan:(indexedPlan.results??[]).map(x=>x.detail),equivalent:true}));
+        const sql=query.sql.replace(/\bperf_community_legacy\b/g,'perf_read_events')
+          .replace(/EXISTS\(SELECT 1 FROM json_each\(payload,'\$\.tags'\) WHERE value IN \((\?(?:,\?)*)\)\)/g,"EXISTS(SELECT 1 FROM perf_public_tags t WHERE t.slug=perf_read_events.slug AND t.tag IN ($1))");
         const original=await db.prepare(query.sql).bind(...query.args).all();
         const candidate=await db.prepare(sql).bind(...query.args).all();
         assert.deepEqual(candidate.results,original.results,'Read Model must preserve result rows and order');
@@ -153,5 +181,5 @@ try {
   }
 } finally {
   try { await proxy?.dispose(); }
-  finally { await rm(persist,{recursive:true,force:true}); }
+  finally { const target=resolve(persist),root=resolve(tmpdir());assert.ok(target.startsWith(root+sep)&&basename(target).startsWith('event-perf-d1-'));await rm(target,{recursive:true,force:true}); }
 }
