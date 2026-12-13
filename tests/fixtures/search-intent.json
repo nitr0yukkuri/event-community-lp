@@ -21,11 +21,7 @@
   ],
   [
     "交通費支援ありのカンファレンス",
-    "ready",
-    {
-      "category": "conference",
-      "travelSupport": true
-    }
+    "clarify"
   ],
   [
     "学生向けハッカソン",

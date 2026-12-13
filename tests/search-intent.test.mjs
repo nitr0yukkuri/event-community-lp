@@ -25,9 +25,9 @@ test('relative event periods use JST calendar boundaries and never treat deadlin
 });
 
 test('lodging support is explicit and unsupported negation remains clarification',()=>{
- const r=interpret('宿泊費支援のある勉強会');
+ const r=interpret('学生支援と宿泊費支援のある勉強会');
  assert.equal(r.status,'ready');assert.equal(r.args.lodgingSupport,true);assert.equal(r.args.category,'meetup');
- const both=interpret('宿泊費支援と交通費支援の勉強会');assert.equal(both.status,'ready');assert.equal(both.args.travelSupport,true);assert.equal(both.args.lodgingSupport,true);
+ const both=interpret('学生支援と宿泊費支援と交通費支援の勉強会');assert.equal(both.status,'ready');assert.equal(both.args.travelSupport,true);assert.equal(both.args.lodgingSupport,true);
  assert.equal(interpret('宿泊費支援なしの勉強会').status,'clarify');
  assert.equal(interpret('宿泊費支援金額が1万円の勉強会').status,'clarify');
 });
@@ -50,5 +50,26 @@ test('event fee and networking are separate; social fees stay unsupported',()=>{
   '懇親会付きで参加費無料、懇親会は無料のGo勉強会',
   '懇親会付きで参加費無料ではないGo勉強会',
   '懇親会付きで参加費無料、参加費有料のGo勉強会',
+ ])assert.equal(interpret(q).status,'clarify',q);
+});
+
+test('travel and lodging searches require an explicit student-support scope',()=>{
+ for(const q of ['交通費支援ありのカンファレンス','宿泊費支援のある勉強会','社会人の交通費補助付き勉強会']){
+  const r=interpret(q);assert.equal(r.status,'clarify',q);assert.deepEqual(r.args,{},q);
+  assert.match(r.reasons.join(''),/学生向け/);
+ }
+ for(const [q,key] of [['学生支援と交通費支援のあるカンファレンス','travelSupport'],['スカラシップと宿泊費支援のある勉強会','lodgingSupport']]){
+  const r=interpret(q);assert.equal(r.status,'ready',q);assert.equal(r.args[key],true,q);
+ }
+});
+
+test('networking, event fee, and student support preserve independent safety boundaries',()=>{
+ const r=interpret('学生支援と交通費支援と懇親会付きで参加費無料のGo勉強会');
+ assert.equal(r.status,'ready');
+ assert.deepEqual(r.args,{travelSupport:true,support:'yes',category:'meetup',tag:'go',networking:'yes',fee:'free'});
+ for(const q of [
+  '交通費支援と懇親会付きで参加費無料のGo勉強会',
+  '学生支援と交通費支援と懇親会付きで参加費無料、懇親会は無料のGo勉強会',
+  '学生支援と交通費支援と懇親会付きで参加費無料ではないGo勉強会',
  ])assert.equal(interpret(q).status,'clarify',q);
 });

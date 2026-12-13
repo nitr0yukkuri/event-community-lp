@@ -727,3 +727,16 @@ test('natural intent applies event fee and networking filters without exposing d
   assert.doesNotMatch(unsupported,/この条件で検索する/);
  }finally{sqlite.close();}
 });
+
+test('support filter UI describes student scope and natural search asks when scope is unknown',async()=>{
+ const {db,sqlite}=database();try{
+  const env={...envFor(db),NATURAL_SEARCH_ENABLED:'true'};
+  const list=await (await listPage(req('/events/'),env)).text();
+  assert.match(list,/交通費支援あり（学生向け）/);assert.match(list,/宿泊費支援あり（学生向け）/);
+  const post=q=>new Request('https://community.example.net/events/ai/',{method:'POST',headers:{Origin:'https://community.example.net','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({query:q})});
+  const unclear=await (await naturalSearchPage(post('交通費支援のある勉強会'),env)).text();
+  assert.match(unclear,/学生向けの個別支援/);assert.doesNotMatch(unclear,/この条件で検索する/);
+  const clear=await (await naturalSearchPage(post('学生支援と交通費支援のある勉強会'),env)).text();
+  assert.match(clear,/travelSupport=true/);assert.match(clear,/学生向け/);
+ }finally{sqlite.close();}
+});
