@@ -37,8 +37,8 @@
 
 ```mermaid
 flowchart TD
-    A["Opt-in Discord sharing / official event sources"] -. "configured separately" .-> B["Community ingress Worker"]
-    B --> C["Discovery / extraction / classification"]
+    A["Opt-in Discord URL sharing"] -. "configured separately" .-> B["Community ingress Worker"]
+    B --> C["Official URL candidate discovery / extraction / classification"]
     C --> D["Private editorial review and approval"]
     D --> E["D1: versioned events / public projection"]
     E --> F["Shared search contract"]
@@ -172,6 +172,6 @@ Cloudflare resources, source permissions, verified invite/domain and dedicated s
 
 ## English overview
 
-Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository configures an Astro site for Cloudflare Workers Static Assets, event publishing and discovery foundations, and a retained Rust/WebGPU experiment that is not loaded on the homepage. Experimental rule-based query interpretation, remote MCP, and Agent Skills exist in the repository but are not enabled as public services; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
+Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository configures an Astro site for Cloudflare Workers Static Assets, event publishing and discovery foundations, and a retained Rust/WebGPU experiment that is not loaded on the homepage. The experimental rule-based query preview and read-only MCP prototype exist in the repository, but MCP is disabled by default. The Agent Skills are draft, client-installable instructions that have not been distributed as released packages; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
 
 
