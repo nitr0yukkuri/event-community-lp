@@ -651,3 +651,25 @@ test('relative month intent uses the shared public search dates and excludes dra
   assert.deepEqual(body.events.map(e=>e.name),['first','last']);
  }finally{sqlite.close();}
 });
+
+test('lodging support filters the same approved program across search, API, UI and MCP',async()=>{
+ const {executeTool}=await import('../shared/mcp/server.mjs');
+ const {db,sqlite}=database();try{
+  const c=catalog(db),travel={id:'travel',name:'Travel',url:'https://events.example.net/support/travel',travel_support:'yes',lodging_support:'no',deadline:'2089-12-20T23:59+09:00'},lodging={id:'stay',name:'Stay',url:'https://events.example.net/support/stay',travel_support:'no',lodging_support:'yes',deadline:'2089-12-20T23:59+09:00'};
+  const split=await c.add(fixture({name:'Split',scholarship_programs:[travel,lodging]}),context());await approve(c,split.slug,1,context());
+  assert.equal((await c.list({lodgingSupport:true})).length,1);
+  assert.equal((await c.list({travelSupport:true,lodgingSupport:true})).length,0);
+  assert.equal((await c.list({lodgingSupport:true,support:'deadline_future'})).length,1);
+  await c.edit(split.slug,1,fixture({name:'Split',scholarship_programs:[{...lodging,travel_support:'yes'}]}),context());
+  assert.equal((await c.list({travelSupport:true,lodgingSupport:true})).length,0);
+  await approve(c,split.slug,2,context());
+  assert.equal((await c.list({travelSupport:true,lodgingSupport:true,support:'deadline_future'})).length,1);
+  const api=await listApi(req('/api/events?country=JP&lodgingSupport=true'),envFor(db));assert.equal(api.status,200);assert.equal((await api.json()).events.length,1);
+  const detail=await detailPage(req('/events/'+split.slug+'/'),envFor(db),split.slug);assert.match(await detail.text(),/宿泊費支援：あり/);
+  const page=await listPage(req('/events/?lodgingSupport=true'),envFor(db));const html=await page.text();assert.match(html,/name="lodgingSupport" value="true" checked/);assert.match(html,/宿泊費支援あり/);
+  assert.equal((await listApi(req('/api/events?lodgingSupport=false'),envFor(db))).status,400);
+  const result=await executeTool('search_scholarships',{lodgingSupport:true,travelSupport:true},db,'https://community.example.net');
+  assert.equal(result.structuredContent.events.length,1);assert.deepEqual(result.structuredContent.events[0].matching_scholarship_ids,['stay']);
+  await c.emergencyUnpublish(split.slug,context());assert.equal((await c.list({lodgingSupport:true})).length,0);
+ }finally{sqlite.close();}
+});

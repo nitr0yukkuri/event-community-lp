@@ -1,5 +1,5 @@
 import {validateSearch,PREFECTURES} from './contract.mjs';
-export const INTENT_VERSION=3;
+export const INTENT_VERSION=4;
 const tagRules=[['go',/Go言語|Golang|\bGo\b/giu],['typescript',/TypeScript|\bTS\b/giu],['javascript',/JavaScript|(?<!\.)\bJS\b/giu],['rust',/\bRust\b/giu],['kotlin',/Kotlin/giu],['php',/PHP/giu],['python',/Python/giu],['sre',/\bSRE\b/giu],['cloud',/クラウド/giu],['kubernetes',/\bKubernetes\b|\bK8s\b/giu],['aws',/\bAWS\b/giu],['azure',/\bAzure\b/giu],['java',/\bJava\b/giu],['cpp',/C\+\+/gu],['network',/ネットワーク/gu],['web',/Web開発/giu],['database',/データベース/gu],['webgpu',/\bWebGPU\b/giu],['webgl',/\bWebGL\b/giu],['threejs',/\bThree\.js\b/giu],['graphics',/グラフィックス/gu],['mobile',/モバイル/gu],['generative_ai',/生成AI|Generative AI/giu],['machine_learning',/機械学習|Machine Learning/giu],['llm',/\bLLM\b|大規模言語モデル/giu],['ai',/\bAI\b/giu],['backend',/バックエンド/gu],['frontend',/フロントエンド/gu],['iot',/IoT/giu],['security',/セキュリティ/gu],['oss',/OSS/giu]];
 const prefectures=PREFECTURES.map(p=>[p,p==='北海道'?p:p.replace(/[都府県]$/,'')]).sort((a,b)=>b[0].length-a[0].length);
 const isoDay=ms=>new Date(ms).toISOString().slice(0,10);
@@ -20,6 +20,7 @@ export function interpret(raw,now=Date.now()){
  if(/専門(?:学校)?学生?でも(?:応募|参加|対象)/u.test(s)&&!/(?:支援|スカラシップ|補助|助成)/u.test(s))return {version:INTENT_VERSION,status:'clarify',args:{},reasons:['専門学校生の一般参加資格は検索条件として未対応です。公式募集要項を確認してください。']};
  take('vocationalEligible',true,/専門(?:学校)?学生?でも(?:応募|支援対象|対象)|専門学生(?:の)?(?:支援|スカラシップ)(?:対象)?/gu);
  take('travelSupport',true,/交通費(?:の)?(?:支援|補助|助成)(?:あり|付き)?/gu);
+ take('lodgingSupport',true,/宿泊費(?:の)?(?:支援|補助|助成)(?:あり|付き)?/gu);
  take('support','deadline_future',/学生支援(?:の)?(?:応募)?期限前/gu);
  take('support','yes',/学生支援(?:あり|付き)?|スカラシップ(?:あり|付き)?/gu);
  take('category','hackathon',/ハッカソン/gu);take('category','conference',/技術カンファレンス|カンファレンス/gu);take('category','meetup',/勉強会|LT会/gu);

@@ -2,7 +2,7 @@
 
 ## この記録について
 
-確認対象は、2026-12-14時点でmainに反映する実装、README、関連PRとCIです。これはリポジトリ上の実装とテストの確認記録です。Cloudflare本番環境、実データ、許諾の取得状況を直接確認したものではありません。
+確認対象は、2026-12-14時点でmainに反映する実装と本PRの変更、README、関連PRとCIです.これはリポジトリ上の実装とテストの確認記録です。Cloudflare本番環境、実データ、許諾の取得状況を直接確認したものではありません。
 
 ## 現在の実装
 
@@ -15,7 +15,7 @@
 | ローカル性能測定 | [#105](https://github.com/nitr0yukkuri/event-community-lp/pull/105) で計測ログの種別を修正し、合成1万件の比較を記録。CIでWeb計測ログも確認する。 | 本番速度・費用・実データでの動作は未確認。 |
 | アクセス計測 | [#96](https://github.com/nitr0yukkuri/event-community-lp/pull/96) で任意計測を追加。[#104](https://github.com/nitr0yukkuri/event-community-lp/pull/104) でSearch Consoleタグを修正し、GA4は有効なIDと運営者の設定確認フラグがそろう場合だけ読み込む。CSPはタグ挿入時だけ拡張。 | ID・Search Consoleプロパティ未設定。実通信、外部プロパティの設定、収集内容は未確認。 |
 | 管理画面の候補確認 | [#101](https://github.com/nitr0yukkuri/event-community-lp/pull/101) は審査用JSONを作るだけで、外部送信・承認・公開を行わない。 | 実運用の審査フロー、権限、操作記録、stagingでの確認。 |
-| 自然言語検索 | [#102](https://github.com/nitr0yukkuri/event-community-lp/pull/102) で「週末・今月・来月」を日本時間の検索期間に変換し、応募期限と開催期間が混同された可能性があるとき確認を求める。 | 実際の質問に対する条件抽出の正確さ、利用者の検索成功率。 |
+| 検索条件 | [#102](https://github.com/nitr0yukkuri/event-community-lp/pull/102) で日本時間の週末・月の期間に対応。[#106](https://github.com/nitr0yukkuri/event-community-lp/pull/106) でWeb・API・自然言語・MCPに宿泊費支援条件を追加。支援・資格・期限を組み合わせる場合、同じ個別制度で確認された条件だけに一致する。 | 実データの条件抽出精度、利用者の検索成功率、掲載データの充足度。 |
 | 検索意図の評価 | [#82](https://github.com/nitr0yukkuri/event-community-lp/pull/82) と [#93](https://github.com/nitr0yukkuri/event-community-lp/pull/93) に合成質問データとオフライン評価の補助を追加。 | 人が確認した独立評価セット、実ユーザーによる品質、実利用時の費用と応答時間。 |
 
 ## 公開前に確認すること
