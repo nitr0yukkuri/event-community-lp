@@ -77,9 +77,10 @@ try {
       const snapshot = (await writer.preview(added.slug)).event;
       await writer.confirmReview(added.slug,1,snapshot,reviewCtx,Object.fromEntries(evidenceKeys(snapshot).map(k=>[k,{url:snapshot.url,checked_at:snapshot.source_checked_at}])));
       await writer.action('approve',added.slug,1,reviewCtx);
+      await db.prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)').bind(event.url,checkedAt).run();
     }
     const logs=[];
-    const env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_INDEXABLE:'false',PUBLIC_SITE_URL:'https://community.example.net',PUBLIC_DISCORD_INVITE_CODE:'test-invite',PERF_METRICS:'true',ASSETS:{fetch:async()=>new Response('static')}};
+    const env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_INDEXABLE:'true',PUBLIC_SITE_URL:'https://community.example.net',PUBLIC_DISCORD_INVITE_CODE:'test-invite',PERF_METRICS:'true',ASSETS:{fetch:async()=>new Response('static')}};
     const response=await handleWeb(new Request('https://community.example.net/api/events?tag=go'),env,x=>logs.push(JSON.parse(x)));
     assert.equal(response.status,200);
     assert.ok((await response.json()).events.length>0);
