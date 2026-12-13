@@ -21,7 +21,7 @@ npx wrangler deploy --dry-run
 npx wrangler dev
 ```
 
-Check the homepage, guide pages, invite, static assets, custom 404 status and noindex metadata on the actual deployment. `/api/members` reports unavailable without its KV binding and catalog routes are disabled until the D1 binding and release flags are configured; the LP retains its dated member-count fallback. The Pages routing manifest is excluded from Workers uploads by `public/.assetsignore`. Do not publish an unverified invite or claim live member counts.
+Check the homepage, guide pages, invite, static assets, custom 404 status and noindex metadata on the actual deployment. `/api/members` reports unavailable without its KV binding and catalog routes are disabled until the D1 binding and release flags are configured; the homepage does not display member counts. The Pages routing manifest is excluded from Workers uploads by `public/.assetsignore`. Do not publish an unverified invite or claim live member counts.
 
 The member-count refresher is a separate scheduled Worker. Bind its `MEMBERS_KV` to the same namespace the Site Worker reads, deploy `workers/member-count/wrangler.production.toml`, and verify a successful refresh in logs and KV. The Site Worker serves `/api/members` from that snapshot; no Pages Function deployment is required.
 
@@ -57,7 +57,7 @@ Apply migration 0014 before enabling catalog. Public HTML, APIs, sitemap, feeds 
 
 Dynamic site deployment example: workers/site/wrangler.example.jsonc (copy locally; replace placeholder IDs, use verified origin and invite, keep disabled until verified). Build with PUBLIC_CATALOG_ENABLED=true only when runtime CATALOG_ENABLED and staging D1 are ready. The root build uses assets-first for ordinary static pages and Worker-first only for API/catalog/feed/sitemap routes. Do not overwrite actual environment bindings when deploying; review Wrangler configuration and dashboard before release. See https://developers.cloudflare.com/workers/static-assets/binding/ .
 
-Static fallback count is a dated approximation from the public GitHub profile badge (2026-12-10, 221; source commit 161cb0af8f5d4ec5be01604fe3aae3d3e7653d53). The actual member API overrides it only with a valid snapshot. CI catalog previews use synthetic data and enable PUBLIC_CATALOG_ENABLED for browser coverage; this does not change production flags.
+The homepage does not display a member count; the member snapshot API remains separate. CI catalog previews use synthetic data and enable PUBLIC_CATALOG_ENABLED for browser coverage; this does not change production flags.
 
 
 ## Production resources (configured)
