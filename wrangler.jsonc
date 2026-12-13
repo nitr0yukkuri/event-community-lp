@@ -43,6 +43,8 @@
     "PUBLIC_INDEXABLE": "false",
     "SCHOLARSHIP_REPORT_ENABLED": "false",
     "CATALOG_ENABLED": "false",
-    "NATURAL_SEARCH_ENABLED": "false"
+    "NATURAL_SEARCH_ENABLED": "false",
+    "GA4_MEASUREMENT_ID": "",
+    "CF_WEB_ANALYTICS_TOKEN": ""
   }
 }
