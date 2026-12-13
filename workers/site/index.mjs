@@ -1,8 +1,14 @@
 import {listPage,detailPage,listApi,detailApi,summaryApi,sitemapResponse,naturalSearchPage,scholarshipReportPage} from '../../shared/site/catalog-web.mjs';
 import {feed} from '../../shared/site/catalog-feeds.mjs';
 import {memberSnapshotResponse} from '../../shared/site/member-response.mjs';
+import {analyticsMarkup} from '../../shared/site/analytics.mjs';
 const categoryPaths={'/conferences':{category:'conference'},'/hackathons':{category:'hackathon'},'/meetups':{category:'meetup'},'/scholarships':{support:true},'/events/kansai':{region:'kansai'},'/events/online':{format:'online'}};
 const unavailable=(code=404)=>new Response('Not found',{status:code,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
+function injectAnalytics(response,env){
+ const markup=analyticsMarkup({ga4MeasurementId:env.GA4_MEASUREMENT_ID,cloudflareAnalyticsToken:env.CF_WEB_ANALYTICS_TOKEN});
+ if(!markup||!(response.headers.get('content-type')??'').toLowerCase().includes('text/html'))return response;
+ return new HTMLRewriter().on('head',{element(head){head.append(markup,{html:true});}}).transform(response);
+}
 export async function handleSite(request,env){
  const u=new URL(request.url),path=u.pathname.replace(/\/+$/,'')||'/';
  if(path==='/events/ai'&&request.method==='POST')return naturalSearchPage(request,env);
@@ -23,6 +29,7 @@ export async function handleSite(request,env){
  else if(path==='/sitemap.xml')response=await sitemapResponse(get,env,()=>env.ASSETS.fetch(get));
  else if(path.startsWith('/api/'))response=unavailable();
  else return env.ASSETS.fetch(request);
- return request.method==='HEAD'?new Response(null,{status:response.status,headers:response.headers}):response;
+ if(request.method==='HEAD')return new Response(null,{status:response.status,headers:response.headers});
+ return injectAnalytics(response,env);
 }
 export default {fetch:handleSite};

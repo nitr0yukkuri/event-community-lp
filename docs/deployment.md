@@ -7,7 +7,7 @@ Deploy the static Astro LP first to the existing `event-community-lp` Worker. Th
 Workers Builds settings:
 - Production branch: `main`; root directory: `/`
 - Build command: `npm run build`; deploy command: `npx wrangler deploy`
-- Build variables: `NODE_VERSION=22`, a verified `PUBLIC_DISCORD_INVITE_CODE`, `PUBLIC_INDEXABLE=false`, `PUBLIC_CATALOG_ENABLED=false`.
+- Build variables: `NODE_VERSION=22`, a verified `PUBLIC_DISCORD_INVITE_CODE`, `PUBLIC_INDEXABLE=false`, `PUBLIC_CATALOG_ENABLED=false`. Production analytics variables are optional and documented below.
 - Do not enable indexing until the actual HTTPS origin is verified. Keep the catalog disabled until its Worker routes, D1 and release gates are ready.
 
 Production includes checked-in WebGPU WASM built from graphics/ using Rust 1.100.1 and wasm-pack 0.15.1. CI rebuilds the files and fails if they differ from the committed assets. When changing graphics sources, regenerate the four public/wasm/graphics files with the pinned toolchain and commit them. WebGPU requires a compatible browser and device; the page retains its static fallback.
@@ -32,6 +32,19 @@ The member-count refresher is a separate scheduled Worker. Bind its `MEMBERS_KV`
 ## Search launch gate
 - Set `PUBLIC_SITE_URL` to the actual HTTPS origin (no path/query). Set `PUBLIC_INDEXABLE=true` only for the verified production deployment with a valid invite; leave false in Wrangler previews and staging. Without these settings the HTML is noindex, and sitemap is empty. Check actual production HTTP headers and HTML after deployment. Redirect alternate production hostnames to the canonical host if applicable.
 - Validate /robots.txt, /sitemap.xml, /404.html behavior, WebSite JSON-LD, and submit sitemap in Google Search Console after verifying ownership. See docs/seo.md.
+
+## Analytics and Search Console
+
+The analytics code is disabled when its IDs are empty. Configure production values only after choosing the public HTTPS origin and publishing the privacy notice on `/about/`.
+
+- In Workers Builds production build variables, set `PUBLIC_GA4_MEASUREMENT_ID` to the GA4 web stream ID (`G-...`), `PUBLIC_CF_WEB_ANALYTICS_TOKEN` to the token from Cloudflare Web Analytics, and `PUBLIC_GSC_VERIFICATION_TOKEN` to the Search Console HTML-tag verification value. Do not set these on preview builds.
+- For dynamic catalog pages, set the matching `GA4_MEASUREMENT_ID` and `CF_WEB_ANALYTICS_TOKEN` values in the root Worker's `vars` in `wrangler.jsonc`. These identifiers are public client-side configuration, not credentials. The homepage and guide builds use the `PUBLIC_*` values.
+- GA4 sends page views with the query string removed and records `discord_invite_click` with only the current page path and Discord hostname; it does not send the invite code. Mark that event as a key event in GA4 if you want it in conversion reports. A click does not prove a Discord join.
+- Cloudflare Web Analytics uses the manual RUM beacon. If automatic beacon injection is enabled for the same site in the Cloudflare dashboard, disable one of the two methods to prevent duplicate measurements.
+- For a URL-prefix Search Console property, add its HTML-tag verification value as `PUBLIC_GSC_VERIFICATION_TOKEN`. A Domain property requires adding the exact TXT record Search Console gives you to the domain's DNS; this code cannot create or verify that record. After ownership is verified and the production sitemap is indexable, submit `https://<production-host>/sitemap.xml` in Search Console.
+- After deployment, check GA4 Realtime/Tag Assistant, the Cloudflare Web Analytics dashboard, and Search Console's ownership and sitemap status. Search performance reports need time to collect data.
+
+The current repository has no production origin or analytics property IDs configured, so these integrations remain inactive until those values and the Search Console property are supplied.
 
 ## Publisher (optional)
 Follow [Publisher](publisher.md). Static Astro builds do not require `EVENTS_DB`. Enable catalog navigation at build with `PUBLIC_CATALOG_ENABLED=true` only after the Site Worker runtime `CATALOG_ENABLED` flag and D1 binding are verified in staging. Configure `PUBLIC_SITE_URL`, `PUBLIC_INDEXABLE` and `PUBLIC_DISCORD_INVITE_CODE` as build and runtime variables. Keep preview, staging and production bindings separate. No public site HTTP endpoint can write events.

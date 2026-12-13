@@ -1,6 +1,7 @@
 ---
 import { SITE_NAME, siteConfig, discordInviteCode, discordInviteUrl } from '../../shared/site/seo.mjs';
 import {guides,guidePath,breadcrumbSchema} from '../../shared/site/editorial.mjs';
+import SiteAnalytics from '../components/SiteAnalytics.astro';
 const { title, description, path } = Astro.props;
 const crumbs=[{name:SITE_NAME,path:'/'},...(path.startsWith('/guides/')&&path!=='/guides/'?[{name:'ガイド一覧',path:'/guides/'}]:[]),{name:title,path}];
 const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
@@ -31,6 +32,7 @@ const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/stud
   <meta property="og:type" content="article">
   <meta property="og:site_name" content={SITE_NAME}>
   <meta property="og:locale" content="ja_JP">
+  <SiteAnalytics />
   <Fragment set:html={extra + social} />
   {breadcrumb && <script type="application/ld+json" set:html={breadcrumb} /> }
 </head>
