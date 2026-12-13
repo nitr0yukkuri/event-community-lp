@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { interpret, INTENT_VERSION } from '../../shared/search/intent.mjs';
-import { evaluate, loadCorpus, validateCorpus, splitNames } from './metrics.mjs';
+import { evaluate, loadCorpus, validateCorpus, splitNames, summarizeMeasurements } from './metrics.mjs';
 
 const [mode='rules',split='validation',file,output]=process.argv.slice(2);
 const corpus=loadCorpus(), manifest=validateCorpus(corpus);
@@ -10,7 +10,7 @@ if(mode==='export'||mode==='predict-input'){
 }else{
  if(!splitNames.includes(split))throw Error('Unknown split');
  const rows=corpus.filter(r=>r.split===split);
- let predict,source;
+ let predict,source,measurements;
  if(mode==='rules'){
   if(file)throw Error('Usage: rules SPLIT');
   predict=r=>interpret(r.query,Date.parse(r.referenceTime));
@@ -24,9 +24,11 @@ if(mode==='export'||mode==='predict-input'){
    map.set(item.id,item.prediction);
   }
   if(map.size!==rows.length)throw Error('Incomplete prediction file');
-  predict=r=>map.get(r.id);source={kind:'offline-predictions',intentVersion:INTENT_VERSION,latencyMeaning:'lookup only; NOT model inference'};
+  measurements=summarizeMeasurements(entries);
+  predict=r=>map.get(r.id);source={kind:'offline-predictions',intentVersion:INTENT_VERSION,latencyMeaning:'operator-provided when available; evaluator lookup time excluded'};
  }else throw Error('Unknown mode');
  const report={dataset:manifest,split,source,runtime:process.version,platform:process.platform,arch:process.arch,...evaluate(rows,predict)};
+ if(mode==='predictions'){report.latencyMs=null;report.measurements=measurements;}
  if(output)writeFileSync(output,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
  console.log(JSON.stringify(report,null,2));
 }
