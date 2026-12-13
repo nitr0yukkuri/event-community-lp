@@ -26,9 +26,9 @@ function responseWithAnalyticsPolicy(response,{ga4,cloudflare}){
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 function injectAnalytics(response,env){
- const ga4=/^G-[A-Z0-9]+$/.test(env.GA4_MEASUREMENT_ID??'');
+ const ga4=env.GA4_PRIVACY_ACK==='true'&&/^G-[A-Z0-9]+$/.test(env.GA4_MEASUREMENT_ID??'');
  const cloudflare=/^[A-Za-z0-9_-]{1,128}$/.test(env.CF_WEB_ANALYTICS_TOKEN??'');
- const markup=analyticsMarkup({ga4MeasurementId:env.GA4_MEASUREMENT_ID,cloudflareAnalyticsToken:env.CF_WEB_ANALYTICS_TOKEN});
+ const markup=analyticsMarkup({ga4MeasurementId:env.GA4_MEASUREMENT_ID,ga4PrivacyAcknowledged:ga4,cloudflareAnalyticsToken:env.CF_WEB_ANALYTICS_TOKEN});
  if(!markup||!(response.headers.get('content-type')??'').toLowerCase().includes('text/html'))return response;
  response=responseWithAnalyticsPolicy(response,{ga4,cloudflare});
  return new HTMLRewriter().on('head',{element(head){head.append(markup,{html:true});}}).transform(response);

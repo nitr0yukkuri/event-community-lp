@@ -12,17 +12,18 @@ function escapeAttribute(value) {
 
 export function analyticsMarkup({
   ga4MeasurementId,
+  ga4PrivacyAcknowledged = false,
   cloudflareAnalyticsToken,
   googleVerificationToken,
   includeSearchConsoleVerification = false,
 } = {}) {
-  const ga4 = measurementPattern.test(ga4MeasurementId ?? '') ? ga4MeasurementId : '';
+  const ga4 = ga4PrivacyAcknowledged === true && measurementPattern.test(ga4MeasurementId ?? '') ? ga4MeasurementId : '';
   const cloudflare = cloudflareTokenPattern.test(cloudflareAnalyticsToken ?? '')
     ? cloudflareAnalyticsToken
     : '';
   const verification = includeSearchConsoleVerification
     && verificationPattern.test(googleVerificationToken ?? '')
-    ? '<meta name="google-site-verification" content="' + escapeAttribute(googleVerificationToken) + '>'
+    ? '<meta name="google-site-verification" content="' + escapeAttribute(googleVerificationToken) + '">'
     : '';
 
   if (!ga4 && !cloudflare) return verification;

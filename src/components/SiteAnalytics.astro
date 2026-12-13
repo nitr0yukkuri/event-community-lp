@@ -4,6 +4,7 @@ import { analyticsMarkup } from '../../shared/site/analytics.mjs';
 const { searchConsoleVerification = false } = Astro.props;
 const markup = analyticsMarkup({
   ga4MeasurementId: import.meta.env.PUBLIC_GA4_MEASUREMENT_ID,
+  ga4PrivacyAcknowledged: import.meta.env.PUBLIC_GA4_PRIVACY_ACK === 'true',
   cloudflareAnalyticsToken: import.meta.env.PUBLIC_CF_WEB_ANALYTICS_TOKEN,
   googleVerificationToken: import.meta.env.PUBLIC_GSC_VERIFICATION_TOKEN,
   includeSearchConsoleVerification: searchConsoleVerification,
