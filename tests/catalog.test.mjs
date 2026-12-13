@@ -600,7 +600,7 @@ test('shared URL retries recover failed or expired discovery without resetting r
  const row=()=>sqlite.prepare('SELECT id,state,version FROM discovery_candidates WHERE canonical_url=?').get(payload.url);
  assert.equal((await post()).status,200);const id=row().id;
  sqlite.prepare("UPDATE discovery_candidates SET state='FAILED' WHERE id=?").run(id);
- assert.equal((await post()).status,200);assert.equal(row().state,'FAILED');assert.equal(row().version,1);
+ const waiting=await post();assert.equal(waiting.status,503);assert.deepEqual(await waiting.json(),{error:'retry later'});assert.equal(row().state,'FAILED');assert.equal(row().version,1);
  sqlite.prepare("UPDATE discovery_candidates SET state='FAILED',updated_at=? WHERE id=?").run('2000-01-01T00:00:00.000Z',id);
  assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:true});
  assert.equal(row().state,'DETECTED');assert.equal(row().version,2);assert.equal(row().id,id);

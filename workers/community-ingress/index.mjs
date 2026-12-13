@@ -32,7 +32,9 @@ export async function handleCommunityShare(request,env){
   // A delivery retry must not reset review or override an editorial rejection.
   // Restore an expired candidate or retry a failed one after its cooldown.
   if(old){
-   await discovery(db,{policy:env.SOURCE_RULES,enabled:true}).enqueue(canonical,{retryFailed:true});
+   const candidate=await discovery(db,{policy:env.SOURCE_RULES,enabled:true}).enqueue(canonical,{retryFailed:true});
+   // Do not report acceptance while the candidate remains failed during cooldown.
+   if(candidate.state==='FAILED')return reply(503,{error:'retry later'});
    return reply(200,{accepted:true,duplicate:true});
   }
   const capacity=await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first();
