@@ -47,11 +47,18 @@ jobs:
       - run: |
           set -o pipefail
           node perf/d1-baseline.mjs | tee performance-local.log
+      - name: Local shared URL comparison smoke
+        run: |
+          set -o pipefail
+          node --check perf/shared-url-baseline.mjs
+          node perf/shared-url-baseline.mjs | tee shared-url-performance.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: performance-local
-          path: performance-local.log
+          path: |
+            performance-local.log
+            shared-url-performance.log
   local-d1-scale:
     if: github.event_name == 'pull_request' || inputs.full
     runs-on: ubuntu-24.04
