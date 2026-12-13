@@ -668,6 +668,8 @@ test('lodging support filters the same approved program across search, API, UI a
   const detail=await detailPage(req('/events/'+split.slug+'/'),envFor(db),split.slug);assert.match(await detail.text(),/宿泊費支援：あり/);
   const page=await listPage(req('/events/?lodgingSupport=true'),envFor(db));const html=await page.text();assert.match(html,/name="lodgingSupport" value="true" checked/);assert.match(html,/宿泊費支援あり/);
   assert.equal((await listApi(req('/api/events?lodgingSupport=false'),envFor(db))).status,400);
+  const eventResult=await executeTool('search_events',{lodgingSupport:true,travelSupport:true},db,'https://community.example.net');
+  assert.equal(eventResult.structuredContent.events.length,1);assert.deepEqual(eventResult.structuredContent.events[0].matching_scholarship_ids,['stay']);
   const result=await executeTool('search_scholarships',{lodgingSupport:true,travelSupport:true},db,'https://community.example.net');
   assert.equal(result.structuredContent.events.length,1);assert.deepEqual(result.structuredContent.events[0].matching_scholarship_ids,['stay']);
   await c.emergencyUnpublish(split.slug,context());assert.equal((await c.list({lodgingSupport:true})).length,0);
