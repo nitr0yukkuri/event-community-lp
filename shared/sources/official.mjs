@@ -35,6 +35,10 @@ export function retryDelay(value,now=Date.now()){
 }
 export async function fetchOfficial(raw,policy,request=fetch){
  let url;try{url=allowedSource(raw,policy);}catch{throw new SourceError('invalid_source');}
+ // connpass terms prohibit non-API crawling. An allowlist entry is not a
+ // substitute for an approved API integration; do not send the request.
+ const host=new URL(url).hostname.toLowerCase().replace(/\.+$/,'');
+ if(host==='connpass.com'||host.endsWith('.connpass.com'))throw new SourceError('unsupported');
  let response;try{response=await request(url,{method:'GET',redirect:'manual',headers:{Accept:'text/html, application/xhtml+xml, application/json','User-Agent':'EventCommunityPublisher/0.1 (manual review)'},signal:AbortSignal.timeout(6000)});}catch{throw new SourceError('unavailable',true);}
  if(!response.ok){void response.body?.cancel().catch(()=>{});throw new SourceError(response.status===429?'rate_limited':response.status===404?'not_found':response.status===401||response.status===403?'forbidden':response.status>=500?'unavailable':'unsupported',response.status===429||response.status>=500,retryDelay(response.headers.get('retry-after')));}
  const type=(response.headers.get('content-type')??'').toLowerCase().split(';')[0].trim();

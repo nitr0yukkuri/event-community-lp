@@ -40,3 +40,8 @@ The local D1 test starts Wrangler Worker dev against disposable local data and c
 
 ## Public change summaries and program monitoring
 Only approved revisions with persistent publication evidence contribute change categories (no old values, raw diffs, actor IDs, draft/rejected content); public history resets after withdrawal. Dates are editorial approval dates, not organizer-announced change times. Up to ten recent revisions are compared, not a full archive. Per-program checks are separately disabled by default; enable SCHOLARSHIP_CHECK_ENABLED only after source policy/traffic review. At most three program rows per tick, due after 24 hours, imminent deadlines prioritized. Hash changes are candidates, not verified facts. Pending state survives identical subsequent fetches, bound to the published revision. No automatic approval, alerts or authoring UI. This adds at most three requests to the existing maintenance path; shared cross-worker host quotas are not implemented.
+## 取得元ごとの利用条件
+
+connpassの[利用規約](https://connpass.com/term/)は、提供API以外の方法によるクロール・スクレイピング等を禁止している。汎用HTML/JSON-LD取得は、`SOURCE_RULES` に明示されていても `connpass.com` とそのサブドメインへのリクエストを送らず、再試行しない `unsupported` とする。URLの共有・候補登録そのものは公開承認でも自動取得の許可でもない。
+
+[公式API](https://help.connpass.com/api/)は申請・キーと利用条件が必要で、本実装には未接続。大量取得や第三者の検索に応じた都度呼び出しには[注意事項](https://help.connpass.com/organizers/register-community-plan)があるため、実際の用途・保存・表示・頻度を提供元と確認する。APIキー取得、課金、実データの取得は行っていない。他の取得元も明示的に利用条件とアクセス制限を確認し、許可された範囲のみを `SOURCE_RULES` に登録する。
