@@ -24,7 +24,8 @@ if (target && status) {
         meta.className = 'event-meta';
         const match = typeof event.start === 'string' ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(event.start) : null;
         const when = match ? match[1] + '年' + Number(match[2]) + '月' + Number(match[3]) + '日 ' + match[4] : '日程未確認';
-        meta.textContent = [when, categories[event.category], formats[event.format] ?? '開催形式未確認', event.location, event.fee_kind === 'free' ? '無料' : event.fee_kind === 'paid' ? '有料' : '参加費未確認', event.support === 'yes' ? '学生支援あり' : null, registrations[event.registration_state] ?? '募集状況未確認', event.event_recheck_required || event.scholarship_recheck_required ? '公式情報を再確認' : null].filter(Boolean).join(' · ');
+        const freshness = event.event_recheck_required || event.scholarship_recheck_required ? '公式情報を再確認' : event.stale ? '公式情報の確認から時間が経過' : null;
+        meta.textContent = [when, categories[event.category], formats[event.format] ?? '開催形式未確認', event.location, event.fee_kind === 'free' ? '無料' : event.fee_kind === 'paid' ? '有料' : '参加費未確認', event.support === 'yes' ? '学生支援あり' : null, registrations[event.registration_state] ?? '募集状況未確認', freshness].filter(Boolean).join(' · ');
         row.append(title, meta);
         nodes.push(row);
       }

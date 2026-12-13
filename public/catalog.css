@@ -27,3 +27,9 @@ header .nav-join,.cta,.search-form button,form button{background:#222;color:#fff
 .filters a[aria-current]{background:#e6e6e3;font-weight:700}
 .breadcrumbs>*+*::before{color:#595959}
 .warning{color:#333!important}
+
+/* Keep long guide text readable and navigation easy to use on touch screens. */
+.guide-main>p,.guide-main section>p,.guide-main section>ul,.guide-main section>ol{max-width:68ch}
+header nav a,footer>a{display:inline-flex;align-items:center;min-height:44px}
+header nav a:not(.nav-join){color:#444;font-size:14px;text-decoration:none}
+header nav a:not(.nav-join):hover{text-decoration:underline;text-underline-offset:4px}

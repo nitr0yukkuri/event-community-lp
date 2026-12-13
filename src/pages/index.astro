@@ -42,8 +42,8 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
 
   <main>
     <section class="hero" aria-labelledby="hero-title">
-      <p class="hero-label">技術イベントの情報共有コミュニティ</p>
-      <h1 id="hero-title">気になるイベントを、<br />みんなで見つける。</h1>
+      <p class="hero-label">Discord コミュニティ</p>
+      <h1 id="hero-title">技術イベントを、<br />みんなで共有する。</h1>
       <p class="hero-description">カンファレンス、勉強会、ハッカソンなどの情報を<br class="desktop-break" />Discordで共有しています。見るだけでも気軽にどうぞ。</p>
       {invite ? <a class="button" href={invite} rel="noopener noreferrer">Discordに参加する</a> : <p class="invite-unavailable">招待リンク準備中</p>}
     </section>
@@ -63,6 +63,7 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
           <div class="empty-state">
             <h3>Webでのイベント掲載は準備中です</h3>
             <p>イベント情報はDiscordで共有しています。</p>
+            {invite && <a class="text-link pending-link" href={invite} rel="noopener noreferrer">Discordに参加して情報を見る</a>}
           </div>
         )}
       </div>
