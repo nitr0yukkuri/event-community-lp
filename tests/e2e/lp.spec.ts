@@ -9,10 +9,6 @@ test('community introduction and invitation work without JavaScript', async ({br
     await expect(page.getByRole('heading', {name: '共有されたイベント'})).toBeVisible();
     if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
       await expect(page.getByRole('link', {name: 'すべてのイベントを見る'})).toHaveAttribute('href', '/events/');
-    } else if (process.env.PUBLIC_EVENT_PREVIEW !== 'false' && process.env.PUBLIC_INDEXABLE !== 'true') {
-      await expect(page.getByText('手動で確認した仮掲載です', {exact: false})).toBeVisible();
-      await expect(page.getByRole('heading', {name: 'ハッカソン'})).toBeVisible();
-      await expect(page.getByRole('link', {name: /58ハッカソン2027/})).toHaveAttribute('href', 'https://58hackathon.connpass.com/event/415417/');
     } else {
       await expect(page.getByRole('heading', {name: 'Webでのイベント掲載は準備中です'})).toBeVisible();
       await expect(page.getByRole('link', {name: 'Discordに参加して情報を見る'})).toHaveAttribute('href', 'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'ZUzsuH3cuA'));
@@ -40,17 +36,30 @@ test('mobile layout remains usable without horizontal overflow', async ({page}) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('the homepage stays static and does not request the member-count API or graphics worker', async ({page}) => {
+test('the homepage shows the current member snapshot without starting the graphics worker', async ({page}) => {
   const unexpected: string[] = [];
+  let memberApiCalls = 0;
   page.on('request', request => {
-    if (/\/(api\/members|graphics-worker\.mjs)(\?|$)/.test(request.url())) unexpected.push(request.url());
+    if (/\/graphics-worker\.mjs(\?|$)/.test(request.url())) unexpected.push(request.url());
+    if (/\/api\/members(\?|$)/.test(request.url())) memberApiCalls += 1;
   });
+  await page.route('**/api/members', route => route.fulfill({json: {count: 221, updatedAt: new Date(Date.now() - 60_000).toISOString(), stale: false}}));
   if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
     await page.route('**/api/events/summary', route => route.fulfill({json: {latest: []}}));
   }
   await page.goto('/');
+  await expect(page.locator('#member-count')).toHaveText('221人');
+  await expect(page.locator('#member-count-updated')).toContainText('取得');
   await page.waitForLoadState('networkidle');
   expect(unexpected).toEqual([]);
+  expect(memberApiCalls).toBe(1);
+});
+
+test('the homepage never presents a fallback member count when the snapshot is unavailable', async ({page}) => {
+  await page.route('**/api/members', route => route.fulfill({status: 503, json: {error: 'snapshot unavailable'}}));
+  await page.goto('/');
+  await expect(page.locator('#member-count')).toHaveText('現在確認できません');
+  await expect(page.locator('#member-count-updated')).toContainText('Discord');
 });
 
 test('shared event preview renders safe links and preserves important status', async ({page}) => {
@@ -101,13 +110,8 @@ test('the headline does not leave its ending alone on a narrow screen', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test('manual event preview is explicitly marked and not indexable', async ({page}) => {
-  test.skip(process.env.PUBLIC_CATALOG_ENABLED === 'true' || process.env.PUBLIC_EVENT_PREVIEW === 'false' || process.env.PUBLIC_INDEXABLE === 'true', 'non-indexable no-catalog build required');
+test('built site never shows unapproved sample events, even with the old preview flag', async ({page}) => {
   await page.goto('/');
-  for (const label of ['カンファレンス', '勉強会・LT', 'ハッカソン']) {
-    await expect(page.getByRole('heading', {name: label, exact: true})).toBeVisible();
-  }
-  await expect(page.locator('.provisional-item')).toHaveCount(6);
-  await expect(page.getByText('手動で確認した仮掲載です', {exact: false})).toContainText('自動更新はありません');
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+  await expect(page.locator('.provisional-item')).toHaveCount(0);
+  await expect(page.getByText('手動で確認した仮掲載です', {exact: false})).toHaveCount(0);
 });
