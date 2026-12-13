@@ -1,4 +1,4 @@
-import {fetchOfficial,allowedSource,extractCandidates} from './sources.mjs';
+import {fetchOfficial,allowedSource,extractCandidates} from '../../shared/sources/official.mjs';
 import {validateEvent} from '../../shared/catalog/domain.mjs';
 const primary=db=>typeof db.withSession==='function'?db.withSession('first-primary'):db;
 const prepare=(db,sql,...args)=>db.prepare(sql).bind(...args);
