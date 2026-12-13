@@ -57,7 +57,7 @@ Pages compatibility adapters remain under `functions/` only to preserve the olde
 
 ## Experimental graphics
 
-The GPU renderer is an optional experiment and is not mounted on the current homepage. Astro emits static HTML; rendering must not block the invitation or catalog pages. No React or Three.js. Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. No per-frame readback.
+The GPU renderer is an optional decorative enhancement mounted on the homepage. It starts after page load only when WebGPU is available and motion/data-saving preferences allow it; static HTML and the fallback remain usable without it. No React or Three.js. Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. No per-frame readback.
 
 ```mermaid
 flowchart LR
