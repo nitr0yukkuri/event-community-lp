@@ -30,6 +30,21 @@ export function validateCorpus(rows) {
 }
 const rate=(n,d)=>d?n/d:null;
 function percentile(xs,p){if(!xs.length)return null;const a=[...xs].sort((x,y)=>x-y);return a[Math.max(0,Math.ceil(p*a.length)-1)];}
+// These values are supplied by the operator, not measured by this evaluator.
+// Partial coverage is explicit; missing values are never treated as zero.
+export function summarizeMeasurements(entries){
+ const latency=[],cost=[];
+ for(const item of entries){
+  for(const [key,target] of [['latencyMs',latency],['costUsd',cost]]){
+   if(item[key]===undefined||item[key]===null)continue;
+   if(typeof item[key]!=='number'||!Number.isFinite(item[key])||item[key]<0)throw Error('Invalid measurement: '+key);
+   target.push(item[key]);
+  }
+ }
+ return {source:'operator-provided; not independently verified',count:entries.length,
+  latencyMs:{count:latency.length,p50:percentile(latency,.5),p95:percentile(latency,.95)},
+  costUsd:{count:cost.length,total:cost.length?cost.reduce((a,b)=>a+b,0):null}};
+}
 function scoreCounts({tp,fp,fn}){return {tp,fp,fn,precision:rate(tp,tp+fp),recall:rate(tp,tp+fn),f1:rate(2*tp,2*tp+fp+fn)};}
 export function evaluate(rows,predict){
  const fields=Object.fromEntries(Object.keys(searchProperties).map(k=>[k,{tp:0,fp:0,fn:0}]));
