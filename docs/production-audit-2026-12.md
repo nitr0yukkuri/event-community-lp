@@ -12,6 +12,7 @@
 | Discord共有と公式情報取得 | [#98](https://github.com/nitr0yukkuri/event-community-lp/pull/98) で、汎用クローラーによる connpass 取得をリクエスト送信前に拒否する。 | DiscordチャンネルのWeb掲載許諾、Bot/Workerの本番設定、受信から審査・公開までのstaging通し確認。 |
 | connpass連携 | 公式APIを使う場合はAPIキーの申請が必要。非APIのクローリングは禁止されている。現状、このAPIは未接続。 | APIの利用申請・承認と、承認後の利用条件・上限に沿った実装。 [公式利用規約](https://connpass.com/term/)、[公式APIガイド](https://help.connpass.com/api/) |
 | D1のURL照合 | [#95](https://github.com/nitr0yukkuri/event-community-lp/pull/95) で索引を使う照合方法を追加。[#97](https://github.com/nitr0yukkuri/event-community-lp/pull/97) で合成データによるローカル比較を追加。 | migration `0016` のstaging/本番適用、実データでの性能、CPU・同時実行・課金。ローカル測定だけでは本番の費用や速度は分からない。 |
+| ローカル性能測定 | [#105](https://github.com/nitr0yukkuri/event-community-lp/pull/105) で計測ログの種別を修正し、合成1万件の比較を記録。CIでWeb計測ログも確認する。 | 本番速度・費用・実データでの動作は未確認。 |
 | アクセス計測 | [#96](https://github.com/nitr0yukkuri/event-community-lp/pull/96) で任意計測を追加。[#104](https://github.com/nitr0yukkuri/event-community-lp/pull/104) でSearch Consoleタグを修正し、GA4は有効なIDと運営者の設定確認フラグがそろう場合だけ読み込む。CSPはタグ挿入時だけ拡張。 | ID・Search Consoleプロパティ未設定。実通信、外部プロパティの設定、収集内容は未確認。 |
 | 管理画面の候補確認 | [#101](https://github.com/nitr0yukkuri/event-community-lp/pull/101) は審査用JSONを作るだけで、外部送信・承認・公開を行わない。 | 実運用の審査フロー、権限、操作記録、stagingでの確認。 |
 | 自然言語検索 | [#102](https://github.com/nitr0yukkuri/event-community-lp/pull/102) で「週末・今月・来月」を日本時間の検索期間に変換し、応募期限と開催期間が混同された可能性があるとき確認を求める。 | 実際の質問に対する条件抽出の正確さ、利用者の検索成功率。 |
