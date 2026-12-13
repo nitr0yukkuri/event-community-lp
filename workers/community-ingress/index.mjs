@@ -1,7 +1,7 @@
 import {discovery,candidateUrl} from '../../shared/discovery/candidates.mjs';
 import {InputError} from '../../shared/catalog/domain.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
-const reply=(status,value)=>Response.json(value,{status,headers});
+const reply=(status,value,extra={})=>Response.json(value,{status,headers:{...headers,...extra}});
 const snowflake=s=>typeof s==='string'&&/^\d{17,22}$/.test(s);
 const token=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{43,128}$/.test(s);
 async function equal(a,b){const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));const [x,y]=await Promise.all([digest(a),digest(b)]);let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0;}
@@ -19,7 +19,9 @@ export async function handleCommunityShare(request,env){
  const auth=request.headers.get('Authorization')??'';
  if(!auth.startsWith('Bearer ')||!token(auth.slice(7))||!await equal(auth.slice(7),env.SHARE_TOKEN))return reply(401,{error:'unauthorized'});
  if(!env.SHARE_RATE_LIMIT)return reply(503,{error:'unavailable'});
- try{if(!(await env.SHARE_RATE_LIMIT.limit({key:'bridge'})).success)return reply(429,{error:'rate limited'});}catch{return reply(503,{error:'unavailable'});}
+ // Advisory backoff, not a reset timestamp or a success guarantee: the binding
+ // uses approximate per-location windows and supports 10 or 60 second periods.
+ try{if(!(await env.SHARE_RATE_LIMIT.limit({key:'bridge'})).success)return reply(429,{error:'rate limited'},{'Retry-After':'60'});}catch{return reply(503,{error:'unavailable'});}
  if(request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(415,{error:'content type'});
  if(Number(request.headers.get('Content-Length'))>4096)return reply(413,{error:'body too large'});
  let body;try{body=await read(request);}catch(e){return reply(e instanceof RangeError?413:400,{error:'invalid body'});}
