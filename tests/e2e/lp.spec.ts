@@ -5,12 +5,13 @@ test('community introduction and invitation work without JavaScript', async ({br
   try {
     const page = await context.newPage();
     await page.goto('/');
-    await expect(page.getByRole('heading', {level: 1})).toContainText('気になるイベント');
+    await expect(page.getByRole('heading', {level: 1})).toContainText('技術イベント');
     await expect(page.getByRole('heading', {name: '共有されたイベント'})).toBeVisible();
     if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
       await expect(page.getByRole('link', {name: 'すべてのイベントを見る'})).toHaveAttribute('href', '/events/');
     } else {
       await expect(page.getByRole('heading', {name: 'Webでのイベント掲載は準備中です'})).toBeVisible();
+      await expect(page.getByRole('link', {name: 'Discordに参加して情報を見る'})).toHaveAttribute('href', 'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'ZUzsuH3cuA'));
     }
     const code = process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'ZUzsuH3cuA';
     const invite = page.getByRole('link', {name: 'Discordに参加する'});
@@ -19,6 +20,12 @@ test('community introduction and invitation work without JavaScript', async ({br
   } finally {
     await context.close();
   }
+});
+
+test('the guide page has consistent navigation and no self-link in its policy', async ({page}) => {
+  await page.goto('/about/');
+  await expect(page.getByRole('navigation', {name: 'メインナビゲーション'}).getByRole('link', {name: 'イベント情報'})).toHaveAttribute('href', '/#events');
+  await expect(page.locator('main a[href="/about/"]')).toHaveCount(0);
 });
 
 test('mobile layout remains usable without horizontal overflow', async ({page}) => {
@@ -46,6 +53,7 @@ test('shared event preview renders safe links and preserves important status', a
   test.skip(process.env.PUBLIC_CATALOG_ENABLED !== 'true', 'catalog build flag required');
   await page.route('**/api/events/summary', route => route.fulfill({json: {latest: [
     {slug: 'event-12345678-1234-1234-1234-123456789abc', name: '<script>event</script>', start: '2027-01-20T10:00+09:00', category: 'meetup', format: 'online', support: 'yes', event_recheck_required: true},
+    {slug: 'event-12345678-1234-1234-1234-123456789abd', name: '確認が古いイベント', start: '2027-01-21T10:00+09:00', stale: true},
     {slug: 'https://evil.example/', name: 'invalid event'}
   ]}}));
   await page.goto('/');
@@ -55,6 +63,7 @@ test('shared event preview renders safe links and preserves important status', a
   await expect(link).toContainText('オンライン');
   await expect(link).toContainText('学生支援あり');
   await expect(link).toContainText('公式情報を再確認');
+  await expect(page.getByRole('link', {name: /確認が古いイベント/})).toContainText('公式情報の確認から時間が経過');
   await expect(page.locator('#latest-events script')).toHaveCount(0);
   await expect(page.locator('#latest-events')).not.toContainText('invalid event');
 });
