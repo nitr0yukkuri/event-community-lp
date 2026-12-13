@@ -21,7 +21,7 @@ export function classifyCandidates(event,candidates){
 // and reject concurrent observations rather than replacing a newer baseline.
 async function observeEvent(db,row,env,request,at){
  const e=validateEvent(JSON.parse(row.payload));let result,supportResult='not_applicable',supportHash=null;
- try{allowedSource(e.url,env.SOURCE_RULES);try{const f=await fetchOfficial(e.url,env.SOURCE_RULES,request);result=classifyCandidates(e,extractCandidates(f.text,f.url));}catch{result='unavailable';}}catch{result='not_allowed';}
+ try{allowedSource(e.url,env.SOURCE_RULES);try{const f=await fetchOfficial(e.url,env.SOURCE_RULES,request);result=classifyCandidates(e,extractCandidates(f.text,f.url,f.contentType));}catch{result='unavailable';}}catch{result='not_allowed';}
  if(e.support_url&&e.support_url!==e.url){
   // The preceding approved revision may supply a comparison hash, never
   // evidence of accuracy. Use it only when the official support URL matches.

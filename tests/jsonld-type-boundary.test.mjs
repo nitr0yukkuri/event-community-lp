@@ -70,3 +70,18 @@ test('very long tags fail closed before allocating a large attribute tree',()=>{
  const html=`<script ${attrs} type="application/ld+json">${json}</script>`;
  assert.throws(()=>extractCandidates(html,source),e=>e?.code==='too_large');
 });
+
+
+test('XHTML is not silently interpreted with HTML parsing rules',async()=>{
+ const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
+ const request=async()=>new Response(`<html><script type="application/ld+json">${json}</script></html>`,{headers:{'Content-Type':'application/xhtml+xml'}});
+ let reason;
+ const service={claim:async()=>({canonical_url:source}),reserveHost:async()=>true,fail:async(_job,code)=>{reason=code;return true;}};
+ assert.equal((await processOne(service,{policy,request})).status,'failed');
+ assert.equal(reason,'unsupported');
+ const slug='event-00000000-0000-4000-8000-000000000000';
+ const event={name:'Synthetic',url:source,start:'2090-01-20T10:00+09:00',category:'conference',format:'online'};
+ const db={prepare:()=>({bind:()=>({first:async()=>({slug,state:'REVIEW',head_version:1,published_version:null,payload:JSON.stringify(event)})})})};
+ const interaction={id:'123456789012345678',member:{user:{id:'223456789012345678'}}};
+ await assert.rejects(execute({name:'refresh',opts:{id:slug}},interaction,db,{SOURCE_FETCH_ENABLED:'true',SOURCE_RULES:policy},request),e=>e instanceof InputError&&/手動で確認/.test(e.message));
+});

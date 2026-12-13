@@ -44,7 +44,7 @@ export async function fetchOfficial(raw,policy,request=fetch){
  if(!response.ok){void response.body?.cancel().catch(()=>{});throw new SourceError(response.status===429?'rate_limited':response.status===404?'not_found':response.status===401||response.status===403?'forbidden':response.status>=500?'unavailable':'unsupported',response.status===429||response.status>=500,retryDelay(response.headers.get('retry-after')));}
  const type=(response.headers.get('content-type')??'').toLowerCase().split(';')[0].trim();
  if(!['text/html','application/xhtml+xml','application/json','application/ld+json'].includes(type))throw new SourceError('unsupported');
- try{return {url,text:await boundedText(response)};}catch(e){throw new SourceError(e?.message==='source too large'?'too_large':'unavailable',e?.message!=='source too large');}
+ try{return {url,text:await boundedText(response),contentType:type};}catch(e){throw new SourceError(e?.message==='source too large'?'too_large':'unavailable',e?.message!=='source too large');}
 }
 const short=(v,max=300)=>typeof v==='string'&&v.length<=max?v:null;
 const isEvent=v=>[v].flat().some(t=>typeof t==='string'&&/(^|\/)(Event|BusinessEvent|EducationEvent|SocialEvent|Festival)$/.test(t));
@@ -81,7 +81,9 @@ function isJsonLdScript(attrs){
  }
  return type==='application/ld+json';
 }
-export function extractCandidates(body,source){
+export function extractCandidates(body,source,contentType){
+ // XHTML requires XML parsing rules. Do not reinterpret it as HTML.
+ if(contentType==='application/xhtml+xml')throw new SourceError('unsupported');
  // Conservative parser: JSON-LD is data only, never execute HTML or follow nested URLs.
  if(typeof body!=='string'||body.length>MAX_BYTES)return [];
  const roots=[];
