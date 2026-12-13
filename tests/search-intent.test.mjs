@@ -8,3 +8,18 @@ test('general attendance eligibility is not confused with scholarship eligibilit
 test('exact technologies and incompatible geography',()=>{assert.equal(interpret('Kubernetesの勉強会').args.tag,'kubernetes');assert.equal(interpret('Javaの勉強会').args.tag,'java');assert.equal(interpret('オンラインの大阪の勉強会').status,'clarify');assert.equal(interpret('オンラインの関西勉強会').status,'clarify');});
 
 test('specific technology queries never broaden to parent tags',()=>{for(const [q,t] of [['WebGPU','webgpu'],['WebGL','webgl'],['Three.js','threejs'],['生成AI','generative_ai'],['機械学習','machine_learning'],['LLM','llm'],['AWS','aws'],['Azure','azure']]){const x=interpret(q+'の勉強会');assert.equal(x.status,'ready',q);assert.equal(x.args.tag,t,q);}assert.equal(interpret('Rustyの勉強会').status,'clarify');});
+
+test('relative event periods use JST calendar boundaries and never treat deadlines as dates',()=>{
+ const fri=Date.parse('2026-12-11T15:30:00Z'); // Saturday 00:30 JST
+ for(const [q,start,end] of [
+  ['今週末の勉強会','2026-12-12','2026-12-14'],
+  ['週末の勉強会','2026-12-12','2026-12-14'],
+  ['来週末の勉強会','2026-12-19','2026-12-21'],
+  ['今月の勉強会','2026-12-01','2027-01-01'],
+  ['来月の勉強会','2027-01-01','2027-02-01'],
+ ]) {const r=interpret(q,fri);assert.equal(r.status,'ready',q);assert.equal(r.args.startDate,start,q);assert.equal(r.args.endDate,end,q);assert.ok(intentQuery(r.args).includes('startDate='));}
+ assert.equal(interpret('来月締切のイベント',fri).status,'clarify');
+ assert.equal(interpret('来月応募できるイベント',fri).status,'clarify');
+ assert.equal(interpret('今週末と来月の勉強会',fri).status,'clarify');
+ assert.equal(interpret('再来週の勉強会',fri).status,'clarify');
+});
