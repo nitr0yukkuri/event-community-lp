@@ -9,11 +9,13 @@ import {join,resolve} from 'node:path';
 import {getPlatformProxy} from 'wrangler';
 import {discovery} from '../shared/discovery/candidates.mjs';
 import {processOne} from '../shared/discovery/extract.mjs';
+import {handleCommunityShare} from '../workers/community-ingress/index.mjs';
+import {feed} from '../shared/site/catalog-feeds.mjs';
 import {evidenceKeys} from '../shared/catalog/review.mjs';
 import {catalog} from '../shared/catalog/repository.mjs';
 import {handleEditor} from '../workers/editor/index.mjs';
 import {handleMcp,executeTool} from '../shared/mcp/server.mjs';
-import {listPage,detailPage,sitemapResponse} from '../shared/site/catalog-web.mjs';
+import {listPage,detailPage,listApi,sitemapResponse} from '../shared/site/catalog-web.mjs';
 const persist=await mkdtemp(join(tmpdir(),'event-catalog-d1-'));
 const configPath=resolve('workers/discovery/wrangler.example.toml');
 let proxy,server;
@@ -26,6 +28,26 @@ try{
  const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
  const service=discovery(db,{enabled:true,policy});
  const url='https://events.example.net/conference';
+ // Exercise the actual authenticated receiver against local D1. The request is
+ // synthetic: no Discord, official website, or production service is contacted.
+ const shareEnv={EVENTS_DB:db,SHARE_ENABLED:'true',SHARE_ORIGIN:'https://share.example.net',SHARE_GUILD_ID:'123456789012345678',SHARE_CHANNEL_IDS:'123456789012345679',SHARE_TOKEN:'x'.repeat(43),SHARE_RATE_LIMIT:{limit:async()=>({success:true})},SOURCE_RULES:policy};
+ const payload={guild_id:shareEnv.SHARE_GUILD_ID,channel_id:shareEnv.SHARE_CHANNEL_IDS,url};
+ const post=(data=payload,auth=shareEnv.SHARE_TOKEN,settings=shareEnv)=>handleCommunityShare(new Request(shareEnv.SHARE_ORIGIN+'/share',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify(data)}),settings);
+ assert.equal((await post(payload,'y'.repeat(43))).status,401);
+ assert.equal((await post({...payload,channel_id:'123456789012345680'})).status,403);
+ assert.equal((await post({...payload,message:'not retained'})).status,403);
+ assert.equal((await post(payload,shareEnv.SHARE_TOKEN,{...shareEnv,SHARE_RATE_LIMIT:{limit:async()=>({success:false})}})).status,429);
+ assert.equal((await post(payload,shareEnv.SHARE_TOKEN,{...shareEnv,SHARE_RATE_LIMIT:{limit:async()=>{throw Error('unavailable');}}})).status,503);
+ assert.equal((await post(payload,shareEnv.SHARE_TOKEN,{...shareEnv,SHARE_ENABLED:'false'})).status,404);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first()).n,0);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM discovery_candidates').bind().first()).n,0);
+ assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:false});
+ assert.deepEqual(await (await post({...payload,url:url+'?utm_source=test'})).json(),{accepted:true,duplicate:true});
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first()).n,1);
+ const shareRow=await db.prepare('SELECT * FROM community_shared_urls').bind().first();
+ assert.deepEqual(Object.keys(shareRow).sort(),['canonical_url','first_shared_at']);
+ assert.equal(shareRow.canonical_url,url);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM discovery_candidates').bind().first()).n,1);
  const a=await service.enqueue(url),b=await service.enqueue(url+'?utm_source=test');
  assert.equal(a.id,b.id);
  const outcome=await processOne(service,{policy,request:async()=>new Response('{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',{headers:{'Content-Type':'application/json'}})});
@@ -36,22 +58,35 @@ try{
  const context=()=>({actorId,capabilities:['catalog:review','catalog:approve','catalog:unpublish'],operationId:String(223456789012345678n+BigInt(++i))});
  const promoted=await service.promote(a.id,review.version,event,context());
  const markShared=async url=>db.prepare('INSERT OR IGNORE INTO community_shared_urls VALUES(?,?)').bind(url,new Date().toISOString()).run();
- await markShared(url);
  const c=catalog(db),env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-invite'};
  const limiter={limit:async()=>({success:true})};
  const mcpEnv={...env,MCP_ENABLED:'true',MCP_DAILY_TOOL_LIMIT:'100',MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:204})})},MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
  async function mcpSearch(){const r=await handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_events',arguments:{tag:'go'}}})}),mcpEnv);assert.equal(r.status,200);const raw=await r.text();const value=r.headers.get('Content-Type')?.includes('text/event-stream')?JSON.parse(raw.split(/\r?\n/).find(x=>x.startsWith('data:')).slice(5)):JSON.parse(raw);return value.result.structuredContent.events;}
  assert.equal((await mcpSearch()).length,0);
  const req=path=>new Request('https://community.example.net'+path),path='/events/'+promoted.slug+'/';
+ async function checkFeeds(present){
+  for(const type of ['rss','ics']){
+   const response=await feed(req('/events.'+(type==='rss'?'xml':'ics')),env,type);
+   assert.equal(response.status,200,type);
+   const body=await response.text();
+   if(present)assert.match(body,/Go Conference/);else assert.doesNotMatch(body,/Go Conference/);
+  }
+ }
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
+ assert.equal((await (await listApi(req('/api/events?tag=go'),env)).json()).events.length,0);
+ await checkFeeds(false);
  const reviewCtx=context(),snapshot=(await c.preview(promoted.slug)).event;await c.confirmReview(promoted.slug,1,snapshot,reviewCtx,Object.fromEntries(evidenceKeys(snapshot).map(k=>[k,{url:snapshot.url,checked_at:snapshot.source_checked_at}])));
  await c.action('approve',promoted.slug,1,reviewCtx);
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,200);
+ assert.equal((await (await listApi(req('/api/events?tag=go'),env)).json()).events[0].slug,promoted.slug);
+ await checkFeeds(true);
  assert.equal((await mcpSearch())[0].slug,promoted.slug);
  assert.match(await (await listPage(req('/events/?tag=go'),env)).text(),/Go Conference/);
  assert.ok((await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
  await c.action('unpublish',promoted.slug,1,context());
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
+ assert.equal((await (await listApi(req('/api/events?tag=go'),env)).json()).events.length,0);
+ await checkFeeds(false);
  assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
  assert.equal((await mcpSearch()).length,0);
  // Exercise program-level lodging filters using the actual local D1 binding.
