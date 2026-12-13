@@ -47,7 +47,7 @@ test('the homepage shows the current member snapshot without starting the graphi
     if (/\/graphics-worker\.mjs(\?|$)/.test(request.url())) unexpected.push(request.url());
     if (/\/api\/members(\?|$)/.test(request.url())) memberApiCalls += 1;
   });
-  await page.route('**/api/members', route => route.fulfill({json: {count: 221, updatedAt: '2026-12-14T00:00:00Z', stale: false}}));
+  await page.route('**/api/members', route => route.fulfill({json: {count: 221, updatedAt: new Date(Date.now() - 60_000).toISOString(), stale: false}}));
   if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
     await page.route('**/api/events/summary', route => route.fulfill({json: {latest: []}}));
   }
