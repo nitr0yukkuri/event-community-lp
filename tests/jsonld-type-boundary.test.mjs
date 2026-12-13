@@ -24,6 +24,7 @@ test('standard JSON-LD type attributes remain readable',()=>{
   `id="schema" TYPE = 'application/ld+json'`,
   `data-type="ignore" type=application/ld+json`,
   `title="type='text/javascript'" type="application/ld+json"`,
+  `data-note=">" type="application/ld+json"`,
  ])assert.equal(extractCandidates(`<script ${attrs}>${json}</script>`,source)[0]?.name,'Synthetic',attrs);
 });
 
@@ -61,4 +62,11 @@ test('complex pages are reported for manual review in discovery and publisher',a
  const db={prepare:()=>({bind:()=>({first:async()=>({slug,state:'REVIEW',head_version:1,published_version:null,payload:JSON.stringify(event)})})})};
  const interaction={id:'123456789012345678',member:{user:{id:'223456789012345678'}}};
  await assert.rejects(execute({name:'refresh',opts:{id:slug}},interaction,db,{SOURCE_FETCH_ENABLED:'true',SOURCE_RULES:policy},request),e=>e instanceof InputError&&/手動で確認/.test(e.message));
+});
+
+
+test('very long tags fail closed before allocating a large attribute tree',()=>{
+ const attrs=Array.from({length:3000},(_,i)=>`a${i}="value>still-quoted"`).join(' ');
+ const html=`<script ${attrs} type="application/ld+json">${json}</script>`;
+ assert.throws(()=>extractCandidates(html,source),e=>e?.code==='too_large');
 });

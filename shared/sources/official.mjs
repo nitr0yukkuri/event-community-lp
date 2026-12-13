@@ -1,7 +1,7 @@
 import {parse as parseHtml} from 'parse5';
 // Manual opt-in per exact official HTTPS origin + approved path prefix. No generic proxy.
 import {officialUrl} from '../catalog/domain.mjs';
-const MAX_BYTES=512*1024,MAX_SCRIPTS=32,MAX_HTML_MARKERS=10000;
+const MAX_BYTES=512*1024,MAX_SCRIPTS=32,MAX_HTML_MARKERS=10000,MAX_TAG_SPAN=16384;
 function rules(raw){
  if(typeof raw!=='string'||raw.length>12000)return [];
  let parsed;try{parsed=JSON.parse(raw);}catch{return [];}
@@ -48,6 +48,20 @@ export async function fetchOfficial(raw,policy,request=fetch){
 }
 const short=(v,max=300)=>typeof v==='string'&&v.length<=max?v:null;
 const isEvent=v=>[v].flat().some(t=>typeof t==='string'&&/(^|\/)(Event|BusinessEvent|EducationEvent|SocialEvent|Festival)$/.test(t));
+// A bounded preflight avoids parsing very complex pages or enormous tags. It
+// is intentionally conservative: rejected pages need manual confirmation.
+function guardMarkup(html){
+ let markers=0,start=-1,quote='';
+ for(let i=0;i<html.length;i++){
+  const c=html[i];
+  if(c==='<'&&++markers>MAX_HTML_MARKERS)throw new SourceError('too_large');
+  if(start<0){if(c==='<'&&/[A-Za-z!/?]/.test(html[i+1]??'')){start=i;quote='';}continue;}
+  if(i-start>MAX_TAG_SPAN)throw new SourceError('too_large');
+  if(quote){if(c===quote)quote='';}
+  else if(c==='"'||c==="'")quote=c;
+  else if(c==='>')start=-1;
+ }
+}
 // Read actual attribute names and values instead of searching inside arbitrary
 // attributes. Invalid or duplicate type attributes fail closed. This is a
 // conservative scanner, not a general-purpose HTML parser.
@@ -77,7 +91,7 @@ export function extractCandidates(body,source){
   // textarea, attributes or inactive template contents as structured data.
   // Bound parser work on pathological markup before building a DOM. This can
   // reject unusually complex legitimate pages, which then require manual review.
-  let markers=0,at=-1;while((at=body.indexOf('<',at+1))!==-1)if(++markers>MAX_HTML_MARKERS)throw new SourceError('too_large');
+  guardMarkup(body);
   const document=parseHtml(body,{sourceCodeLocationInfo:true});
   const nodes=[document];let scripts=0;
   while(nodes.length&&scripts<MAX_SCRIPTS){
