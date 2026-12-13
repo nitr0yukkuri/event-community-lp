@@ -593,6 +593,28 @@ test('Discord ingress accepts only opt-in guild/channel and official source, ded
  const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());assert.equal((await catalog(db,{communityOnly:true}).list()).length,1);
  }finally{sqlite.close();}});
 
+test('shared URL retries recover failed or expired discovery without resetting review or rejection',async()=>{const {db,sqlite}=database({syntheticShared:false});try{
+ const env={EVENTS_DB:db,SHARE_ENABLED:'true',SHARE_ORIGIN:'https://share.example.net',SHARE_GUILD_ID:'123456789012345678',SHARE_CHANNEL_IDS:'123456789012345679',SHARE_TOKEN:'x'.repeat(43),SHARE_RATE_LIMIT:{limit:async()=>({success:true})},SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/'}])};
+ const payload={guild_id:env.SHARE_GUILD_ID,channel_id:env.SHARE_CHANNEL_IDS,url:fixture().url};
+ const post=()=>handleCommunityShare(new Request(env.SHARE_ORIGIN+'/share',{method:'POST',headers:{Authorization:'Bearer '+env.SHARE_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(payload)}),env);
+ const row=()=>sqlite.prepare('SELECT id,state,version FROM discovery_candidates WHERE canonical_url=?').get(payload.url);
+ assert.equal((await post()).status,200);const id=row().id;
+ sqlite.prepare("UPDATE discovery_candidates SET state='FAILED' WHERE id=?").run(id);
+ const waiting=await post();assert.equal(waiting.status,503);assert.deepEqual(await waiting.json(),{error:'retry later'});assert.equal(row().state,'FAILED');assert.equal(row().version,1);
+ sqlite.prepare("UPDATE discovery_candidates SET state='FAILED',updated_at=? WHERE id=?").run('2000-01-01T00:00:00.000Z',id);
+ assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:true});
+ assert.equal(row().state,'DETECTED');assert.equal(row().version,2);assert.equal(row().id,id);
+ sqlite.prepare("UPDATE discovery_candidates SET state='REJECTED',updated_at=? WHERE id=?").run('2000-01-01T00:00:00.000Z',id);
+ assert.equal((await post()).status,200);assert.equal(row().state,'REJECTED');assert.equal(row().version,2);
+ assert.equal(await discovery(db,{policy:env.SOURCE_RULES,enabled:true}).refresh(id,2,{failedOnly:true}),false);assert.equal(row().state,'REJECTED');
+ sqlite.prepare("UPDATE discovery_candidates SET state='REVIEW' WHERE id=?").run(id);
+ assert.equal((await post()).status,200);assert.equal(row().state,'REVIEW');assert.equal(row().version,2);
+ sqlite.prepare("UPDATE discovery_candidates SET state='FAILED',expires_at=? WHERE id=?").run('2000-01-01T00:00:00.000Z',id);
+ assert.equal((await post()).status,200);assert.equal(row().state,'DETECTED');assert.notEqual(row().id,id);
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_shared_urls').get().n,1);
+ assert.equal((await catalog(db,{communityOnly:true}).list()).length,0);
+ }finally{sqlite.close();}});
+
 import {handleSite} from '../workers/site/index.mjs';
 test('Workers site routes use shared-only catalog, safe static fallback and HEAD',async()=>{const {db,sqlite}=database({syntheticShared:false});try{
  const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());
