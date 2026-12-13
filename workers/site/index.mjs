@@ -6,7 +6,7 @@ const categoryPaths={'/conferences':{category:'conference'},'/hackathons':{categ
 function responseWithAnalyticsPolicy(response,{ga4,cloudflare}){
  const policy=response.headers.get('Content-Security-Policy');
  if(!policy)return response;
- const directives=new Map(policy.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const [name,...sources]=x.split(/\\s+/);return[name,sources];}));
+ const directives=new Map(policy.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const [name,...sources]=x.split(/\s+/);return[name,sources];}));
  const add=(name,sources)=>{
   const allowed=new Set(directives.get(name)??(name==='script-src'||name==='connect-src'?["'self'"]:[]));
   for(const source of sources)allowed.add(source);
