@@ -101,7 +101,7 @@ try {
     assert.equal(logs[0].route,'list_api');
     assert.ok(logs[0].db_calls>=1);
     assert.ok(logs[0].db_rows_read>0);
-    console.log(JSON.stringify({kind:'local-web-adapter-contract',size,...logs[0]}));
+    console.log(JSON.stringify({...logs[0],kind:'local-web-adapter-contract',size}));
     if (variant) {
       await db.batch([
         db.prepare('DROP TABLE IF EXISTS perf_public_tags'),

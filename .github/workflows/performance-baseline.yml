@@ -52,6 +52,7 @@ jobs:
           set -o pipefail
           node --check perf/shared-url-baseline.mjs
           node perf/shared-url-baseline.mjs | tee shared-url-performance.log
+          node -e 'const fs=require("node:fs"); for (const name of ["performance-local.log","shared-url-performance.log"]) { const rows=fs.readFileSync(name,"utf8").split("\n").filter(x=>x.startsWith("{")).map(JSON.parse); if (!rows.some(x=>x.kind==="local-web-adapter-contract" && x.route==="list_api")) throw Error("missing adapter record: "+name); }'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
