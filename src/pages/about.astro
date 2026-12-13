@@ -4,5 +4,5 @@ import GuideLayout from '../layouts/GuideLayout.astro';
 <GuideLayout title="掲載・訂正について" description="イベント共有鯖のイベント掲載方針と訂正窓口です。" path="/about/">
   <section><h2>掲載方針</h2><p>許可されたDiscordチャンネルで共有された公開イベントURLをもとに、公式情報を確認して掲載します。投稿者名やメッセージ本文は公開しません。イベントの主催者は各公式サイトで確認してください。</p></section>
   <section><h2>訂正・公開停止</h2><p>掲載内容の誤りや公開停止の希望はDiscordの運営者へお知らせください。公開可能な不具合は<a href="https://github.com/nitr0yukkuri/event-community-lp/issues">GitHub Issues</a>でも報告できます。個人情報や非公開リンクは投稿しないでください。</p></section>
-  <section><h2>アクセス解析</h2><p>サイトの利用状況と表示性能を改善するため、Google Analytics 4 と Cloudflare Web Analytics を利用する場合があります。GA4ではページ閲覧とDiscord招待リンクのクリックを集計します。ページURLには検索語などのクエリ文字列を含めず、招待リンクのコードも計測イベントに含めません。Cloudflare Web Analyticsではページ閲覧時の表示性能を計測します。計測タグはIDが設定された環境でのみ読み込まれます。各サービスのデータ取扱いは提供者のプライバシー情報をご確認ください。</p></section>
+  <section><h2>アクセス解析</h2><p>サイトの利用状況と表示性能を改善するため、Google Analytics 4 と Cloudflare Web Analytics を利用する場合があります。GA4ではページ閲覧とDiscord招待リンクのクリックを集計します。独自の計測イベントには検索語や招待コードを含めません。GA4の自動計測は設定によって別の情報を収集するため、有効化前に外部リンククリックとサイト内検索の自動収集を停止します。Cloudflare Web Analyticsではページ閲覧時の表示性能を計測します。GA4はIDと運営者の設定確認が両方ある環境でのみ読み込まれます。各サービスのデータ取扱いは提供者のプライバシー情報をご確認ください。</p></section>
 </GuideLayout>

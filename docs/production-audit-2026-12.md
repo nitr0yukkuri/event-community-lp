@@ -2,17 +2,17 @@
 
 ## この記録について
 
-確認対象は、main のコードスナップショット `c3b3b402e3b159233c3d4ad363a64859d2d976d8`、README、関連PRとCIです。これはリポジトリ上の実装とテストの確認記録です。Cloudflare本番環境、実データ、許諾の取得状況を直接確認したものではありません。このPRは記録とREADMEだけを更新します。
+確認対象は、2026-12-14時点でmainに反映する実装、README、関連PRとCIです。これはリポジトリ上の実装とテストの確認記録です。Cloudflare本番環境、実データ、許諾の取得状況を直接確認したものではありません。
 
 ## 現在の実装
 
 | 項目 | mainで確認したこと | まだ確認できていないこと |
 | --- | --- | --- |
-| ホームのイベント表示 | 未承認の仮イベント一覧は [#99](https://github.com/nitr0yukkuri/event-community-lp/pull/99) で削除済み。 | 本番サイトに変更が反映されたか。なお、noindex はアクセス制御ではない。 |
+| ホームの表示 | [#99](https://github.com/nitr0yukkuri/event-community-lp/pull/99) で未承認の仮イベント一覧を削除。[#103](https://github.com/nitr0yukkuri/event-community-lp/pull/103) で参加人数表示とホームからの人数API取得を削除。人数API・KV・定期更新Workerは別経路として維持。 | 本番サイトへの反映。なお、noindex はアクセス制御ではない。 |
 | Discord共有と公式情報取得 | [#98](https://github.com/nitr0yukkuri/event-community-lp/pull/98) で、汎用クローラーによる connpass 取得をリクエスト送信前に拒否する。 | DiscordチャンネルのWeb掲載許諾、Bot/Workerの本番設定、受信から審査・公開までのstaging通し確認。 |
 | connpass連携 | 公式APIを使う場合はAPIキーの申請が必要。非APIのクローリングは禁止されている。現状、このAPIは未接続。 | APIの利用申請・承認と、承認後の利用条件・上限に沿った実装。 [公式利用規約](https://connpass.com/term/)、[公式APIガイド](https://help.connpass.com/api/) |
 | D1のURL照合 | [#95](https://github.com/nitr0yukkuri/event-community-lp/pull/95) で索引を使う照合方法を追加。[#97](https://github.com/nitr0yukkuri/event-community-lp/pull/97) で合成データによるローカル比較を追加。 | migration `0016` のstaging/本番適用、実データでの性能、CPU・同時実行・課金。ローカル測定だけでは本番の費用や速度は分からない。 |
-| アクセス計測 | [#96](https://github.com/nitr0yukkuri/event-community-lp/pull/96) でGA4、Cloudflare Web Analytics、Search Console向けの任意設定に対応。解析タグを挿入するときだけContent Security Policyを拡張する。 | 計測IDとSearch Consoleプロパティは未設定。アクセス収集・検索実績の確認は未開始。 |
+| アクセス計測 | [#96](https://github.com/nitr0yukkuri/event-community-lp/pull/96) で任意計測を追加。[#104](https://github.com/nitr0yukkuri/event-community-lp/pull/104) でSearch Consoleタグを修正し、GA4は有効なIDと運営者の設定確認フラグがそろう場合だけ読み込む。CSPはタグ挿入時だけ拡張。 | ID・Search Consoleプロパティ未設定。実通信、外部プロパティの設定、収集内容は未確認。 |
 | 管理画面の候補確認 | [#101](https://github.com/nitr0yukkuri/event-community-lp/pull/101) は審査用JSONを作るだけで、外部送信・承認・公開を行わない。 | 実運用の審査フロー、権限、操作記録、stagingでの確認。 |
 | 自然言語検索 | [#102](https://github.com/nitr0yukkuri/event-community-lp/pull/102) で「週末・今月・来月」を日本時間の検索期間に変換し、応募期限と開催期間が混同された可能性があるとき確認を求める。 | 実際の質問に対する条件抽出の正確さ、利用者の検索成功率。 |
 | 検索意図の評価 | [#82](https://github.com/nitr0yukkuri/event-community-lp/pull/82) と [#93](https://github.com/nitr0yukkuri/event-community-lp/pull/93) に合成質問データとオフライン評価の補助を追加。 | 人が確認した独立評価セット、実ユーザーによる品質、実利用時の費用と応答時間。 |
@@ -23,7 +23,7 @@
 2. **stagingの通し確認:** 許可されたテスト環境で、Discord投稿、候補受信、重複・再送、運営者の審査、Web/API/RSS/ICSへの反映、掲載停止まで確認する。
 3. **Cloudflare本番設定:** Worker、D1、KV、Secrets、migration `0016`、公開フラグ、監視、バックアップからの復旧、障害時の停止方法を確認する。リポジトリの既定値だけでは本番アカウントの設定状態は分からない。
 4. **取得元ごとの利用条件:** connpassの一般取得は無効のままにし、公式APIは申請・承認と現行の条件を確認してから接続する。他の取得元も個別に利用条件を確認する。
-5. **計測を始める場合:** 利用者への説明、必要なプライバシー表示、GA4等のプロパティとIDを確認してから設定し、実際の送信先と記録内容をstagingで確かめる。
+5. **計測を始める場合:** 利用者への説明とプライバシー表示、プロパティとIDを確認する。GA4は外部クリック・サイト内検索の自動計測を無効にして他の自動イベントも確認した後、設定確認フラグを有効にする。フラグはGoogle側の設定を強制しないため、stagingで実際の通信と記録内容も確かめる。
 
 ## まだ測れていない成果
 
