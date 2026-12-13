@@ -42,11 +42,17 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
 
   <main>
     <section class="hero" aria-labelledby="hero-title">
-      <p class="hero-label">Discord コミュニティ</p>
-      <h1 id="hero-title">技術イベントを、<br />みんなで共有する。</h1>
-      <p class="hero-description">カンファレンス、勉強会、ハッカソンなどの情報を<br class="desktop-break" />Discordで共有しています。見るだけでも気軽にどうぞ。</p>
-      {invite ? <a class="button" href={invite} rel="noopener noreferrer">Discordに参加する</a> : <p class="invite-unavailable">招待リンク準備中</p>}
-    </section>
+      <div class="hero-content">
+        <p class="hero-label">Discord コミュニティ</p>
+        <h1 id="hero-title">技術イベントを、<br />みんなで共有する。</h1>
+        <p class="hero-description">カンファレンス、勉強会、ハッカソンなどの情報を<br class="desktop-break" />Discordで共有しています。見るだけでも気軽にどうぞ。</p>
+        {invite ? <a class="button" href={invite} rel="noopener noreferrer">Discordに参加する</a> : <p class="invite-unavailable">招待リンク準備中</p>}
+  </div>
+  <div class="hero-visual" id="hero-visual" data-renderer="static" aria-hidden="true">
+        <div class="hero-visual__fallback"></div>
+        <canvas id="hero-particles"></canvas>
+  </div>
+</section>
 
     <section class="events" id="events" aria-labelledby="events-title">
       <div class="section-heading">
@@ -71,6 +77,7 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
   </main>
 
   <footer class="site-footer"><span>イベント共有鯖</span><div><a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
+  <script>import '../scripts/hero-graphics';</script>
   {catalogEnabled && <script>import '../scripts/catalog-preview';</script>}
 </body>
 </html>
