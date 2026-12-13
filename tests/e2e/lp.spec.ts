@@ -129,9 +129,14 @@ test('WebGPU renders changing frames', async ({page}) => {
   await page.goto('/');
   const visual = page.locator('#hero-visual');
   await expect(visual).toHaveAttribute('data-renderer', 'webgpu', {timeout: 20000});
-  await page.waitForTimeout(1000);
-  const first = await visual.screenshot();
-  await page.waitForTimeout(1200);
-  const second = await visual.screenshot();
-  expect(first.equals(second)).toBe(false);
+  for (const viewport of [{width: 1365, height: 900}, {width: 375, height: 812}]) {
+    await page.setViewportSize(viewport);
+    await expect(visual).toHaveAttribute('data-renderer', 'webgpu');
+    await page.waitForTimeout(1000);
+    const first = await visual.screenshot();
+    await page.waitForTimeout(1200);
+    const second = await visual.screenshot();
+    expect(first.equals(second)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  }
 });

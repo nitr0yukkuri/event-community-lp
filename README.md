@@ -20,7 +20,7 @@
 
 | 領域 | 状況 |
 | --- | --- |
-| Astro LP | コミュニティ紹介・Discord参加・共有イベント一覧を表示。実験用のRust・WebGPUコードは別途保持 |
+| Astro LP | コミュニティ紹介・Discord参加・共有イベント一覧を表示。対応環境では Rust・WebGPU の装飾を表示 |
 | Event Publisher / D1 | [PR #40](https://github.com/nitr0yukkuri/event-community-lp/pull/40) をmainへマージ済み。版管理・公開境界・承認用の内部処理 |
 | Discovery | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理の基盤を実装。自動公開なし |
 | 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。本番データ・公開設定は未整備 |
@@ -50,7 +50,7 @@ flowchart TD
     K --> L
 ```
 
-図は目標構成です。認可済みの投稿検知やAI/MCP連携を含む全体フローは未完成です。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
+図は目標構成です。認可済みの投稿検知やAI/MCP連携を含む全体フローは未完成です。トップページは静的HTMLを優先し、対応環境でのみ装飾として WebGPU 描画を使用します。
 
 ## Technology stack
 

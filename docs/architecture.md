@@ -3,7 +3,7 @@
 This document describes the retained graphics experiment. The current homepage no longer starts the renderer or displays the dated member-count snapshot.
 
 ## Context and decisions
-This LP must first communicate the value of the community and provide an invitation link. Rendering is optional. No React or Three.js. Astro emits static HTML; the canvas and count are isolated progressive enhancements (island-style, without a framework hydration runtime). Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. No per-frame readback.
+This LP must first communicate the value of the community and provide an invitation link. Rendering is optional. No React or Three.js. Astro emits static HTML; the decorative canvas is an isolated progressive enhancement (island-style, without a framework hydration runtime). Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. A four-byte readback confirms the first GPU submission; there is no per-frame readback.
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
 
 ## Quality trade-offs
 - Availability: no JS/GPU/network must not block the static LP. Initial count explicitly dated; never present a snapshot as live.
-- Performance: 30 FPS target, DPR max 1.5, canvas max 1920 px per dimension, max 1024 particles. One synthetic particle per member until cap, not a member identity map. Pause when hidden/offscreen; reduced motion uses static fallback. GPU performance is not yet measured.
+- Performance: 30 FPS target, DPR max 1.5, canvas max 1920 px per dimension, max 1024 particles. The homepage uses 176 decorative particles, independent of membership counts. Pause when hidden/offscreen; reduced motion uses static fallback. GPU performance is not yet measured.
 - Privacy: only aggregate count and timestamp are persisted. No bot tokens, user IDs or messages. Scheduled polling only; browser requests do not call Discord.
 - Compatibility: Worker WebGPU support varies; runtime capability checks and startup timeout. Surface/device loss and browser compatibility still need real testing. No promise that all supported browsers run GPU.
 - Cost: cron every 30 minutes (48 attempts/day), one KV write per successful poll. Pages Functions read snapshot, not arbitrary URLs. Quotas must be verified for the actual account.
@@ -27,4 +27,4 @@ flowchart LR
 - Security: configured invite code is public, validated as a path segment; fixed Discord API origin; redirects disabled; no user-supplied proxy target. Failures retain last good snapshot.
 
 ## Graphics lifecycle hardening
-The renderer waits for the first submitted GPU work to complete, registers uncaptured-error and device-loss callbacks, and reports transient surface misses separately. Canvas is recreated when stopping, enabling reduced-motion and BFCache restoration without reusing a transferred canvas. Persistent GPU failures retain static content. The renderer is not currently mounted on the homepage; browser GPU and real-device performance remain unverified. The animation is procedural GPU particle motion, not a physical simulation.
+The renderer waits for the first submitted GPU work to complete, registers uncaptured-error and device-loss callbacks, and reports transient surface misses separately. Canvas is recreated when stopping, enabling reduced-motion and BFCache restoration without reusing a transferred canvas. Persistent GPU failures retain static content. The renderer is mounted as a decorative homepage enhancement; device-specific performance should still be measured. The animation is procedural GPU particle motion, not a physical simulation.
