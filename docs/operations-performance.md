@@ -18,4 +18,4 @@
 5. 本番の予算・監視・権限・運用手順を確認。実際のユーザー価値を集計し、定期的にSLOを見直す。未設定のCloudflareリソース、外部本番負荷、公開フラグは変更しない。
 
 ## Workers移行の試験用アダプター
-workers/web/index.mjs は現在のmainのPages読み取りハンドラを再利用する。静的本番のwrangler.jsoncは変更しない。CATALOG_ENABLEDは従来通り明示有効化が必要。PERF_METRICS=trueの時のみ動的ルート単位の構造化ログを出す。生URL、検索語、IP、認証情報は記録しない。D1 read metadata は all()/run() から取得できるもののみ集計、first()等で取得できない場合は完全性フラグをfalseにする。未移行のPR #68追加ルートは取り込み後に契約確認が必要。Workers実環境の統合テスト・バインディング・WAFは未完了。公開前のレビュー必須。
+workers/web/index.mjs は現在のSite Workerの読み取りルートを計測用に再利用する。静的本番のwrangler.jsoncは変更しない。CATALOG_ENABLEDは従来通り明示有効化が必要。PERF_METRICS=trueの時のみ動的ルート単位の構造化ログを出す。生URL、検索語、IP、認証情報は記録しない。D1 read metadata は all()/run() から取得できるもののみ集計、first()等で取得できない場合は完全性フラグをfalseにする。計測用アダプターはSite Workerのルート処理を直接呼び出し、ルート契約を二重実装しない。Workers実環境の統合テスト・バインディング・WAFは未完了。公開前のレビュー必須。

@@ -11,16 +11,28 @@
     "test:e2e": "playwright test",
     "prebuild": "node scripts/generate-ogp.mjs",
     "geo:report": "node scripts/geo-report.mjs",
-    "check:pages": "node scripts/check-pages.mjs",
+    "check:site": "wrangler deploy --dry-run --config workers/site/wrangler.example.jsonc --outdir .wrangler/site",
+    "check:pages-compat": "node scripts/check-pages.mjs",
     "check:discovery": "wrangler deploy --dry-run --config workers/discovery/wrangler.example.toml --outdir .wrangler/discovery",
     "test:d1": "node scripts/test-discovery-d1.mjs",
-    "classify:report": "node scripts/classification-report.mjs"
+    "classify:report": "node scripts/classification-report.mjs",
+    "geo:probe": "node scripts/geo-probe.mjs",
+    "check:mcp": "wrangler deploy --dry-run --config workers/mcp/wrangler.example.toml --outdir .wrangler/mcp",
+    "editor": "node scripts/editor.mjs",
+    "check:editor": "wrangler deploy --dry-run --config workers/editor/wrangler.example.toml --outdir .wrangler/editor",
+    "editor:ui": "node scripts/editor-ui.mjs",
+    "perf:probe": "node scripts/perf-probe.mjs",
+    "check:ingress": "wrangler deploy --dry-run --config workers/community-ingress/wrangler.example.toml --outdir .wrangler/ingress"
   },
   "dependencies": {
-    "astro": "5.13.2"
+    "@modelcontextprotocol/server": "2.5.0",
+    "astro": "7.5.0"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",
     "wrangler": "4.171.0"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
   }
 }

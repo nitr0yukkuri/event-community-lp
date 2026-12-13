@@ -5,6 +5,6 @@ export function browserOptions(profile,measureGpu){
 export async function waitForMeasurement(page,measureGpu){
  if(measureGpu){
   // WebGPU may be unavailable; retain the fallback state in the report.
-  await page.waitForFunction(()=>document.querySelector('#visual')?.dataset.renderer==='webgpu',null,{timeout:15000}).catch(()=>{});
+  await page.waitForFunction(()=>document.querySelector('#hero-visual')?.dataset.renderer==='webgpu',null,{timeout:15000}).catch(()=>{});
  }else await page.waitForTimeout(1000);
 }

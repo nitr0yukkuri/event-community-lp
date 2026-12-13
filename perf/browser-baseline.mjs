@@ -17,7 +17,7 @@ try{
   if(response?.status()!==200)throw Error('Homepage unavailable');
   await page.locator('h1').waitFor();
   await waitForMeasurement(page,measureGpu);
-  const result=await page.evaluate(()=>({lcp_candidate_ms:window.__lab.lcp,cls_sum:window.__lab.cls,inp_ms:null,transfer_bytes:performance.getEntriesByType('navigation').concat(performance.getEntriesByType('resource')).reduce((a,e)=>a+(e.transferSize||0),0),gpu_ready_ms:performance.getEntriesByName('event-lp:gpu-ready').at(-1)?.duration??null,renderer:document.querySelector('#visual')?.dataset.renderer}));
+  const result=await page.evaluate(()=>({lcp_candidate_ms:window.__lab.lcp,cls_sum:window.__lab.cls,inp_ms:null,transfer_bytes:performance.getEntriesByType('navigation').concat(performance.getEntriesByType('resource')).reduce((a,e)=>a+(e.transferSize||0),0),gpu_ready_ms:performance.getEntriesByName('event-lp:gpu-ready').at(-1)?.duration??null,renderer:document.querySelector('#hero-visual')?.dataset.renderer}));
   console.log(JSON.stringify({kind:'local-browser-lab',profile:profile.name,gpu_mode:measureGpu?'requested':'disabled',...result}));
   await context.close();
  }

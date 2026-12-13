@@ -12,6 +12,7 @@ PUBLISHER_ROLE_IDS = "REPLACE_ROLE_ID"
 PUBLISHER_ENABLED = "false"
 SOURCE_FETCH_ENABLED = "false"
 SOURCE_CRON_ENABLED = "false"
+SCHOLARSHIP_CHECK_ENABLED = "false"
 SOURCE_RULES = "[]"
 # Operator must approve retention before setting a duration (30–365 days).
 AUDIT_RETENTION_DAYS = ""
@@ -23,6 +24,6 @@ crons = ["15 */6 * * *"]
 binding = "EVENTS_DB"
 database_name = "event-community-catalog"
 database_id = "REPLACE_DATABASE_ID"
-migrations_dir = "migrations"
+migrations_dir = "../../migrations"
 
 # Set DISCORD_PUBLIC_KEY as a Wrangler secret. No bot token required at runtime.

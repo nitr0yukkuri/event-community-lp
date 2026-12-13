@@ -1,4 +1,11 @@
 export const SITE_NAME = 'イベント共有鯖';
+export const DEFAULT_DISCORD_INVITE_CODE = 'ZUzsuH3cuA';
+export function discordInviteCode(configured) {
+  return configured ?? DEFAULT_DISCORD_INVITE_CODE;
+}
+export function discordInviteUrl(code) {
+  return typeof code === 'string' && /^[A-Za-z0-9-]{2,64}$/.test(code) ? 'https://discord.gg/' + code : null;
+}
 export const TITLE = '技術イベント共有Discordコミュニティ | イベント共有鯖';
 export const DESCRIPTION = 'カンファレンス、ハッカソン、エンジニア向け勉強会・LT、学生スカラシップなどの技術イベント情報を共有するDiscordコミュニティ。興味のあるイベントを見つけるきっかけに。';
 export function siteConfig(rawUrl, rawIndexable, inviteCode) {
@@ -16,7 +23,7 @@ export function websiteSchema(url) {
 export function robotsText(config) {
   return 'User-agent: *\nAllow: /\n' + (config.indexable ? 'Sitemap: '+new URL('/sitemap.xml',config.url).href+'\n' : '');
 }
-export const staticRoutes = ['/','/guides/find-tech-events/','/guides/student-support/','/guides/first-conference/','/about/'];
+export const staticRoutes = ['/','/about/'];
 export function sitemapXml(config) {
   const location=config.indexable?staticRoutes.map(path=>'<url><loc>'+new URL(path,config.url).href.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</loc></url>').join(''):'';
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+location+'</urlset>\n';

@@ -1,0 +1,27 @@
+{
+  "action": "add",
+  "operationId": "initial-pycon-shizuoka-2027",
+  "event": {
+    "category": "conference",
+    "address_country": "JP",
+    "technical_relevance": "yes",
+    "listing_permission": "unknown",
+    "source_checked_at": null,
+    "registration": "unknown",
+    "public_access": "unknown",
+    "format": "offline",
+    "support": "unknown",
+    "name": "PyCon mini Shizuoka 2027",
+    "url": "https://pycon-shizu.connpass.com/event/409477/",
+    "start": "2027-02-27T10:30+09:00",
+    "location": "静岡市 コ・クリエーションスペース / B-nest",
+    "venue_name": "静岡市 コ・クリエーションスペース / B-nest",
+    "address_region": "静岡県",
+    "address_locality": "静岡市",
+    "street_address": "葵区御幸町3-21 ペガサート7階",
+    "fee_kind": "free",
+    "tags": [
+      "python"
+    ]
+  }
+}

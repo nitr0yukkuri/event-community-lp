@@ -1,0 +1,22 @@
+name = "event-share-editor"
+main = "index.mjs"
+compatibility_date = "2026-12-09"
+workers_dev = false
+preview_urls = false
+[vars]
+EDITOR_ENABLED = "false"
+EDITOR_ORIGIN = ""
+EDITOR_ACTOR_ID = ""
+EDITOR_DISCOVERY_ENABLED = "false"
+SOURCE_RULES = "[]"
+# EDITOR_TOKEN must be set as a secret. Do not commit credentials.
+[[d1_databases]]
+binding = "EVENTS_DB"
+database_name = "event-community-catalog"
+database_id = "00000000-0000-0000-0000-000000000000"
+[[ratelimits]]
+name = "EDITOR_RATE_LIMIT"
+namespace_id = "73003"
+[ratelimits.simple]
+limit = 30
+period = 60

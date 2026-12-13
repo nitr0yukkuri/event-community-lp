@@ -12,6 +12,6 @@
     "html_handling": "auto-trailing-slash"
   },
   "vars": {"CATALOG_ENABLED":"false","PUBLIC_INDEXABLE":"false","PERF_METRICS":"false"},
-  "d1_databases": [{"binding":"EVENTS_DB","database_name":"event-community-catalog-staging","database_id":"00000000-0000-0000-0000-000000000000","migrations_dir":"../publisher/migrations"}],
+  "d1_databases": [{"binding":"EVENTS_DB","database_name":"event-community-catalog-staging","database_id":"00000000-0000-0000-0000-000000000000","migrations_dir":"../../migrations"}],
   "kv_namespaces": [{"binding":"MEMBERS_KV","id":"00000000000000000000000000000000"}]
 }
