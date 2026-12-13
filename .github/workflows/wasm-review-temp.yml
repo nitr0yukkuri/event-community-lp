@@ -1,0 +1,21 @@
+name: Rebuild WASM for review
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          targets: wasm32-unknown-unknown
+      - run: cargo install wasm-pack --version 0.15.1 --locked
+      - run: wasm-pack build graphics --target web --release --out-dir ../public/wasm --out-name graphics -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gpu-review-wasm
+          path: public/wasm/

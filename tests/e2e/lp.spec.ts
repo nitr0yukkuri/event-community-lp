@@ -29,10 +29,10 @@ test('mobile layout remains usable without horizontal overflow', async ({page}) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('the homepage does not request the member-count API or graphics worker', async ({page}) => {
+test('the homepage does not request the member-count API', async ({page}) => {
   const unexpected: string[] = [];
   page.on('request', request => {
-    if (/\/(api\/members|graphics-worker\.mjs)(\?|$)/.test(request.url())) unexpected.push(request.url());
+    if (/\/api\/members(\?|$)/.test(request.url())) unexpected.push(request.url());
   });
   if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
     await page.route('**/api/events/summary', route => route.fulfill({json: {latest: []}}));
@@ -69,4 +69,69 @@ test('shared event empty and failed states remain explicit', async ({page}) => {
   await page.reload();
   await expect(page.locator('#latest-status')).toContainText('イベントを取得できませんでした');
   await expect(page.getByRole('link', {name: 'すべてのイベントを見る'})).toHaveAttribute('href', '/events/');
+});
+
+test('reduced motion keeps the decorative visual static without starting a worker', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  let started = false;
+  page.on('request', request => { if (request.url().endsWith('/graphics-worker.mjs')) started = true; });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#hero-visual')).toHaveAttribute('data-renderer', 'static');
+  expect(started).toBe(false);
+});
+
+test('GPU ready, reduced motion and restart preserve a usable canvas', async ({page}) => {
+  await page.addInitScript(() => {
+    class MockWorker {
+      onmessage: ((event: {data: {type: string}}) => void) | null = null;
+      onerror = null;
+      onmessageerror = null;
+      postMessage(message: {type: string}) {
+        if (message.type === 'init') setTimeout(() => this.onmessage?.({data: {type: 'ready'}}), 10);
+      }
+      terminate() {}
+    }
+    (window as any).Worker = MockWorker;
+  });
+  await page.goto('/');
+  const visual = page.locator('#hero-visual');
+  await expect(visual).toHaveAttribute('data-renderer', 'webgpu');
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await expect(visual).toHaveAttribute('data-renderer', 'static');
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await expect(visual).toHaveAttribute('data-renderer', 'webgpu');
+  await expect(page.getByRole('link', {name: 'Discordに参加する'})).toBeVisible();
+});
+
+test('worker failure returns to the static visual', async ({page}) => {
+  await page.addInitScript(() => {
+    class MockWorker {
+      onmessage: ((event: {data: {type: string}}) => void) | null = null;
+      onerror = null;
+      onmessageerror = null;
+      postMessage(message: {type: string}) {
+        if (message.type === 'init') setTimeout(() => { (window as any).__gpuFailed = true; this.onmessage?.({data: {type: 'error'}}); }, 10);
+      }
+      terminate() {}
+    }
+    (window as any).Worker = MockWorker;
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => (window as any).__gpuFailed === true);
+  await expect(page.locator('#hero-visual')).toHaveAttribute('data-renderer', 'static');
+  await expect(page.locator('#hero-particles')).toHaveCount(1);
+  await expect(page.getByRole('link', {name: 'Discordに参加する'})).toBeVisible();
+});
+
+test('WebGPU renders changing frames', async ({page}) => {
+  test.skip(process.env.GPU_TEST !== '1', 'requires a working WebGPU adapter');
+  await page.goto('/');
+  const visual = page.locator('#hero-visual');
+  await expect(visual).toHaveAttribute('data-renderer', 'webgpu', {timeout: 20000});
+  await page.waitForTimeout(1000);
+  const first = await visual.screenshot();
+  await page.waitForTimeout(1200);
+  const second = await visual.screenshot();
+  expect(first.equals(second)).toBe(false);
 });
