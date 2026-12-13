@@ -10,6 +10,7 @@ if (visual && canvas) {
   let deferred: number | undefined;
   let transferred = false;
   let failed = false;
+  let rendererStartedAt = 0;
   let disposed = false;
   let visible = !('IntersectionObserver' in window);
   let loaded = document.readyState === 'complete';
@@ -53,11 +54,13 @@ if (visual && canvas) {
     if (!canvas || !('Worker' in window) || !('transferControlToOffscreen' in canvas)) return;
     try {
       const current = new Worker('/graphics-worker.mjs', {type: 'module'});
+      rendererStartedAt = performance.now();
       worker = current;
       visual!.dataset.renderer = 'starting';
       current.onmessage = ({data}) => {
         if (worker !== current) return;
         if (data.type === 'ready') {
+          performance.measure('event-lp:gpu-ready', {start: rendererStartedAt, end: performance.now()});
           clearTimeout(startup);
           visual!.dataset.renderer = 'webgpu';
           pause();

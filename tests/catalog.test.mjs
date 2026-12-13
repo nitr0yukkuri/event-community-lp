@@ -8,7 +8,7 @@ import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from 
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
 import {allowedSource,fetchOfficial,extractCandidates} from '../shared/sources/official.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql','0015_community_canonical_identity.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n');
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql','0015_community_canonical_identity.sql','0016_community_shared_url_lookup.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database({syntheticShared=true}={}){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  // Legacy tests use synthetic Discord-shared fixtures. Boundary tests disable this fixture-only trigger.
@@ -591,6 +591,28 @@ test('Discord ingress accepts only opt-in guild/channel and official source, ded
  assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:false});assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:true});
  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_shared_urls').get().n,1);assert.equal(sqlite.prepare('SELECT count(*) AS n FROM discovery_candidates').get().n,1);assert.equal((await catalog(db,{communityOnly:true}).list()).length,0);
  const c=catalog(db),v=await c.add(fixture(),context());await approve(c,v.slug,1,context());assert.equal((await catalog(db,{communityOnly:true}).list()).length,1);
+ }finally{sqlite.close();}});
+
+test('shared URL retries recover failed or expired discovery without resetting review or rejection',async()=>{const {db,sqlite}=database({syntheticShared:false});try{
+ const env={EVENTS_DB:db,SHARE_ENABLED:'true',SHARE_ORIGIN:'https://share.example.net',SHARE_GUILD_ID:'123456789012345678',SHARE_CHANNEL_IDS:'123456789012345679',SHARE_TOKEN:'x'.repeat(43),SHARE_RATE_LIMIT:{limit:async()=>({success:true})},SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/'}])};
+ const payload={guild_id:env.SHARE_GUILD_ID,channel_id:env.SHARE_CHANNEL_IDS,url:fixture().url};
+ const post=()=>handleCommunityShare(new Request(env.SHARE_ORIGIN+'/share',{method:'POST',headers:{Authorization:'Bearer '+env.SHARE_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(payload)}),env);
+ const row=()=>sqlite.prepare('SELECT id,state,version FROM discovery_candidates WHERE canonical_url=?').get(payload.url);
+ assert.equal((await post()).status,200);const id=row().id;
+ sqlite.prepare("UPDATE discovery_candidates SET state='FAILED' WHERE id=?").run(id);
+ const waiting=await post();assert.equal(waiting.status,503);assert.deepEqual(await waiting.json(),{error:'retry later'});assert.equal(row().state,'FAILED');assert.equal(row().version,1);
+ sqlite.prepare("UPDATE discovery_candidates SET state='FAILED',updated_at=? WHERE id=?").run('2000-01-01T00:00:00.000Z',id);
+ assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:true});
+ assert.equal(row().state,'DETECTED');assert.equal(row().version,2);assert.equal(row().id,id);
+ sqlite.prepare("UPDATE discovery_candidates SET state='REJECTED',updated_at=? WHERE id=?").run('2000-01-01T00:00:00.000Z',id);
+ assert.equal((await post()).status,200);assert.equal(row().state,'REJECTED');assert.equal(row().version,2);
+ assert.equal(await discovery(db,{policy:env.SOURCE_RULES,enabled:true}).refresh(id,2,{failedOnly:true}),false);assert.equal(row().state,'REJECTED');
+ sqlite.prepare("UPDATE discovery_candidates SET state='REVIEW' WHERE id=?").run(id);
+ assert.equal((await post()).status,200);assert.equal(row().state,'REVIEW');assert.equal(row().version,2);
+ sqlite.prepare("UPDATE discovery_candidates SET state='FAILED',expires_at=? WHERE id=?").run('2000-01-01T00:00:00.000Z',id);
+ assert.equal((await post()).status,200);assert.equal(row().state,'DETECTED');assert.notEqual(row().id,id);
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_shared_urls').get().n,1);
+ assert.equal((await catalog(db,{communityOnly:true}).list()).length,0);
  }finally{sqlite.close();}});
 
 import {handleSite} from '../workers/site/index.mjs';
