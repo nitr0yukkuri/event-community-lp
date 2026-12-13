@@ -39,7 +39,7 @@ test('mobile layout remains usable without horizontal overflow', async ({page}) 
 test('homepage does not fetch member statistics or start the graphics worker', async ({page}) => {
   const unexpected: string[] = [];
   page.on('request', request => {
-    if (/\\/(?:graphics-worker\\.mjs|api\\/members)(?:\\?|$)/.test(request.url())) unexpected.push(request.url());
+    if (/\/(?:graphics-worker\.mjs|api\/members)(?:\?|$)/.test(request.url())) unexpected.push(request.url());
   });
   if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
     await page.route('**/api/events/summary', route => route.fulfill({json: {latest: []}}));
