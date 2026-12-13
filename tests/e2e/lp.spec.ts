@@ -9,6 +9,10 @@ test('community introduction and invitation work without JavaScript', async ({br
     await expect(page.getByRole('heading', {name: '共有されたイベント'})).toBeVisible();
     if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
       await expect(page.getByRole('link', {name: 'すべてのイベントを見る'})).toHaveAttribute('href', '/events/');
+    } else if (process.env.PUBLIC_EVENT_PREVIEW !== 'false' && process.env.PUBLIC_INDEXABLE !== 'true') {
+      await expect(page.getByText('手動で確認した仮掲載です', {exact: false})).toBeVisible();
+      await expect(page.getByRole('heading', {name: 'ハッカソン'})).toBeVisible();
+      await expect(page.getByRole('link', {name: /58ハッカソン2027/})).toHaveAttribute('href', 'https://58hackathon.connpass.com/event/415417/');
     } else {
       await expect(page.getByRole('heading', {name: 'Webでのイベント掲載は準備中です'})).toBeVisible();
       await expect(page.getByRole('link', {name: 'Discordに参加して情報を見る'})).toHaveAttribute('href', 'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'ZUzsuH3cuA'));
@@ -36,7 +40,7 @@ test('mobile layout remains usable without horizontal overflow', async ({page}) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('the homepage does not request the member-count API or graphics worker', async ({page}) => {
+test('the homepage stays static and does not request the member-count API or graphics worker', async ({page}) => {
   const unexpected: string[] = [];
   page.on('request', request => {
     if (/\/(api\/members|graphics-worker\.mjs)(\?|$)/.test(request.url())) unexpected.push(request.url());
@@ -78,4 +82,32 @@ test('shared event empty and failed states remain explicit', async ({page}) => {
   await page.reload();
   await expect(page.locator('#latest-status')).toContainText('イベントを取得できませんでした');
   await expect(page.getByRole('link', {name: 'すべてのイベントを見る'})).toHaveAttribute('href', '/events/');
+});
+
+test('the headline does not leave its ending alone on a narrow screen', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 720});
+  await page.goto('/');
+  expect(await page.evaluate(() => {
+    const heading = document.querySelector('h1');
+    const last = heading?.lastChild;
+    if (!last || last.nodeType !== Node.TEXT_NODE || !last.textContent) return false;
+    const length = last.textContent.length;
+    const before = document.createRange();
+    before.setStart(last, length - 3); before.setEnd(last, length - 2);
+    const ending = document.createRange();
+    ending.setStart(last, length - 2); ending.setEnd(last, length);
+    return before.getBoundingClientRect().top === ending.getBoundingClientRect().top;
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('manual event preview is explicitly marked and not indexable', async ({page}) => {
+  test.skip(process.env.PUBLIC_CATALOG_ENABLED === 'true' || process.env.PUBLIC_EVENT_PREVIEW === 'false' || process.env.PUBLIC_INDEXABLE === 'true', 'non-indexable no-catalog build required');
+  await page.goto('/');
+  for (const label of ['カンファレンス', '勉強会・LT', 'ハッカソン']) {
+    await expect(page.getByRole('heading', {name: label, exact: true})).toBeVisible();
+  }
+  await expect(page.locator('.provisional-item')).toHaveCount(6);
+  await expect(page.getByText('手動で確認した仮掲載です', {exact: false})).toContainText('自動更新はありません');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
 });
