@@ -23,3 +23,11 @@ test('relative event periods use JST calendar boundaries and never treat deadlin
  assert.equal(interpret('今週末と来月の勉強会',fri).status,'clarify');
  assert.equal(interpret('再来週の勉強会',fri).status,'clarify');
 });
+
+test('lodging support is explicit and unsupported negation remains clarification',()=>{
+ const r=interpret('宿泊費支援のある勉強会');
+ assert.equal(r.status,'ready');assert.equal(r.args.lodgingSupport,true);assert.equal(r.args.category,'meetup');
+ const both=interpret('宿泊費支援と交通費支援の勉強会');assert.equal(both.status,'ready');assert.equal(both.args.travelSupport,true);assert.equal(both.args.lodgingSupport,true);
+ assert.equal(interpret('宿泊費支援なしの勉強会').status,'clarify');
+ assert.equal(interpret('宿泊費支援金額が1万円の勉強会').status,'clarify');
+});

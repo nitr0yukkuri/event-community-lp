@@ -1,0 +1,28 @@
+import {test, expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import {listPage} from '../../shared/site/catalog-web.mjs';
+
+test('support filters work without JavaScript on a narrow screen', async ({browser}) => {
+ const context=await browser.newContext({javaScriptEnabled:false,viewport:{width:375,height:812}});
+ try{
+  const page=await context.newPage();
+  const db={prepare:()=>({bind:()=>({all:async()=>({results:[]})})})};
+  const env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'false',PUBLIC_DISCORD_INVITE_CODE:'test-code'};
+  await page.route('https://community.example.net/**',async route=>{
+   const url=route.request().url();
+   if(new URL(url).pathname==='/catalog.css')return route.fulfill({contentType:'text/css',body:readFileSync('public/catalog.css','utf8')});
+   const response=await listPage(new Request(url),env);
+   return route.fulfill({status:response.status,contentType:'text/html',body:await response.text()});
+  });
+  await page.goto('https://community.example.net/events/');
+  const stay=page.getByRole('checkbox',{name:'宿泊費支援あり'}),travel=page.getByRole('checkbox',{name:'交通費支援あり'});
+  await expect(stay).toBeVisible();await expect(travel).toBeVisible();
+  expect((await stay.locator('..').boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await stay.check();await travel.check();await page.getByRole('button',{name:'検索'}).click();
+  await expect(page).toHaveURL(/lodgingSupport=true/);await expect(page).toHaveURL(/travelSupport=true/);
+  await expect(stay).toBeChecked();await expect(travel).toBeChecked();
+  await stay.uncheck();await page.getByRole('button',{name:'検索'}).click();
+  await expect(page).not.toHaveURL(/lodgingSupport/);await expect(page).toHaveURL(/travelSupport=true/);
+ }finally{await context.close();}
+});

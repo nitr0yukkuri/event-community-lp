@@ -12,7 +12,7 @@ import {processOne} from '../shared/discovery/extract.mjs';
 import {evidenceKeys} from '../shared/catalog/review.mjs';
 import {catalog} from '../shared/catalog/repository.mjs';
 import {handleEditor} from '../workers/editor/index.mjs';
-import {handleMcp} from '../shared/mcp/server.mjs';
+import {handleMcp,executeTool} from '../shared/mcp/server.mjs';
 import {listPage,detailPage,sitemapResponse} from '../shared/site/catalog-web.mjs';
 const persist=await mkdtemp(join(tmpdir(),'event-catalog-d1-'));
 const configPath=resolve('workers/discovery/wrangler.example.toml');
@@ -54,6 +54,18 @@ try{
  assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
  assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
  assert.equal((await mcpSearch()).length,0);
+ // Exercise program-level lodging filters using the actual local D1 binding.
+ const stayUrl=url+'/lodging',supportUrl=url+'/support',programUrl=url+'/support/stay';
+ const stayEvent={...event,url:stayUrl,name:'Lodging integration',support:'yes',support_url:supportUrl,scholarship_programs:[{id:'stay',name:'Stay',url:programUrl,travel_support:'yes',lodging_support:'yes',deadline:'2089-12-20T23:59+09:00'}]};
+ await markShared(stayUrl);const stay=await c.add(stayEvent,context());
+ assert.equal((await c.list({lodgingSupport:true})).length,0);
+ const stayCtx=context(),staySnapshot=(await c.preview(stay.slug)).event;
+ const staySources=Object.fromEntries(evidenceKeys(staySnapshot).map(k=>[k,{url:k.startsWith('scholarship_programs.')?programUrl:k.startsWith('support')?supportUrl:stayUrl,checked_at:staySnapshot.source_checked_at}]));
+ await c.confirmReview(stay.slug,1,staySnapshot,stayCtx,staySources);await c.action('approve',stay.slug,1,stayCtx);
+ const stayResult=await executeTool('search_scholarships',{lodgingSupport:true,travelSupport:true,support:'deadline_future'},db,'https://community.example.net');
+ assert.deepEqual(stayResult.structuredContent.events.map(x=>x.slug),[stay.slug]);
+ assert.deepEqual(stayResult.structuredContent.events[0].matching_scholarship_ids,['stay']);
+ await c.action('unpublish',stay.slug,1,context());assert.equal((await c.list({lodgingSupport:true})).length,0);
  console.log('Local workerd D1 migrations, candidate promotion, approval, public search, SDK MCP and unpublish passed.');
  // Exercise the deployed Site Worker route path, not only direct handler calls, on the same
  // disposable state. No remote binding or account credentials are used.
