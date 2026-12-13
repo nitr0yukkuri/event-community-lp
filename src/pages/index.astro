@@ -1,6 +1,7 @@
 ---
 import '../styles/home.css';
 import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, discordInviteCode, discordInviteUrl } from '../../shared/site/seo.mjs';
+import { checkedOn, provisionalCategories } from '../data/provisional-events.mjs';
 
 const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
 const invite = discordInviteUrl(code);
@@ -8,6 +9,9 @@ const seo = siteConfig(import.meta.env.PUBLIC_SITE_URL, import.meta.env.PUBLIC_I
 const schemaJson = seo.indexable ? JSON.stringify(websiteSchema(seo.url)).replaceAll('<', '\\u003c') : '';
 const socialImage = seo.url ? new URL('/ogp.png', seo.url).href : null;
 const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
+const provisionalEnabled = !catalogEnabled && !seo.indexable && import.meta.env.PUBLIC_EVENT_PREVIEW !== 'false';
+const indexable = seo.indexable && !provisionalEnabled;
+const formattedCheckedOn = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Tokyo' }).format(new Date(`${checkedOn}T00:00:00+09:00`));
 ---
 <!doctype html>
 <html lang="ja">
@@ -15,7 +19,7 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content={DESCRIPTION} />
-  <meta name="robots" content={seo.indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />
+  <meta name="robots" content={indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   {seo.url && <link rel="canonical" href={seo.url} />}
   <meta property="og:title" content={TITLE} />
@@ -29,7 +33,7 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
   <meta name="twitter:title" content={TITLE} />
   <meta name="twitter:description" content={DESCRIPTION} />
   <meta name="theme-color" content="#f7f7f5" />
-  {seo.indexable && <script type="application/ld+json" set:html={schemaJson} />}
+  {indexable && <script type="application/ld+json" set:html={schemaJson} />}
   <title>{TITLE}</title>
 </head>
 <body>
@@ -41,18 +45,16 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
   </header>
 
   <main>
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-content">
-        <p class="hero-label">Discord コミュニティ</p>
-        <h1 id="hero-title">技術イベントを、<br />みんなで共有する。</h1>
-        <p class="hero-description">カンファレンス、勉強会、ハッカソンなどの情報を<br class="desktop-break" />Discordで共有しています。見るだけでも気軽にどうぞ。</p>
-        {invite ? <a class="button" href={invite} rel="noopener noreferrer">Discordに参加する</a> : <p class="invite-unavailable">招待リンク準備中</p>}
-  </div>
-  <div class="hero-visual" id="hero-visual" data-renderer="static" aria-hidden="true">
-        <div class="hero-visual__fallback"></div>
-        <canvas id="hero-particles"></canvas>
-  </div>
-</section>
+        <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">技術イベントを、<br />みんなで共有する。</h1>
+      <p class="hero-description">勉強会やカンファレンス、ハッカソンの情報が集まる<br class="desktop-break" /><span class="keep-together">Discordコミュニティ。</span>見るだけでも気軽にどうぞ。</p>
+      {invite ? <a class="button" href={invite} rel="noopener noreferrer">Discordに参加する</a> : <p class="invite-unavailable">招待リンク準備中</p>}
+      <p class="member-count" role="status" aria-live="polite">
+        <span>Discordの参加メンバー</span>
+        <strong id="member-count">人数を確認中</strong>
+        <small id="member-count-updated"></small>
+      </p>
+    </section>
 
     <section class="events" id="events" aria-labelledby="events-title">
       <div class="section-heading">
@@ -64,6 +66,25 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
           <div class="event-content">
             <p class="event-status" id="latest-status" role="status" aria-live="polite">イベント一覧から公開情報を確認できます。</p>
             <div id="latest-events" class="event-list"></div>
+          </div>
+        ) : provisionalEnabled ? (
+          <div class="provisional-events">
+            <p class="preview-notice">手動で確認した仮掲載です（確認日: <time datetime={checkedOn}>{formattedCheckedOn}</time>）。自動更新はありません。最新情報は公式ページをご確認ください。</p>
+            {provisionalCategories.map(category => (
+              <section class="event-category" aria-labelledby={'category-' + category.id}>
+                <h3 id={'category-' + category.id}>{category.label}</h3>
+                <ul class="provisional-list">
+                  {category.events.map(event => (
+                    <li class="provisional-item">
+                      <a href={event.url} rel="noopener noreferrer" class="provisional-link">
+                        <span class="provisional-title">{event.title}</span>
+                        <span class="provisional-meta">{event.dateTime ? <time datetime={event.dateTime}>{event.date}</time> : event.date}{event.location && <> · {event.location}</>}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
         ) : (
           <div class="empty-state">
@@ -77,7 +98,7 @@ const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
   </main>
 
   <footer class="site-footer"><span>イベント共有鯖</span><div><a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
-  <script>import '../scripts/hero-graphics';</script>
+  <script>import '../scripts/member-count';</script>
   {catalogEnabled && <script>import '../scripts/catalog-preview';</script>}
 </body>
 </html>

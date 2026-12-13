@@ -57,7 +57,7 @@ Pages compatibility adapters remain under `functions/` only to preserve the olde
 
 ## Experimental graphics
 
-The GPU renderer is an optional decorative enhancement mounted on the homepage. It starts after page load only when WebGPU is available and motion/data-saving preferences allow it; static HTML and the fallback remain usable without it. No React or Three.js. Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. No per-frame readback.
+The GPU renderer is a retained experiment and is not mounted on the homepage. The public page remains static HTML without a decorative WebGPU runtime. No React or Three.js. Rust owns GPU resource setup and bounded dispatch; WGSL computes particle positions and renders instanced quads. No per-frame readback.
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,6 @@ Quality trade-offs:
 - Build: pinned Rust/wasm-pack toolchain and checked-in WASM artifacts are verified in CI.
 
 The renderer waits for the first submitted GPU work to complete, registers uncaptured-error and device-loss callbacks, and reports transient surface misses separately. The canvas is recreated when stopping so reduced-motion and BFCache restoration do not reuse a transferred canvas. Persistent GPU failures retain static content. The animation is procedural GPU particle motion, not a physical simulation.
-
 ## Decision: indexed shared URL lookup
 
 The community view retains the exact published revision identity equality and derives the candidate shared URL from that identity and its start-time suffix to enable the existing canonical URL index. This is an indexable equivalent condition, not a new publication rule. Migration 0016 replaces the view only; it does not modify records. Apply the ordered migration in staging, compare allowed and denied event projections, and verify every D1 consumer before any production migration. If rollback is needed, stop publication and restore the view definition from migration 0015 using a reviewed forward migration. Local query results and row counts do not establish production latency or billing.
