@@ -40,17 +40,30 @@ test('mobile layout remains usable without horizontal overflow', async ({page}) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('the homepage stays static and does not request the member-count API or graphics worker', async ({page}) => {
+test('the homepage shows the current member snapshot without starting the graphics worker', async ({page}) => {
   const unexpected: string[] = [];
+  let memberApiCalls = 0;
   page.on('request', request => {
-    if (/\/(api\/members|graphics-worker\.mjs)(\?|$)/.test(request.url())) unexpected.push(request.url());
+    if (/\/graphics-worker\.mjs(\?|$)/.test(request.url())) unexpected.push(request.url());
+    if (/\/api\/members(\?|$)/.test(request.url())) memberApiCalls += 1;
   });
+  await page.route('**/api/members', route => route.fulfill({json: {count: 221, updatedAt: new Date(Date.now() - 60_000).toISOString(), stale: false}}));
   if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
     await page.route('**/api/events/summary', route => route.fulfill({json: {latest: []}}));
   }
   await page.goto('/');
+  await expect(page.locator('#member-count')).toHaveText('221人');
+  await expect(page.locator('#member-count-updated')).toContainText('取得');
   await page.waitForLoadState('networkidle');
   expect(unexpected).toEqual([]);
+  expect(memberApiCalls).toBe(1);
+});
+
+test('the homepage never presents a fallback member count when the snapshot is unavailable', async ({page}) => {
+  await page.route('**/api/members', route => route.fulfill({status: 503, json: {error: 'snapshot unavailable'}}));
+  await page.goto('/');
+  await expect(page.locator('#member-count')).toHaveText('現在確認できません');
+  await expect(page.locator('#member-count-updated')).toContainText('Discord');
 });
 
 test('shared event preview renders safe links and preserves important status', async ({page}) => {

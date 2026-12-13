@@ -42,6 +42,9 @@ a:focus-visible { outline: 3px solid #555; outline-offset: 4px; }
 }
 .button:hover { background: #444; }
 .invite-unavailable { margin-top: 24px; color: #595959; font-size: 14px; }
+.member-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-top: 20px; color: #595959; font-size: 13px; line-height: 1.7; }
+.member-count strong { color: #202020; font-size: 16px; }
+.member-count small { font-size: 12px; }
 .events { padding: 42px 0 72px; border-top: 1px solid #bcbcb9; }
 .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
 .section-heading h2 { font-size: 23px; line-height: 1.4; letter-spacing: -.02em; }
