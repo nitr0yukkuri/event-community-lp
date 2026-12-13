@@ -76,3 +76,11 @@ Quality trade-offs:
 - Build: pinned Rust/wasm-pack toolchain and checked-in WASM artifacts are verified in CI.
 
 The renderer waits for the first submitted GPU work to complete, registers uncaptured-error and device-loss callbacks, and reports transient surface misses separately. The canvas is recreated when stopping so reduced-motion and BFCache restoration do not reuse a transferred canvas. Persistent GPU failures retain static content. The animation is procedural GPU particle motion, not a physical simulation.
+
+## Decision: indexed shared URL lookup
+
+The community view retains the exact published revision identity equality and derives the candidate shared URL from that identity and its start-time suffix to enable the existing canonical URL index. This is an indexable equivalent condition, not a new publication rule. Migration 0016 replaces the view only; it does not modify records. Apply the ordered migration in staging, compare allowed and denied event projections, and verify every D1 consumer before any production migration. If rollback is needed, stop publication and restore the view definition from migration 0015 using a reviewed forward migration. Local query results and row counts do not establish production latency or billing.
+
+A local workerd/D1 experiment on 2026-12-14 used 100 and 1,000 synthetic approved and shared events, five warm repetitions, and eight search cases. The existing and indexed view returned identical rows and order in every case. At 1,000 rows, the deadline-sorted case read 1,007,276 rows with the old view and 8,112 with the indexed view; a deep page read 306,550 and 3,039 respectively. These are local `rows_read` values, not production billing or representative traffic. Timing was collected at different layers and cannot be compared as a production latency improvement. Independent staging verification is required.
+
+D1 Free currently includes [5 million rows read and 100,000 rows written per day](https://developers.cloudflare.com/d1/platform/pricing/); the limit is account-wide and shared with other database activity. This local experiment alone cannot establish whether actual usage remains within quota.

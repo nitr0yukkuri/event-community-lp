@@ -8,7 +8,7 @@
 - 公開取り消しは既存の管理者unpublishで行う。投稿削除や編集は歴史的な共有記録を自動撤回しない。訂正・撤回窓口を案内し、必要なら運営者が対象URLの共有記録もD1から削除する。
 ## 初期設定（未実施）
 1. メンバーにWeb掲載目的、対象チャンネル、保管対象、訂正・撤回方法を告知し、許諾を得る。公開できる個別イベントURLだけを共有するよう案内。
-2. staging D1に0014までのマイグレーションを適用。Discovery、Editorと同じDBを使用。
+2. staging D1にリポジトリの全マイグレーションを順に適用。Discovery、Editorと同じDBを使用。
 3. community-ingressの専用HTTPS origin、ギルドID、チャンネルID、許可済みSOURCE_RULES、専用ランダムtoken（32バイト以上）を設定。実際のCloudflare Access/WAFとIngressのrate limitを検証。TokenはBotと受信Workerだけで共有。編集者tokenは渡さない。
 4. Go Bot event-link-guardの別PRと設定を確認。許可したチャンネル、通知・許諾、送信先を設定。安全判定済みの公開HTTPS URLだけ、非同期の有界キューから送信。Bridgeを無効にしても既存のモデレーション処理は維持。
 5. テスト用チャンネルで1件共有 → candidate → review → approve → HTML/API/RSS/MCP表示 → unpublishで消失を確認。障害やキュー満杯はログ・手動再共有で対応。受信記録の容量上限は10000 URL。保管方針・削除操作を運営者が確認。
