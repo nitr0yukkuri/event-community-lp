@@ -1,6 +1,7 @@
+import {parse as parseHtml} from 'parse5';
 // Manual opt-in per exact official HTTPS origin + approved path prefix. No generic proxy.
 import {officialUrl} from '../catalog/domain.mjs';
-const MAX_BYTES=512*1024,MAX_SCRIPTS=32;
+const MAX_BYTES=512*1024,MAX_SCRIPTS=32,MAX_HTML_MARKERS=10000;
 function rules(raw){
  if(typeof raw!=='string'||raw.length>12000)return [];
  let parsed;try{parsed=JSON.parse(raw);}catch{return [];}
@@ -47,17 +48,51 @@ export async function fetchOfficial(raw,policy,request=fetch){
 }
 const short=(v,max=300)=>typeof v==='string'&&v.length<=max?v:null;
 const isEvent=v=>[v].flat().some(t=>typeof t==='string'&&/(^|\/)(Event|BusinessEvent|EducationEvent|SocialEvent|Festival)$/.test(t));
+// Read actual attribute names and values instead of searching inside arbitrary
+// attributes. Invalid or duplicate type attributes fail closed. This is a
+// conservative scanner, not a general-purpose HTML parser.
+function isJsonLdScript(attrs){
+ const attribute=/([^\s=\/>"'`<]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/gy;
+ let pos=0,type=null;
+ while(pos<attrs.length){
+  const start=pos;while(pos<attrs.length&&/\s/.test(attrs[pos]))pos++;
+  if(pos===attrs.length)break;
+  if(pos===start)return false;
+  attribute.lastIndex=pos;const match=attribute.exec(attrs);if(!match)return false;
+  pos=attribute.lastIndex;
+  if(match[1].toLowerCase()==='type'){
+   if(type!==null)return false;
+   type=(match[2]??match[3]??match[4]??'').trim().toLowerCase();
+  }
+ }
+ return type==='application/ld+json';
+}
 export function extractCandidates(body,source){
  // Conservative parser: JSON-LD is data only, never execute HTML or follow nested URLs.
  if(typeof body!=='string'||body.length>MAX_BYTES)return [];
  const roots=[];
  if(/^\s*[\[{]/.test(body)){try{roots.push(JSON.parse(body));}catch{}}
  else{
-  const html=body.replace(/<!--[\s\S]*?-->/g,'');
-  const re=/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;let match;let n=0;
-  while((match=re.exec(html))!==null&&n++<MAX_SCRIPTS){
-   if(!/\btype\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json(?:\s|$))/i.test(match[1]))continue;
-   try{roots.push(JSON.parse(match[2]));}catch{}
+  // Parse HTML rather than interpreting script-like text inside comments,
+  // textarea, attributes or inactive template contents as structured data.
+  // Bound parser work on pathological markup before building a DOM. This can
+  // reject unusually complex legitimate pages, which then require manual review.
+  let markers=0,at=-1;while((at=body.indexOf('<',at+1))!==-1)if(++markers>MAX_HTML_MARKERS)throw new SourceError('too_large');
+  const document=parseHtml(body,{sourceCodeLocationInfo:true});
+  const nodes=[document];let scripts=0;
+  while(nodes.length&&scripts<MAX_SCRIPTS){
+   const node=nodes.pop();
+   if(node.tagName==='script'){
+    scripts++;
+    const tag=node.sourceCodeLocation?.startTag;
+    if(node.namespaceURI==='http://www.w3.org/1999/xhtml'&&tag&&isJsonLdScript(body.slice(tag.startOffset+7,tag.endOffset-1))){
+     const text=(node.childNodes??[]).filter(x=>x.nodeName==='#text').map(x=>x.value).join('');
+     try{roots.push(JSON.parse(text));}catch{}
+    }
+    continue;
+   }
+   // Template content is inert and is intentionally not traversed.
+   const children=node.childNodes??[];for(let i=children.length-1;i>=0;i--)nodes.push(children[i]);
   }
  }
  const out=[],stack=roots.map(v=>({v,depth:0}));let inspected=0;

@@ -76,7 +76,7 @@ export async function execute(command,i,db,env={},request=fetch){
    if(env.SOURCE_FETCH_ENABLED!=='true')throw new InputError('公式情報の自動取得は未有効化です。');
    const v=await c.preview(opts.id);
    let fetched;try{fetched=await fetchOfficial(v.event.url,env.SOURCE_RULES,request);}catch{throw new InputError('許可済み公式サイトから情報を取得できませんでした。手動で確認してください。');}
-   const candidates=extractCandidates(fetched.text,fetched.url);
+   let candidates;try{candidates=extractCandidates(fetched.text,fetched.url);}catch(e){if(e?.code==='too_large')throw new InputError('公式ページが複雑すぎるため自動解析できません。手動で確認してください。');throw e;}
    if(!candidates.length)return '構造化イベント情報が見つかりませんでした。公式サイトを手動確認してください。公開内容は変更していません。';
    const content=candidates.slice(0,3).map(x=>[esc(x.name), '開始: '+esc(x.start), '終了: '+esc(x.end),'状態: '+esc(x.eventStatus)].join(' / ')).join('\n');
    return limit('公式情報の候補（未承認・自動更新なし）\n取得元: '+fetched.url+'\n'+content+'\n公式ページと照合して /event edit → /event approve を実行してください。');
