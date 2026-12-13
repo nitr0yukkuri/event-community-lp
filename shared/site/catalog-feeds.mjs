@@ -1,5 +1,5 @@
-import {catalog} from './repository.mjs';
-import {config} from './public-web.mjs';
+import {catalog} from '../catalog/repository.mjs';
+import {siteConfigForRequest} from './runtime-config.mjs';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const text=s=>String(s??'').replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
 const stamp=s=>new Date(s).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
@@ -29,7 +29,7 @@ export function rss(events,origin){
  return '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>イベント共有鯖</title><link>'+esc(root)+'</link><description>承認済みの公開技術イベント（最大200件）</description>'+items+'</channel></rss>';
 }
 export async function feed(request,env,type){
- const c=config(env,request),h={'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Type':type==='ics'?'text/calendar; charset=utf-8':'application/rss+xml; charset=utf-8'};
+ const c=siteConfigForRequest(env,request),h={'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Type':type==='ics'?'text/calendar; charset=utf-8':'application/rss+xml; charset=utf-8'};
  if(!c.enabled||!c.url)return new Response('Not found',{status:404,headers:h});
  try{const rows=await catalog(env.EVENTS_DB,{communityOnly:true}).list({limit:200,when:type==='rss'?'upcoming':'calendar',sort:type==='rss'?'new':'date'});return new Response(type==='ics'?calendar(rows,c.url):rss(rows,c.url),{headers:h});}catch{return new Response('Unavailable',{status:503,headers:h});}
 }

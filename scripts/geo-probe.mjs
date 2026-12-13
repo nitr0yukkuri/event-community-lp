@@ -1,5 +1,5 @@
 import {measurementOrigin} from '../geo/measure.mjs';
-import {staticRoutes} from '../src/lib/seo.mjs';
+import {staticRoutes} from '../shared/site/seo.mjs';
 import {auditRobots,auditSitemap,auditHtml,auditTarget} from '../geo/audit.mjs';
 const origin=measurementOrigin(process.argv[2]);
 let failed=0;

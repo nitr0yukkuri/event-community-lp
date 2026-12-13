@@ -1,5 +1,5 @@
 // Manual opt-in per exact official HTTPS origin + approved path prefix. No generic proxy.
-import {officialUrl} from '../../shared/catalog/domain.mjs';
+import {officialUrl} from '../catalog/domain.mjs';
 const MAX_BYTES=512*1024,MAX_SCRIPTS=32;
 function rules(raw){
  if(typeof raw!=='string'||raw.length>12000)return [];

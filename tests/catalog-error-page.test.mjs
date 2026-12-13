@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listPage} from '../shared/catalog/public-web.mjs';
+import {listPage} from '../shared/site/catalog-web.mjs';
 
 test('a disabled catalog offers a route back to the homepage events section', async () => {
   const response = await listPage(new Request('https://community.example.net/events/'), {CATALOG_ENABLED: 'false'});

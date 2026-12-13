@@ -1,6 +1,6 @@
 import {officialUrl,InputError,validateEvent,identityKey,validActorId} from '../catalog/domain.mjs';
 import {requireCapability} from '../catalog/review.mjs';
-import {allowedSource} from '../../workers/publisher/sources.mjs';
+import {allowedSource} from '../sources/official.mjs';
 const MAX_ATTEMPTS=3,TTL=7*86400000,LEASE=120000;
 const iso=n=>new Date(n).toISOString();
 const dbSession=db=>typeof db?.withSession==='function'?db.withSession('first-primary'):db;

@@ -32,7 +32,8 @@ jobs:
           test -f dist/404.html
           npx wrangler deploy --dry-run
       - run: npm run test:d1
-      - run: npm run check:pages
+      - run: npm run check:site
+      - run: npm run check:pages-compat
       - run: npm run check:discovery
       - run: npm run check:mcp
       - run: npm run check:editor

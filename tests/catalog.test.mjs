@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {validateEvent,officialUrl,instant,registrationStatus,supportStatus,InputError,requirePublishable} from '../shared/catalog/domain.mjs';
 import {catalog} from '../shared/catalog/repository.mjs';
-import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from '../shared/catalog/public-web.mjs';
+import {listPage,detailPage,listApi,detailApi,sitemapResponse,eventSchema} from '../shared/site/catalog-web.mjs';
 import {commands,parseCommand} from '../workers/publisher/commands.mjs';
 import {authorized,verifyRequest,handle,execute} from '../workers/publisher/index.mjs';
-import {allowedSource,fetchOfficial,extractCandidates} from '../workers/publisher/sources.mjs';
-const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql','0015_community_canonical_identity.sql'].map(name=>readFileSync(new URL('../workers/publisher/migrations/'+name,import.meta.url),'utf8')).join('\n');
+import {allowedSource,fetchOfficial,extractCandidates} from '../shared/sources/official.mjs';
+const schema=['0001_catalog.sql','0002_maintenance.sql','0003_discovery.sql','0004_publication_guard.sql','0005_discovery_items.sql','0006_review_evidence.sql','0007_freshness.sql','0008_program_observations.sql','0009_observation_review.sql','0010_editorial_notifications.sql','0011_event_observation_queue.sql','0012_remove_editorial_notifications.sql','0013_review_confirmation_receipts.sql','0014_community_shared_urls.sql','0015_community_canonical_identity.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n');
 function database({syntheticShared=true}={}){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');sqlite.exec(schema);
  // Legacy tests use synthetic Discord-shared fixtures. Boundary tests disable this fixture-only trigger.
@@ -137,7 +137,7 @@ test('source fetching is allowlisted, bounded and never follows redirects',async
  assert.deepEqual(extractCandidates('<script>alert(1)</script>',url),[]);
 });
 
-import {calendar,rss,fold,feed} from '../shared/catalog/feeds.mjs';
+import {calendar,rss,fold,feed} from '../shared/site/catalog-feeds.mjs';
 import {checkSources,checkScholarshipSources,redactOldActors} from '../workers/publisher/maintenance.mjs';
 test('feeds escape text, use stable UIDs, and disappear on unpublish',async()=>{
  const {db,sqlite}=database();try{
@@ -179,7 +179,7 @@ test('explicit message context only suggests public URL candidates',async()=>{
 import {classifyOfficial} from '../shared/catalog/taxonomy.mjs';
 import {discovery,candidateUrl} from '../shared/discovery/candidates.mjs';
 import {processOne} from '../shared/discovery/extract.mjs';
-import {summaryApi} from '../shared/catalog/public-web.mjs';
+import {summaryApi} from '../shared/site/catalog-web.mjs';
 test('classification proposals do not infer sensitive eligibility or support',()=>{
  const v=classifyOfficial({name:'Go Conference / TypeScript / SRE'});
  assert.equal(v.category,'conference');assert.deepEqual(v.tags,['go','typescript','sre']);assert.equal(v.requiresReview,true);
@@ -407,7 +407,7 @@ test('MCP input dates and limits fail closed',()=>{
  for(const x of [{limit:100},{page:21},{travelSupport:false},{prefecture:'大阪'},{q:" "},{startDate:'2027-02-01',endDate:'2027-01-01'}])assert.throws(()=>validateArgs('search_events',x));
 });
 
-import {naturalSearchPage} from '../shared/catalog/public-web.mjs';
+import {naturalSearchPage} from '../shared/site/catalog-web.mjs';
 test('natural language preview never silently relaxes unsupported constraints or enables by default',async()=>{
  const {db,sqlite}=database();try{
  const env={...envFor(db),NATURAL_SEARCH_ENABLED:'true'};
@@ -441,7 +441,7 @@ test('broad topic includes child tags but exact technology never matches sibling
 test('public history only contains approvals and never previous values or drafts',async()=>{const {db,sqlite}=database();try{const c=catalog(db),v=await c.add(fixture(),context());assert.deepEqual(await c.changes(v.slug,1),[]);await approve(c,v.slug,1,context());assert.deepEqual((await c.changes(v.slug,1))[0].kinds,['published']);await c.edit(v.slug,1,{fee:'private draft marker',source_checked_at:'2025-01-01T10:00+09:00'},context());assert.deepEqual((await c.changes(v.slug,1))[0].kinds,['published']);await approve(c,v.slug,2,context());const history=await c.changes(v.slug,2);assert.deepEqual(history[0].kinds,['fee']);assert.ok(!JSON.stringify(history).includes('private draft marker'));await c.emergencyUnpublish(v.slug,context());assert.deepEqual(await c.changes(v.slug,2),[]);assert.equal((await detailPage(req('/events/'+v.slug+'/'),envFor(db),v.slug)).status,404);}finally{sqlite.close();}});
 test('program observation is revision-bound and changed state stays pending',async()=>{const {db,sqlite}=database();try{const c=catalog(db),v=await c.add(fixture({scholarship_programs:[{id:'travel',name:'Travel',url:'https://events.example.net/support/travel'}]}),context());await approve(c,v.slug,1,context());const env={EVENTS_DB:db,SOURCE_FETCH_ENABLED:'true',SOURCE_CRON_ENABLED:'true',SCHOLARSHIP_CHECK_ENABLED:'true',SOURCE_RULES:JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/'}])};let text='first';const upstream=async()=>new Response(text,{headers:{'Content-Type':'text/html'}});const now=Date.now();assert.deepEqual(await checkScholarshipSources(env,upstream,now),['baseline']);text='changed';assert.deepEqual(await checkScholarshipSources(env,upstream,now+25*3600000),['possible_change']);assert.deepEqual(await checkScholarshipSources(env,upstream,now+50*3600000),['unchanged_candidate']);assert.equal(sqlite.prepare('SELECT pending_change FROM scholarship_source_checks').get().pending_change,1);assert.equal((await c.get(v.slug)).revision,1);await c.emergencyUnpublish(v.slug,context());assert.deepEqual(await checkScholarshipSources(env,upstream,now+75*3600000),[]);}finally{sqlite.close();}});
 
-import {scholarshipReportPage} from '../shared/catalog/public-web.mjs';
+import {scholarshipReportPage} from '../shared/site/catalog-web.mjs';
 test('report uses only approved domestic current catalog and separate program counts',async()=>{const {db,sqlite}=database();try{const c=catalog(db),p={id:'travel',name:'Travel',url:'https://events.example.net/support/travel',travel_support:'yes',vocational_eligible:'yes'};const a=await c.add(fixture({scholarship_programs:[p]}),context());assert.equal((await c.scholarshipReport()).events,0);await approve(c,a.slug,1,context());const b=await c.add(fixture({url:'https://events.example.net/other',address_country:'US'}),context());await approve(c,b.slug,1,context());const report=await c.scholarshipReport();assert.equal(report.events,1);assert.equal(report.programs,1);assert.equal(report.travel_vocational,1);assert.equal((await scholarshipReportPage(req('/scholarships/report/'),envFor(db))).status,404);const result=await scholarshipReportPage(req('/scholarships/report/'),{...envFor(db),SCHOLARSHIP_REPORT_ENABLED:'true'});assert.equal(result.status,200);assert.match(result.headers.get('X-Robots-Tag'),/noindex/);assert.match(await result.text(),/国内全体の統計ではありません/);await c.emergencyUnpublish(a.slug,context());assert.equal((await c.scholarshipReport()).events,0);}finally{sqlite.close();}});
 
 import {changeKinds} from '../shared/catalog/changes.mjs';

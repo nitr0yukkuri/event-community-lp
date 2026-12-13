@@ -1,6 +1,6 @@
 import {classifyOfficial} from '../catalog/taxonomy.mjs';
 import {extractFromSource} from './source-adapters.mjs';
-import {fetchOfficial} from '../../workers/publisher/sources.mjs';
+import {fetchOfficial} from '../sources/official.mjs';
 // No Discord content, arbitrary HTML execution, AI, or public write access.
 export async function processOne(service,{policy,request=fetch,adapters=[],clock=Date.now}={}){
  const job=await service.claim();if(!job)return {status:'idle'};
