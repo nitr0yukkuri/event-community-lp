@@ -1,6 +1,6 @@
 import {officialUrl,InputError,validateEvent,identityKey,validActorId} from '../catalog/domain.mjs';
 import {requireCapability} from '../catalog/review.mjs';
-import {allowedSource} from '../../workers/publisher/sources.mjs';
+import {allowedSource} from '../sources/official.mjs';
 const MAX_ATTEMPTS=3,TTL=7*86400000,LEASE=120000;
 const iso=n=>new Date(n).toISOString();
 const dbSession=db=>typeof db?.withSession==='function'?db.withSession('first-primary'):db;
@@ -16,21 +16,21 @@ export function discovery(db,{policy,enabled=false,clock=Date.now}={}){
  const d=dbSession(db);
  return {
   // Internal service contract only. Caller must establish consent/authorization.
-  async enqueue(raw,{refreshTerminal=false}={}){
+  async enqueue(raw,{refreshTerminal=false,retryFailed=false}={}){
    if(!enabled)throw new InputError('discovery disabled');
    const url=candidateUrl(raw,policy),now=clock(),at=iso(now),id=crypto.randomUUID();
    await q(d,'DELETE FROM discovery_candidates WHERE canonical_url=? AND expires_at<=?',url,at).run();
    await q(d,"INSERT INTO discovery_candidates(id,canonical_url,state,detected_at,updated_at,expires_at,available_at) SELECT ?,?,'DETECTED',?,?,?,? WHERE (SELECT count(*) FROM discovery_candidates)<1000 ON CONFLICT(canonical_url) DO NOTHING",id,url,at,at,iso(now+TTL),at).run();
    const row=await q(d,'SELECT id,state,version FROM discovery_candidates WHERE canonical_url=?',url).first();
    if(!row)throw new InputError('candidate capacity exceeded');
-   if(row.id!==id&&refreshTerminal&&await this.refresh(row.id,row.version))return {id:row.id,state:'DETECTED',version:row.version+1,created:false,refreshed:true};
+   if(row.id!==id&&(refreshTerminal||(retryFailed&&row.state==='FAILED'))&&await this.refresh(row.id,row.version,{failedOnly:!refreshTerminal}))return {id:row.id,state:'DETECTED',version:row.version+1,created:false,refreshed:true};
    return {...row,created:row.id===id};
   },
   // Explicit refresh is rate-limited and never overwrites an active review.
-  async refresh(id,version){
+  async refresh(id,version,{failedOnly=false}={}){
    if(!enabled)throw new InputError('discovery disabled');
    const now=clock(),at=iso(now);
-   return Boolean(await q(d,"UPDATE discovery_candidates SET state='DETECTED',version=version+1,attempts=0,available_at=?,updated_at=?,expires_at=?,error_code=NULL,result_json=NULL,promoted_event_id=NULL WHERE id=? AND version=? AND state IN ('FAILED','REJECTED','PROMOTED') AND updated_at<=? RETURNING id",at,at,iso(now+TTL),id,version,iso(now-3600000)).first());
+   return Boolean(await q(d,"UPDATE discovery_candidates SET state='DETECTED',version=version+1,attempts=0,available_at=?,updated_at=?,expires_at=?,error_code=NULL,result_json=NULL,promoted_event_id=NULL WHERE id=? AND version=? AND state IN ("+(failedOnly?"'FAILED'":"'FAILED','REJECTED','PROMOTED'")+") AND updated_at<=? RETURNING id",at,at,iso(now+TTL),id,version,iso(now-3600000)).first());
   },
   async claim(){
    if(!enabled)return null;

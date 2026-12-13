@@ -1,0 +1,3 @@
+# The MCP Skills catalog embeds these files byte-for-byte.
+# Keep checkouts identical on Windows and Unix.
+skills/** text eol=lf

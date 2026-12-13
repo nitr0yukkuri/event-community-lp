@@ -1,6 +1,6 @@
 import {TAGS,AUDIENCES} from '../catalog/taxonomy.mjs';
-import {InputError} from '../catalog/domain.mjs';
-export const PREFECTURES=['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
+import {InputError,PREFECTURES,assertGeography} from '../catalog/domain.mjs';
+export {PREFECTURES,assertGeography} from '../catalog/domain.mjs';
 const en=(values,description)=>({type:'string',enum:values,description});
 const yes=description=>({type:'boolean',const:true,description});
 const date=description=>({type:'string',pattern:'^\\d{4}-\\d{2}-\\d{2}$',description});
@@ -17,9 +17,4 @@ export function validateSearch(input={},{scholarship=false}={}){
  if(startFrom&&startBefore&&startFrom>=startBefore)throw new InputError('Invalid date interval');
  assertGeography(rest);
  return {...rest,country:'JP',support:support==='deadline_future'?'deadline_future':support==='yes'||scholarship,startFrom,startBefore,offset:(page-1)*limit,limit:limit+1,page,pageSize:limit};
-}
-
-export function assertGeography({region=null,prefecture=null,format=null}={}){
- if(format==='online'&&(region||prefecture))throw new InputError('Online event and physical venue filters conflict');
- if(region==='kansai'&&prefecture&&!['大阪府','京都府','兵庫県','奈良県','滋賀県','和歌山県'].includes(prefecture))throw new InputError('Conflicting region');
 }

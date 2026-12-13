@@ -1,6 +1,6 @@
-import {listPage,detailPage,listApi,detailApi,summaryApi,sitemapResponse,naturalSearchPage,scholarshipReportPage} from '../../shared/catalog/public-web.mjs';
-import {feed} from '../../shared/catalog/feeds.mjs';
-import {onRequestGet as members} from '../../functions/api/members.js';
+import {listPage,detailPage,listApi,detailApi,summaryApi,sitemapResponse,naturalSearchPage,scholarshipReportPage} from '../../shared/site/catalog-web.mjs';
+import {feed} from '../../shared/site/catalog-feeds.mjs';
+import {memberSnapshotResponse} from '../../shared/site/member-response.mjs';
 const categoryPaths={'/conferences':{category:'conference'},'/hackathons':{category:'hackathon'},'/meetups':{category:'meetup'},'/scholarships':{support:true},'/events/kansai':{region:'kansai'},'/events/online':{format:'online'}};
 const unavailable=(code=404)=>new Response('Not found',{status:code,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
 export async function handleSite(request,env){
@@ -10,7 +10,7 @@ export async function handleSite(request,env){
  // Preserve asset handling, including static sitemap when catalog is disabled.
  const get=request.method==='HEAD'?new Request(request.url,{method:'GET',headers:request.headers}):request;
  let response;
- if(path==='/api/members')response=await members({env});
+ if(path==='/api/members')response=await memberSnapshotResponse(env);
  else if(path==='/api/events/summary')response=await summaryApi(get,env);
  else if(path==='/api/events')response=await listApi(get,env);
  else if(path.startsWith('/api/events/'))response=await detailApi(get,env,path.slice('/api/events/'.length));

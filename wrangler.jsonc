@@ -25,5 +25,24 @@
       "/sitemap.xml"
     ]
   },
-  "main": "workers/site/index.mjs"
+  "main": "workers/site/index.mjs",
+  "d1_databases": [
+    {
+      "binding": "EVENTS_DB",
+      "database_id": "6a3c2fd3-85df-43fa-9a37-17eb74348198",
+      "database_name": "event-community-catalog"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "MEMBERS_KV",
+      "id": "e7e952dc30d84cb892df6a967be1e5f9"
+    }
+  ],
+  "vars": {
+    "PUBLIC_INDEXABLE": "false",
+    "SCHOLARSHIP_REPORT_ENABLED": "false",
+    "CATALOG_ENABLED": "false",
+    "NATURAL_SEARCH_ENABLED": "false"
+  }
 }

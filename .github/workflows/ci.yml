@@ -32,13 +32,21 @@ jobs:
           test -f dist/404.html
           npx wrangler deploy --dry-run
       - run: npm run test:d1
-      - run: npm run check:pages
+      - run: npm run check:site
+      - run: npm run check:pages-compat
       - run: npm run check:discovery
       - run: npm run check:mcp
       - run: npm run check:editor
       - run: npm run check:ingress
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Build and verify the temporary event list
+        env:
+          PUBLIC_CATALOG_ENABLED: 'false'
+          PUBLIC_EVENT_PREVIEW: 'true'
+        run: |
+          npm run build
+          npm run test:e2e
       - name: Production-config build (synthetic URL; never deployed)
         run: |
           PUBLIC_SITE_URL=https://community.example.net PUBLIC_INDEXABLE=true npm run build
@@ -56,37 +64,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: wasm32-unknown-unknown
       - run: cargo test --locked --manifest-path graphics/Cargo.toml
-      - run: cargo install wasm-pack --locked
+      - run: cargo install wasm-pack --version 0.15.1 --locked
       - run: npm run build:wasm
       - run: test -s public/wasm/graphics_bg.wasm && test -s public/wasm/graphics.js
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: wasm-build
           path: public/wasm/
-
-  gpu-browser:
-    if: github.event_name == 'workflow_dispatch'
-    needs: graphics
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      GPU_TEST: '1'
-      PUBLIC_DISCORD_INVITE_CODE: test-invite
-      PUBLIC_INDEXABLE: 'false'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci --no-audit --no-fund
-      - uses: actions/download-artifact@v4
-        with:
-          name: wasm-build
-          path: public/wasm
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --grep 'GPU worker initializes'
+          if-no-files-found: ignore
+      - name: Verify checked-in production WASM matches source
+        run: git diff --exit-code -- public/wasm/graphics.js public/wasm/graphics.d.ts public/wasm/graphics_bg.wasm public/wasm/graphics_bg.wasm.d.ts

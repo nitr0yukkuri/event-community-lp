@@ -2,7 +2,7 @@ import {skillCatalog} from './skill-catalog.mjs';
 import {admitTool} from './budget.mjs';
 import {createMcpHandler,McpServer,fromJsonSchema} from '@modelcontextprotocol/server';
 import {catalog} from '../catalog/repository.mjs';
-import {siteConfig} from '../../src/lib/seo.mjs';
+import {siteConfig} from '../site/seo.mjs';
 import {InputError} from '../catalog/domain.mjs';
 import {tools,validateArgs,project,VERSION,LIMITATIONS} from './contract.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};

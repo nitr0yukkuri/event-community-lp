@@ -11,7 +11,8 @@
     "test:e2e": "playwright test",
     "prebuild": "node scripts/generate-ogp.mjs",
     "geo:report": "node scripts/geo-report.mjs",
-    "check:pages": "node scripts/check-pages.mjs",
+    "check:site": "wrangler deploy --dry-run --config workers/site/wrangler.example.jsonc --outdir .wrangler/site",
+    "check:pages-compat": "node scripts/check-pages.mjs",
     "check:discovery": "wrangler deploy --dry-run --config workers/discovery/wrangler.example.toml --outdir .wrangler/discovery",
     "test:d1": "node scripts/test-discovery-d1.mjs",
     "classify:report": "node scripts/classification-report.mjs",
@@ -25,10 +26,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
-    "astro": "5.13.2"
+    "astro": "7.5.0"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",
     "wrangler": "4.171.0"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
   }
 }
