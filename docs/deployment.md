@@ -48,6 +48,6 @@ Static fallback count is a dated approximation from the public GitHub profile ba
 
 
 ## Production resources (configured)
-- D1 event-community-catalog: all 15 migrations applied. Catalog and natural search remain disabled until community consent, trusted sharing, review, production abuse controls and recovery are verified.
+- D1 event-community-catalog: migrations through 0015 were previously recorded as applied; migration 0016 is a proposed change and must be verified in staging before any production application. Catalog and natural search remain disabled until community consent, trusted sharing, review, production abuse controls and recovery are verified.
 - KV event-community-members: shared by the site and the scheduled event-community-member-count Worker. Deploy workers/member-count/wrangler.production.toml and verify /api/members after releases.
 - The production site remains noindex until the search launch gate is verified.

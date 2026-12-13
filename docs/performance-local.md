@@ -6,7 +6,7 @@ PR #80 の計測スクリプトから、現在の共有済み・承認済みイ�
 $env:PERF_ROWS='100,1000'
 $env:PERF_REPEATS='5'
 $env:PERF_COMPARE='1'
-node perf/d1-baseline.mjs
+node perf/shared-url-baseline.mjs
 ```
 
 比較モードは移行前のビュー、索引で共有URLを検索するビュー、実験的なRead Modelを一時DB内に作る。8種類の検索について結果と並び順を比較し、SQL実行計画と取得可能な `rows_read` を出力する。Read Modelはスナップショットであり、公開停止や更新と同期しない。本番へ適用しない。10,000件まで指定可能だが、承認経路での登録には時間がかかる。
