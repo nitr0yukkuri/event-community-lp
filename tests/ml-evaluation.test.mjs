@@ -106,3 +106,21 @@ test('offline prediction CLI does not mistake lookup time for model inference',(
   assert.deepEqual(result.measurements.costUsd,{count:1,total:0.003});
  }finally{const target=resolve(dir),root=resolve(tmpdir());assert.ok(target.startsWith(root+sep)&&basename(target).startsWith('intent-eval-'));rmSync(target,{recursive:true,force:true});}
 });
+
+test('v0.2 corrects only authored next-month labels without rewriting v0.1',async()=>{
+ const {generateCorpus:old}=await import('../ml/datasets/search-intent-v0.1.mjs');
+ const {generateCorpus:current}=await import('../ml/datasets/search-intent-v0.2.mjs');
+ const before=old(),after=current();assert.equal(before.length,after.length);
+ const changed=[];
+ for(let i=0;i<before.length;i++){
+  if(JSON.stringify(before[i])===JSON.stringify(after[i]))continue;
+  const a=before[i],b=after[i];changed.push(b.id);
+  assert.equal(a.reason,'unsupported_date');assert.equal(a.expected.status,'clarify');
+  assert.equal(b.expected.status,'ready');assert.equal(b.expected.args.startDate,'2027-01-01');
+  assert.equal(b.expected.args.endDate,'2027-02-01');assert.equal(b.query,a.query);
+  assert.equal(b.referenceTime,a.referenceTime);assert.equal(b.split,a.split);assert.equal(b.group,a.group);
+  assert.equal(Object.hasOwn(b,'reason'),false);
+ }
+ assert.deepEqual(changed,['val-unsupported-001','val-unsupported-005','val-unsupported-009','val-unsupported-014','val-unsupported-017','val-unsupported-019','val-unsupported-022','val-unsupported-028']);
+ assert.equal(validateCorpus(loadCorpus()).version,'0.2.0');
+});
