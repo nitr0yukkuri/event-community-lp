@@ -8,6 +8,8 @@
 
 公開UIはコミュニティの紹介とDiscordで共有されたイベントに集中します。公式情報を確認・承認したもののみを掲載し、検索・AI連携・運用機能は裏側に分離します。
 
+**公開準備:** 未承認の仮イベントはホームから削除済みです。Discord掲載の許諾、本番設定、stagingでの通し確認は未完了です。計測IDも未設定です。[未確認事項と確認状況](docs/production-audit-2026-12.md)
+
 > 開発中のプロジェクトです。以下の実装済み項目はリポジトリ上の実装を指し、本番稼働や実ユーザーによる検証を意味しません。Discord参加者数はWebサービスの利用者数ではありません。
 
 ## 背景
@@ -28,7 +30,7 @@
 | SEO / GEO | メタデータ・sitemap・構造化データ・評価用質問セットの基盤あり。実際の検索順位・AI引用は未検証 |
 | 計測 / SEO測定 | GA4・Cloudflare Web Analytics・Search Consoleに対応。IDと本番プロパティは未設定のため、実データ収集は未開始 |
 | Discord通常投稿からの連携 | 許諾済みチャンネル向け専用受信Worker・Go Bot連携を実装。実環境での設定と検証は未実施 |
-| AI検索 / 特化型モデル | 日本語ルールベースの条件確認MVP。学習・推論比較は研究課題 |
+| AI検索 / 特化型モデル | 日本語の検索条件を抽出するMVP。週末・今月・来月の期間検索と、応募期限との混同確認に対応。実データでの精度評価は未実施 |
 | MCP / Agent Skills | 読取専用MCP試験実装（無効）・4つのSkills。公式SDKを固定済み、実クライアント検証・ライセンス確認は残る |
 | 英語対応 / 国際SEO・GEO | 低優先度の将来構想 |
 
@@ -168,6 +170,7 @@ See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for ac
 - [Search intent](docs/search-intent.md)
 - [MCP](docs/mcp.md)
 - [Privacy draft](docs/publisher-privacy.md)
+- [公開準備の調査記録](docs/production-audit-2026-12.md)
 
 Cloudflare resources, source permissions, verified invite/domain and dedicated staging Discord application must be configured separately. Keep production publishing disabled until all applicable release gates have been met. The review hardening requirements in the Discovery documentation and PR #40 apply to the earlier Publisher workflow.
 
