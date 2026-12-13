@@ -13,7 +13,7 @@ test('shared events match the canonical identity of the published revision',()=>
    CREATE VIEW public_events AS SELECT e.slug,r.payload,r.start_at,e.published_version
     FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version;
    CREATE VIEW community_events AS SELECT p.* FROM public_events p WHERE 0;`);
-  db.exec(readFileSync(new URL('../workers/publisher/migrations/0015_community_canonical_identity.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0015_community_canonical_identity.sql',import.meta.url),'utf8'));
   const start_at='2090-01-20T01:00:00.000Z';
   const tracked={url:'https://events.example.net/conference?utm_source=discord&gclid=abc',start_at};
   const other={url:'https://events.example.net/other?utm_source=discord',start_at};

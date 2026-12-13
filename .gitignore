@@ -1,7 +1,11 @@
 node_modules/
 dist/
 .astro/
-public/wasm/
+public/wasm/*
+!public/wasm/graphics.js
+!public/wasm/graphics.d.ts
+!public/wasm/graphics_bg.wasm
+!public/wasm/graphics_bg.wasm.d.ts
 graphics/target/
 playwright-report/
 test-results/

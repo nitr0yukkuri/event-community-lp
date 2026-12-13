@@ -20,51 +20,56 @@
 
 | 領域 | 状況 |
 | --- | --- |
-| Astro LP / Rust・WebGPU | 実装あり。静的HTML・GPU描画の分離・フォールバック。実機GPU性能の検証は残る |
-| Event Publisher / D1 | [PR #40](https://github.com/nitr0yukkuri/event-community-lp/pull/40) をmainへマージ済み。版管理・公開境界・承認用の内部処理 |
-| Discovery | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理の基盤を実装。自動公開なし |
-| 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。本番データ・公開設定は未整備 |
+| Astro LP / コミュニティUI | コミュニティ紹介・Discord参加・共有イベント案内を表示。掲載が無効なときはDiscordへの案内を表示し、WebGPU装飾はホームでは起動せず、描画実験は別途保持 |
+| Web配信 | Astro静的アセットをWorkers Static Assetsから配信し、読み取り専用のSite Workerがカタログ/API/feed/sitemapのルートを担当。Pages Functionsは互換性確認用に保持 |
+| Event Publisher / D1 | [PR #40](https://github.com/nitr0yukkuri/event-community-lp/pull/40) をmainへマージ済み。版管理・公開境界・承認用の内部処理。旧承認経路は必要なレビュー証跡がない場合fail-closed |
+| Discovery / コミュニティ共有 | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理と専用受信Workerを実装。共有連携は初期状態で無効、共有だけでは公開されない |
+| 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。公開フラグは無効が既定で、実データ・許諾・運用ゲートの確認が必要 |
 | SEO / GEO | メタデータ・sitemap・構造化データ・評価用質問セットの基盤あり。実際の検索順位・AI引用は未検証 |
 | Discord通常投稿からの連携 | 許諾済みチャンネル向け専用受信Worker・Go Bot連携を実装。実環境での設定と検証は未実施 |
 | AI検索 / 特化型モデル | 日本語ルールベースの条件確認MVP。学習・推論比較は研究課題 |
 | MCP / Agent Skills | 読取専用MCP試験実装（無効）・4つのSkills。公式SDKを固定済み、実クライアント検証・ライセンス確認は残る |
 | 英語対応 / 国際SEO・GEO | 低優先度の将来構想 |
 
-**本番公開の前提:** Cloudflare実リソース、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
+**本番公開の前提:** Cloudflare設定、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。カタログ・自然言語検索・インデックス登録・共有受信は無効が既定です。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A["Discord community / official event sources"] --> B["Authorized ingestion (planned)"]
-    B --> C["Candidate discovery / extraction / classification"]
-    C --> D["Editorial review and approval"]
+    A["Opt-in Discord URL sharing"] -. "configured separately" .-> B["Community ingress Worker"]
+    B --> C["Official URL candidate discovery / extraction / classification"]
+    C --> D["Private editorial review and approval"]
     D --> E["D1: versioned events / public projection"]
     E --> F["Shared search contract"]
-    F --> G["Web catalog / API / RSS / ICS"]
-    F -.-> H["Rule-based intent preview (experimental)"]
-    F -.-> I["Remote MCP (experimental, disabled)"]
-    I -.-> J["Agent Skills (draft distribution)"]
-    G --> K["SEO / GEO discovery"]
-    G --> L["Discord invite"]
-    K --> L
+    F --> G["Read-only Site Worker routes"]
+    G --> H["Workers Static Assets / catalog / API / RSS / ICS"]
+    F -.-> I["Rule-based intent preview (experimental)"]
+    F -.-> J["MCP Worker (disabled by default)"]
+    J -.-> K["Agent Skills (draft distribution)"]
+    G --> L["SEO / GEO discovery"]
+    G --> M["Discord invite"]
+    N["Member-count Worker"] --> O["Discord invite API"]
+    N --> P[("KV snapshot")]
+    P --> G
 ```
 
-図は目標構成です。認可済みの投稿検知やAI/MCP連携を含む全体フローは未完成です。LPのGPU描画は情報配信から独立し、WebGPUが利用できない環境でも情報を読める設計を維持します。
+図はリポジトリ内の実装構成です。Workerや連携の実環境設定、許諾、staging検証は別途必要です。共有URLの受信だけでは公開されず、運営者の確認・承認後に公開投影へ反映されます。公開Site Workerにイベントを書き込む経路はありません。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
 
 ## Technology stack
 
 | Layer | Technology |
 | --- | --- |
-| Web / rendering | Astro static HTML, Pages Functions |
+| Web / rendering | Astro static HTML, Cloudflare Workers Static Assets, read-only Site Worker route adapters |
 | Experimental graphics | Rust, WebAssembly, wgpu, WGSL compute/render |
 | Browser runtime | Dedicated Worker, OffscreenCanvas |
-| Backend / hosting | Cloudflare Workers, Pages |
+| Backend / hosting | Cloudflare Workers; Pages Functions remain compatibility adapters only |
 | Storage | D1, KV |
+| Community ingestion | Opt-in community ingress Worker, Discovery and private editorial Worker |
 | Verification | Node test runner, cargo test, Playwright, Wrangler / workerd |
-| AI search (planned) | Structured query interpretation, lightweight LLM API, rule-based fallback |
+| AI search (experimental) | Rule-based intent preview; LLM and specialized model comparisons remain planned |
 | Model research (planned) | Python, PyTorch / Transformers, LoRA / QLoRA, ONNX / quantization candidates |
-| Agent integration (planned) | Remote MCP, Agent Skills (SKILL.md) |
+| Agent integration (experimental) | Read-only Remote MCP (disabled by default), Agent Skills (SKILL.md) |
 
 モデル・推論環境・MCP SDKなどの選定は比較検証後に決定します。
 
@@ -129,7 +134,7 @@ npm run build:wasm
 npm run dev
 ```
 
-Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to a verified public invitation code. No token needed for the LP. Without configuration the invitation is intentionally disabled. Static snapshot and fallback remain visible without WebGPU.
+The public Discord invitation defaults to `ZUzsuH3cuA`. Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to override it; an empty or invalid value disables the invitation. No token is needed for the LP. Event listings remain unavailable until the catalog is configured. The Site Worker uses `PUBLIC_CATALOG_ENABLED` at build time and `CATALOG_ENABLED` at runtime; both must be enabled after the release gates are met.
 
 ## Verification
 
@@ -139,13 +144,16 @@ npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
-npm run check:pages
+npm run check:site
+npm run check:pages-compat
 npm run check:discovery
 npm run check:mcp
+npm run check:editor
+npm run check:ingress
 npm run test:d1
 ```
 
-GPU tests are opt-in: `GPU_TEST=1 npm run test:e2e`. Static fallback tests are not proof of GPU rendering. See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for actual CI results. Local D1 and Pages tests do not establish production or real Discord integration readiness.
+See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for actual CI results. Local D1, Site Worker dry-run, and Pages compatibility checks do not establish production deployment or real Discord integration readiness.
 
 ## Documentation & deployment
 
@@ -154,11 +162,14 @@ GPU tests are opt-in: `GPU_TEST=1 npm run test:e2e`. Static fallback tests are n
 - [SEO](docs/seo.md)
 - [Publisher architecture and runbook](docs/publisher.md)
 - [Discovery architecture](docs/discovery.md)
+- [Discord community sharing and ingress setup](docs/community-sharing.md)
+- [Editorial operations](docs/editor.md)
+- [Search intent](docs/search-intent.md)
+- [MCP](docs/mcp.md)
 - [Privacy draft](docs/publisher-privacy.md)
 
 Cloudflare resources, source permissions, verified invite/domain and dedicated staging Discord application must be configured separately. Keep production publishing disabled until all applicable release gates have been met. The review hardening requirements in the Discovery documentation and PR #40 apply to the earlier Publisher workflow.
 
 ## English overview
 
-Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository includes an experimental Rust/WebGPU landing page and event publishing, discovery and search foundations. Experimental rule-based query interpretation, remote MCP, and Agent Skills are implemented in this branch but not released; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
-
+Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository configures an Astro site for Cloudflare Workers Static Assets, event publishing and discovery foundations, and a retained Rust/WebGPU experiment that is not loaded by the homepage. The experimental rule-based query preview and read-only MCP prototype exist in the repository, but MCP is disabled by default. The Agent Skills are draft, client-installable instructions that have not been distributed as released packages; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.

@@ -16,6 +16,7 @@ pub struct Renderer {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     uniform: wgpu::Buffer,
+    completion: wgpu::Buffer,
     compute_bind: wgpu::BindGroup,
     render_bind: wgpu::BindGroup,
     compute: wgpu::ComputePipeline,
@@ -45,7 +46,8 @@ impl Renderer {
         let config=surface.get_default_config(&adapter,width,height).ok_or_else(||JsValue::from_str("no surface configuration"))?;
         surface.configure(&device,&config);
         let shader=device.create_shader_module(wgpu::ShaderModuleDescriptor{label:Some("particle shader"),source:wgpu::ShaderSource::Wgsl(include_str!("particles.wgsl").into())});
-        let uniform=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("params"),contents:bytemuck::bytes_of(&Params{time:0.,aspect:1.,count:0,_pad:0}),usage:wgpu::BufferUsages::UNIFORM|wgpu::BufferUsages::COPY_DST});
+        let uniform=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("params"),contents:bytemuck::bytes_of(&Params{time:0.,aspect:1.,count:0,_pad:0}),usage:wgpu::BufferUsages::UNIFORM|wgpu::BufferUsages::COPY_DST|wgpu::BufferUsages::COPY_SRC});
+        let completion=device.create_buffer(&wgpu::BufferDescriptor{label:Some("first frame completion"),size:4,usage:wgpu::BufferUsages::MAP_READ|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
         let positions=device.create_buffer(&wgpu::BufferDescriptor{label:Some("GPU particles"),size:u64::from(MAX_PARTICLES)*16,usage:wgpu::BufferUsages::STORAGE,mapped_at_creation:false});
         let uniform_entry=|visibility|wgpu::BindGroupLayoutEntry{binding:0,visibility,ty:wgpu::BindingType::Buffer{ty:wgpu::BufferBindingType::Uniform,has_dynamic_offset:false,min_binding_size:None},count:None};
         let storage_entry=|binding,visibility,read_only|wgpu::BindGroupLayoutEntry{binding,visibility,ty:wgpu::BindingType::Buffer{ty:wgpu::BufferBindingType::Storage{read_only},has_dynamic_offset:false,min_binding_size:None},count:None};
@@ -59,7 +61,7 @@ impl Renderer {
         let render=device.create_render_pipeline(&wgpu::RenderPipelineDescriptor{label:Some("particle render"),layout:Some(&render_pipeline_layout),vertex:wgpu::VertexState{module:&shader,entry_point:Some("vertex_main"),compilation_options:Default::default(),buffers:&[]},primitive:Default::default(),depth_stencil:None,multisample:Default::default(),fragment:Some(wgpu::FragmentState{module:&shader,entry_point:Some("fragment_main"),compilation_options:Default::default(),targets:&[Some(wgpu::ColorTargetState{format:config.format,blend:Some(wgpu::BlendState::ALPHA_BLENDING),write_mask:wgpu::ColorWrites::ALL})]}),multiview:None,cache:None});
         if let Some(error)=device.pop_error_scope().await { return Err(js_err(error)); }
         if failed.load(Ordering::SeqCst) { return Err(JsValue::from_str("GPU initialization failed")); }
-        Ok(Self{canvas,surface,device,queue,config,uniform,compute_bind,render_bind,compute,render,count:160,failed,first_complete:Arc::new(AtomicBool::new(false)),first_submitted:false})
+        Ok(Self{canvas,surface,device,queue,config,uniform,completion,compute_bind,render_bind,compute,render,count:160,failed,first_complete:Arc::new(AtomicBool::new(false)),first_submitted:false})
     }
     pub fn set_count(&mut self,count:u32){self.count=particle_count(count);}
     pub fn resize(&mut self,width:u32,height:u32){let (w,h)=(dimension(width),dimension(height));if self.config.width==w && self.config.height==h{return} self.canvas.set_width(w);self.canvas.set_height(h);self.config.width=w;self.config.height=h;self.surface.configure(&self.device,&self.config);}
@@ -72,11 +74,20 @@ impl Renderer {
         let view=target.texture.create_view(&Default::default());let mut encoder=self.device.create_command_encoder(&Default::default());
         if self.count>0 {let mut pass=encoder.begin_compute_pass(&wgpu::ComputePassDescriptor{label:None,timestamp_writes:None});pass.set_pipeline(&self.compute);pass.set_bind_group(0,&self.compute_bind,&[]);pass.dispatch_workgroups(workgroups(self.count),1,1);}
         {let mut pass=encoder.begin_render_pass(&wgpu::RenderPassDescriptor{label:None,color_attachments:&[Some(wgpu::RenderPassColorAttachment{view:&view,resolve_target:None,ops:wgpu::Operations{load:wgpu::LoadOp::Clear(wgpu::Color{r:0.025,g:0.045,b:0.025,a:1.}),store:wgpu::StoreOp::Store}})],depth_stencil_attachment:None,timestamp_writes:None,occlusion_query_set:None});pass.set_pipeline(&self.render);pass.set_bind_group(0,&self.render_bind,&[]);pass.draw(0..6,0..self.count);}
+        // Mapping a copied buffer resolves only after the first GPU submission completes.
+        // wgpu 24's WebGPU backend does not implement queue.on_submitted_work_done.
+        if !self.first_submitted {
+            encoder.copy_buffer_to_buffer(&self.uniform,0,&self.completion,0,4);
+        }
         self.queue.submit(Some(encoder.finish()));target.present();
         if !self.first_submitted {
             self.first_submitted=true;
             let done=Arc::clone(&self.first_complete);
-            self.queue.on_submitted_work_done(move || { done.store(true,Ordering::SeqCst); });
+            let failed=Arc::clone(&self.failed);
+            self.completion.slice(..).map_async(wgpu::MapMode::Read,move |result| {
+                if result.is_ok() { done.store(true,Ordering::SeqCst); }
+                else { failed.store(true,Ordering::SeqCst); }
+            });
         }
         Ok(true)
     }

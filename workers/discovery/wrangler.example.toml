@@ -12,4 +12,4 @@ crons = ["*/10 * * * *"]
 binding = "EVENTS_DB"
 database_name = "event-community-catalog"
 database_id = "00000000-0000-0000-0000-000000000000"
-migrations_dir = "../publisher/migrations"
+migrations_dir = "../../migrations"
