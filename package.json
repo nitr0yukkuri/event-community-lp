@@ -29,6 +29,7 @@
     "astro": "7.5.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
     "@playwright/test": "1.56.1",
     "wrangler": "4.171.0"
   },
