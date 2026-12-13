@@ -1,6 +1,6 @@
 const measurementPattern = /^G-[A-Z0-9]+$/;
 const cloudflareTokenPattern = /^[A-Za-z0-9_-]{1,128}$/;
-const verificationPattern = /^[A-Za-z0-9_=-]{1,256}$/;
+const verificationPattern = /^[A-Za-z0-9+/=_-]{1,256}$/;
 
 function escapeAttribute(value) {
   return String(value)

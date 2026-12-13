@@ -11,7 +11,10 @@ function injectAnalytics(response,env){
 }
 export async function handleSite(request,env){
  const u=new URL(request.url),path=u.pathname.replace(/\/+$/,'')||'/';
- if(path==='/events/ai'&&request.method==='POST')return naturalSearchPage(request,env);
+ if(path==='/events/ai'&&request.method==='POST'){
+  const response=await naturalSearchPage(request,env);
+  return injectAnalytics(response,env);
+ }
  if(request.method!=='GET'&&request.method!=='HEAD')return unavailable(405);
  // Preserve asset handling, including static sitemap when catalog is disabled.
  const get=request.method==='HEAD'?new Request(request.url,{method:'GET',headers:request.headers}):request;
