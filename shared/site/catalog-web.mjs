@@ -1,38 +1,25 @@
-import {changeLabels} from './changes.mjs';
+import {changeLabels} from '../catalog/changes.mjs';
 import {interpret,intentQuery} from '../search/intent.mjs';
-import {PREFECTURES,jstDate,assertGeography} from '../search/contract.mjs';
-import {categoryContent,guidePath,breadcrumbSchema} from '../../src/lib/editorial.mjs';
-import {TAGS,AUDIENCES} from './taxonomy.mjs';
-import {catalog} from './repository.mjs';
-import {categoryLabels,validSlug} from './domain.mjs';
-import {siteConfig,staticRoutes,discordInviteCode,discordInviteUrl} from '../../src/lib/seo.mjs';
-const SITE='イベント共有鯖';
+import {jstDate} from '../search/contract.mjs';
+import {categoryContent,guidePath} from './editorial.mjs';
+import {PREFECTURES,assertGeography,categoryLabels,validSlug} from '../catalog/domain.mjs';
+import {TAGS,AUDIENCES} from '../catalog/taxonomy.mjs';
+import {catalog} from '../catalog/repository.mjs';
+import {SITE_NAME,staticRoutes} from './seo.mjs';
+import {siteConfigForRequest} from './runtime-config.mjs';
+import {escapeHtml as esc,renderPage} from './html.mjs';
+const SITE=SITE_NAME;
 const PAGE_SIZE=30;
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const jsonLd=value=>JSON.stringify(value).replace(/</g,'\\u003c');
 const CATEGORIES=Object.keys(categoryLabels);
 const statuses={scheduled:'開催予定',postponed:'延期',cancelled:'中止',completed:'開催終了',ongoing:'開催中',started_unknown:'開始時刻経過（終了未確認）'};
 const registration={open:'募集あり（公式情報確認時点）',closed:'募集終了・受付対象外',unknown:'未確認'};
 const support={none:'支援なし',unknown:'未確認',closed:'応募期限終了・受付対象外',deadline_future:'応募期限前（募集状況は公式サイトを確認）'};
 const formats={online:'オンライン',offline:'現地開催',hybrid:'ハイブリッド'};
-export function config(env,request){
- const code=discordInviteCode(env.PUBLIC_DISCORD_INVITE_CODE);
- const s=siteConfig(env.PUBLIC_SITE_URL,env.PUBLIC_INDEXABLE,code);
- const origin=new URL(request.url).origin;
- const enabled=env.CATALOG_ENABLED==='true';
- return {...s,enabled,indexable:enabled&&s.indexable&&origin===new URL(s.url).origin,invite:discordInviteUrl(code)};
-}
 function headers(type='text/html; charset=utf-8',index=false){
  return {'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",...(!index?{'X-Robots-Tag':'noindex, follow'}:{})};
 }
 function html(body,{status=200,index=false}={}){return new Response(body,{status,headers:headers(undefined,index)});}
-function page({title,description,content,canonical,index=false,schema=null,crumbs=null,invite=null,eventHref='/events/'}){
- const breadcrumb=crumbs?'<nav aria-label="パンくずリスト" class="breadcrumbs">'+crumbs.map((c,i)=>i===crumbs.length-1?'<span aria-current="page">'+esc(c.name)+'</span>':'<a href="'+esc(c.path)+'">'+esc(c.name)+'</a>').join('')+'</nav>':'';
- const image=canonical?esc(new URL('/ogp.png',canonical).href):null;
- const social=image?'<meta property="og:image" content="'+image+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+image+'">':'';
- return '<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title+' | '+SITE)+'</title><meta name="description" content="'+esc(description)+'"><meta name="robots" content="'+(index?'index, follow, max-image-preview:large':'noindex, follow')+'"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/catalog.css">'+(canonical?'<link rel="canonical" href="'+esc(canonical)+'"><meta property="og:url" content="'+esc(canonical)+'">':'')+'<meta property="og:title" content="'+esc(title+' | '+SITE)+'"><meta property="og:description" content="'+esc(description)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="'+SITE+'"><meta property="og:locale" content="ja_JP">'+social+(index&&crumbs&&canonical?'<script type="application/ld+json">'+jsonLd(breadcrumbSchema(canonical,crumbs))+'</script>':'')+(schema&&index?'<script type="application/ld+json">'+jsonLd(schema)+'</script>':'')+'</head><body><header><a href="/">'+SITE+'</a><nav aria-label="メインナビゲーション"><a href="'+esc(eventHref)+'">イベント情報</a>'+(invite?'<a class="nav-join" href="'+esc(invite)+'" rel="noopener noreferrer">Discordに参加</a>':'')+'</nav></header><main>'+breadcrumb+content+'</main><footer><a href="/about/">情報の確認・訂正について</a>'+(invite?'<a class="cta" href="'+esc(invite)+'" rel="noopener noreferrer">Discordコミュニティに参加する</a>':'')+'<p>イベント共有鯖は、各イベントの主催者ではありません。</p></footer></body></html>';
-}
-function errorPage(status,message){return html(page({title:message,description:message,eventHref:'/#events',content:'<h1>'+esc(message)+'</h1>'+(status===503?'<p>時間をおいて再度お試しください。</p><p><a href="/events/">イベント一覧を開き直す</a> ／ <a href="/">トップへ戻る</a></p>':'<p><a href="/">トップへ戻る</a></p>')}),{status});}
+function errorPage(status,message){return html(renderPage({title:message,description:message,eventHref:'/#events',content:'<h1>'+esc(message)+'</h1>'+(status===503?'<p>時間をおいて再度お試しください。</p><p><a href="/events/">イベント一覧を開き直す</a> ／ <a href="/">トップへ戻る</a></p>':'<p><a href="/">トップへ戻る</a></p>')}),{status});}
 const pathFor=slug=>'/events/'+slug+'/';
 const localTime=(original,utc)=>original&&utc?'<time datetime="'+esc(utc)+'">'+esc(original.replace('T',' '))+'</time>':'未確認';
 const value=x=>x?esc(x):'未確認';
@@ -86,9 +73,9 @@ function editorialSection(path){const e=categoryContent[path];return e?'<section
 const crumbsFor=(title,path)=>[{name:SITE,path:'/'},...(path!=='/events/'&&path.startsWith('/events/')?[{name:'技術イベント一覧',path:'/events/'}]:[]),{name:title,path}];
 function programMarkup(e){const warning=e.scholarship_recheck_required?'<p role="status">学生支援の公式情報に再確認が必要な項目があります。最新条件は公式要項をご確認ください。</p>':'';return warning+(e.scholarship_programs.length?'<section><h2>個別の学生支援制度</h2>'+e.scholarship_programs.map(p=>'<article class="event-card"><h3>'+esc(p.name)+'</h3><p>提供者：'+value(p.provider)+'</p><p>対象：'+value(p.eligibility)+'</p><p>内容：'+value(p.benefits)+'</p><p>交通費支援：'+value({yes:'あり',no:'なし',unknown:'未確認'}[p.travel_support])+' ／ 専門学生：'+value({yes:'対象',no:'対象外',unknown:'未確認'}[p.vocational_eligible])+'</p><p>応募期限：'+localTime(p.deadline,p.deadline_at)+'</p><a href="'+esc(p.url)+'" rel="noopener noreferrer">公式支援要項</a></article>').join('')+'</section>':e.support==='yes'?'<p>個別制度への紐付けは未確認です。複数の支援条件を同時に満たすとは限りません。</p>':'');}
 function discordCTA(invite){return invite?'<aside class="discord-cta"><h2>最新のイベント情報はDiscordで。</h2><p>新着イベントの共有や、参加者同士の交流はコミュニティへ。公式の参加申し込みは各イベントページで確認できます。</p><a class="cta" href="'+esc(invite)+'" rel="noopener noreferrer">Discordコミュニティに参加する</a></aside>':'';}
-export async function summaryApi(request,env){const c=config(env,request);const h=headers('application/json; charset=utf-8');if(!c.enabled)return Response.json({error:'not found'},{status:404,headers:h});try{return Response.json(await catalog(env.EVENTS_DB,{communityOnly:true}).summary(),{headers:h});}catch{return Response.json({error:'unavailable'},{status:503,headers:h});}}
+export async function summaryApi(request,env){const c=siteConfigForRequest(env,request);const h=headers('application/json; charset=utf-8');if(!c.enabled)return Response.json({error:'not found'},{status:404,headers:h});try{return Response.json(await catalog(env.EVENTS_DB,{communityOnly:true}).summary(),{headers:h});}catch{return Response.json({error:'unavailable'},{status:503,headers:h});}}
 export async function listPage(request,env,fixed={}){
- const c=config(env,request);if(!c.enabled)return errorPage(404,'ページが見つかりません');
+ const c=siteConfigForRequest(env,request);if(!c.enabled)return errorPage(404,'ページが見つかりません');
  const url=new URL(request.url),opts=listOptions(url,fixed);if(!opts)return errorPage(400,'検索条件が不正です');
  try{
   const events=await catalog(env.EVENTS_DB,{communityOnly:true}).list(opts),hasNext=events.length>PAGE_SIZE,rows=events.slice(0,PAGE_SIZE);
@@ -102,7 +89,7 @@ export async function listPage(request,env,fixed={}){
   const params=queryFor(url,opts),filtered=[...params.keys()].some(k=>k!=='when'||params.get(k)!=='upcoming');
   const empty=filtered?'<div class="empty-state"><p>この条件に合う掲載イベントはありません。</p><p>条件を変更するか、<a href="/events/">すべての掲載イベントを見る</a>。</p></div>':'<div class="empty-state"><p>現在、表示できる共有イベントはありません。</p><p>開催期間を変更するか、Discordで最新の共有情報をご確認ください。</p></div>';
   const content='<h1>'+title+'</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p>'+filterForm(opts,params)+(env.NATURAL_SEARCH_ENABLED==='true'?'<p><a href="/events/ai/">文章で条件を入力する（試験）</a></p>':'')+activeFilters(params)+listNav(opts,params)+(rows.length?rows.map(card).join(''):empty)+'<nav class="pagination" aria-label="ページ送り">'+(opts.page>1?'<a href="'+pageLink(url,opts.page-1)+'">前へ</a>':'')+(hasNext?'<a href="'+pageLink(url,opts.page+1)+'">次へ</a>':'')+'</nav>'+discordCTA(c.invite);
-  return html(page({title,description:intro,content,canonical,index,crumbs:crumbsFor(title,path),invite:c.invite}),{index});
+  return html(renderPage({title,description:intro,content,canonical,index,crumbs:crumbsFor(title,path),invite:c.invite}),{index});
  }catch{return errorPage(503,'イベント情報を取得できません');}
 }
 export function eventSchema(e,canonical){
@@ -116,7 +103,7 @@ export function eventSchema(e,canonical){
  return schema;
 }
 export async function detailPage(request,env,slug){
- const c=config(env,request);if(!c.enabled||!validSlug(slug))return errorPage(404,'イベントが見つかりません');
+ const c=siteConfigForRequest(env,request);if(!c.enabled||!validSlug(slug))return errorPage(404,'イベントが見つかりません');
  try{
   const db=catalog(env.EVENTS_DB,{communityOnly:true}),e=await db.get(slug);if(!e)return errorPage(404,'イベントが見つかりません');
   const history=await db.changes(slug,e.revision);
@@ -126,20 +113,20 @@ export async function detailPage(request,env,slug){
   const facts=[['開催日時',localTime(e.start,e.start_at)+(e.end?' ～ '+localTime(e.end,e.end_at):'')],['開催状況',value(statuses[e.event_phase??e.event_status])],['開催形式',value(formats[e.format])],['会場',value(e.location??(addr||null))],['募集状況',value(registration[e.registration_state])],['募集期限',localTime(e.deadline,e.deadline_at)],['参加費',value(e.fee??({free:'無料',paid:'有料'}[e.fee_kind]))],['学生支援',value(e.support==='yes'?(e.support_details??'あり'):e.support==='no'?'なし':null)],['主催者',value(e.organizer)]];
   const content='<h1>'+esc(e.name)+'</h1>'+tagMarkup(e)+(e.event_recheck_required||e.stale?'<p class="warning">最新の日程・募集条件は公式情報を再確認してください。</p>':'')+(e.description?'<p class="lead">'+esc(e.description)+'</p>':'')+'<dl>'+facts.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'+programMarkup(e)+(e.support_url?'<p><a href="'+esc(e.support_url)+'" rel="noopener noreferrer">公式の学生支援情報</a></p>':'')+'<p class="small">公式確認：'+esc(e.source_checked_at?.slice(0,10)??'未確認')+' · イベント共有鯖は主催者ではありません。</p><p><a class="cta" href="'+esc(e.url)+'" rel="noopener noreferrer">公式サイトで詳細を確認</a></p>'+(historyHtml?'<details><summary>掲載情報の更新履歴</summary>'+historyHtml+'</details>':'');
 
-  return html(page({title:e.name,description:e.description??e.name+'の開催情報と公式リンク。',content,canonical,index,schema:eventSchema(e,canonical),crumbs:crumbsFor(e.name,pathFor(e.slug)),invite:c.invite}),{index});
+  return html(renderPage({title:e.name,description:e.description??e.name+'の開催情報と公式リンク。',content,canonical,index,schema:eventSchema(e,canonical),crumbs:crumbsFor(e.name,pathFor(e.slug)),invite:c.invite}),{index});
  }catch{return errorPage(503,'イベント情報を取得できません');}
 }
 export async function listApi(request,env){
- const c=config(env,request),h=headers('application/json; charset=utf-8');if(!c.enabled)return Response.json({error:'not found'},{status:404,headers:h});
+ const c=siteConfigForRequest(env,request),h=headers('application/json; charset=utf-8');if(!c.enabled)return Response.json({error:'not found'},{status:404,headers:h});
  const opts=listOptions(new URL(request.url));if(!opts)return Response.json({error:'invalid query'},{status:400,headers:h});
  try{const rows=await catalog(env.EVENTS_DB,{communityOnly:true}).list(opts);return Response.json({events:rows.slice(0,PAGE_SIZE),page:opts.page,hasNext:rows.length>PAGE_SIZE},{headers:h});}catch{return Response.json({error:'unavailable'},{status:503,headers:h});}
 }
 export async function detailApi(request,env,slug){
- const c=config(env,request),h=headers('application/json; charset=utf-8');if(!c.enabled||!validSlug(slug))return Response.json({error:'not found'},{status:404,headers:h});
+ const c=siteConfigForRequest(env,request),h=headers('application/json; charset=utf-8');if(!c.enabled||!validSlug(slug))return Response.json({error:'not found'},{status:404,headers:h});
  try{const db=catalog(env.EVENTS_DB,{communityOnly:true}),e=await db.get(slug);return e?Response.json({...e,changes:await db.changes(slug,e.revision)},{headers:h}):Response.json({error:'not found'},{status:404,headers:h});}catch{return Response.json({error:'unavailable'},{status:503,headers:h});}
 }
 export async function sitemapResponse(request,env,next){
- const c=config(env,request);if(!c.enabled)return next();
+ const c=siteConfigForRequest(env,request);if(!c.enabled)return next();
  const h=headers('application/xml; charset=utf-8',c.indexable);
  if(!c.indexable)return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',{headers:h});
  try{
@@ -152,7 +139,7 @@ export async function sitemapResponse(request,env,next){
 }
 
 export async function naturalSearchPage(request,env){
- const c=config(env,request);if(!c.enabled||env.NATURAL_SEARCH_ENABLED!=='true')return errorPage(404,'ページが見つかりません');
+ const c=siteConfigForRequest(env,request);if(!c.enabled||env.NATURAL_SEARCH_ENABLED!=='true')return errorPage(404,'ページが見つかりません');
  const title='自然言語で技術イベントを探す（試験）';
  let formText='',analysis='';
  if(request.method==='POST'){
@@ -166,17 +153,17 @@ export async function naturalSearchPage(request,env){
   analysis='<section aria-live="polite"><h2>検索条件の解釈</h2>'+ (intent.status==='ready'?'<p>条件を確認してから検索してください。元の入力は外部AIへ送信しません。</p><dl>'+Object.entries(intent.args).map(([k,v])=>'<dt>'+esc(queryNames[k]??k)+'</dt><dd>'+esc(queryValue(k,String(v)))+'</dd>').join('')+'</dl><p>対象国：日本と確認済みの公開イベント</p><p><a href="#query">入力を書き直す</a> ／ <a class="cta" href="/events/?'+esc(intentQuery(intent.args))+'">この条件で検索する</a></p>':'<p>条件を完全に解釈できませんでした。条件を勝手に緩和しません。</p><ul>'+intent.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><p>地域・技術・開催日などを短く書き直してください。参加資格や募集状況は公式情報も確認してください。</p><p><a href="#query">入力を書き直す</a> ／ <a href="/events/">通常検索を開く</a></p>')+'</section>';
  }
  const content='<h1>'+title+'</h1><p>対応する条件をルールで抽出します。LLMは使用しません。未対応の条件があるときは通常検索・公式情報で確認してください。</p><form method="post" action="/events/ai/"><label for="query">探したいイベント</label><textarea id="query" name="query" rows="3" maxlength="240" required>'+esc(formText)+'</textarea><button type="submit">条件を確認する</button></form><p>例：来週大阪でGoの勉強会 ／ 交通費支援ありのカンファレンス</p>'+analysis+'<p><a href="/events/">通常検索へ戻る</a></p>';
- return html(page({title,description:'日本語の検索条件を確認する試験機能',content,index:false,invite:c.invite}),{index:false});
+ return html(renderPage({title,description:'日本語の検索条件を確認する試験機能',content,index:false,invite:c.invite}),{index:false});
 }
 
 export async function scholarshipReportPage(request,env){
- const c=config(env,request);if(!c.enabled||env.SCHOLARSHIP_REPORT_ENABLED!=='true')return errorPage(404,'ページが見つかりません');
+ const c=siteConfigForRequest(env,request);if(!c.enabled||env.SCHOLARSHIP_REPORT_ENABLED!=='true')return errorPage(404,'ページが見つかりません');
  if(new URL(request.url).search)return errorPage(400,'検索条件が不正です');
  try{
   const r=await catalog(env.EVENTS_DB,{communityOnly:true}).scholarshipReport();
   const items=[['掲載イベント総数',r.events],['学生支援あり',r.support_events],['支援なし（確認済み）',r.no_support_events],['学生支援未確認',r.unknown_events],['支援あり・個別制度未登録',r.aggregate_only_events],['登録済み個別制度数',r.programs],['交通費支援あり',r.travel],['宿泊費支援あり',r.lodging],['参加費支援あり',r.ticket],['専門学生が支援対象',r.vocational],['同一制度で交通費支援あり・専門学生対象',r.travel_vocational],['応募期限前の制度（受付中とは限らない）',r.future_deadline]];
   const title='技術イベント学生支援の掲載データ集計';
   const content='<h1>'+title+'</h1><p>集計時点：<time datetime="'+esc(r.as_of)+'">'+esc(r.as_of)+'</time></p><p>対象：日本開催と確認済みの承認済み掲載イベントのうち、終了時刻が過ぎておらず、中止・延期・終了扱いではないもの。国内全体の統計ではありません。制度数とイベント数は別の母数で、支援種別は重複します。未確認は支援なしを意味しません。</p>'+(r.events===0?'<p>現在、集計対象の掲載データはありません。</p>':'')+'<table><caption>公開カタログの集計（件）</caption><tbody>'+items.map(([k,v])=>'<tr><th scope="row">'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</tbody></table><p><a href="/scholarships/">掲載済み学生支援を探す</a> ／ <a href="/guides/student-support/">支援制度の確認方法</a></p>'+discordCTA(c.invite);
-  return html(page({title,description:'確認済み公開カタログにおける学生支援の集計。国内全体を網羅しません。',content,index:false,invite:c.invite}),{index:false});
+  return html(renderPage({title,description:'確認済み公開カタログにおける学生支援の集計。国内全体を網羅しません。',content,index:false,invite:c.invite}),{index:false});
  }catch{return errorPage(503,'集計を取得できません');}
 }

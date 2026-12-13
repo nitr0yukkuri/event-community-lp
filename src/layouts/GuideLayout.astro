@@ -1,6 +1,6 @@
 ---
-import { SITE_NAME, siteConfig, discordInviteCode, discordInviteUrl } from '../lib/seo.mjs';
-import {guides,guidePath,breadcrumbSchema} from '../lib/editorial.mjs';
+import { SITE_NAME, siteConfig, discordInviteCode, discordInviteUrl } from '../../shared/site/seo.mjs';
+import {guides,guidePath,breadcrumbSchema} from '../../shared/site/editorial.mjs';
 const { title, description, path } = Astro.props;
 const crumbs=[{name:SITE_NAME,path:'/'},...(path.startsWith('/guides/')&&path!=='/guides/'?[{name:'ガイド一覧',path:'/guides/'}]:[]),{name:title,path}];
 const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {siteConfig,robotsText,sitemapXml,websiteSchema,SITE_NAME,discordInviteCode,discordInviteUrl} from '../src/lib/seo.mjs';
+import {siteConfig,robotsText,sitemapXml,websiteSchema,SITE_NAME,discordInviteCode,discordInviteUrl} from '../shared/site/seo.mjs';
 
 test('the public invitation defaults to the community link and can be overridden or disabled',()=>{
   assert.equal(discordInviteUrl(discordInviteCode(undefined)),'https://discord.gg/ZUzsuH3cuA');

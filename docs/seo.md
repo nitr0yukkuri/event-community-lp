@@ -11,8 +11,8 @@ Do not promise to rank or manufacture pages for every keyword. Build useful cont
 ## Technical SEO
 - Static Astro HTML contains brand, purpose, member snapshot date, categories, FAQ and invitation. Canvas is decorative. No essential text depends on WASM, WebGPU or API success.
 - Title, description, og:site_name, locale, favicon, canonical (configured origin), WebSite JSON-LD (production only). FAQ is plain semantic HTML, not a promise of FAQ rich results. Social raster image remains a follow-up.
-- robots.txt allows crawling so noindex can be read; sitemap lists only canonical indexable production URLs. Unconfigured builds intentionally noindex. Production enablement must follow verified domain and invitation. Cloudflare Pages preview noindex HTTP header must be verified.
-- 404 page prevents default SPA fallback; verify actual HTTP 404 on Pages. Redirect duplicate production origins to canonical URL; do not block CSS/JS/WASM from crawler.
+- robots.txt allows crawling so noindex can be read; sitemap lists only canonical indexable production URLs. Unconfigured builds intentionally noindex. Production enablement must follow verified domain and invitation. Verify noindex headers on Wrangler preview and staging deployments.
+- 404 page prevents default SPA fallback; verify actual HTTP 404 on the Site Worker deployment. Redirect duplicate production origins to canonical URL; do not block CSS/JS/WASM from crawler.
 - Search console ownership, URL inspection, sitemap submission and index status checks after deploy. No index guarantee.
 
 ## Performance

@@ -63,7 +63,7 @@ flowchart TD
 | Web / rendering | Astro static HTML, Cloudflare Workers Static Assets, read-only Site Worker route adapters |
 | Experimental graphics | Rust, WebAssembly, wgpu, WGSL compute/render |
 | Browser runtime | Dedicated Worker, OffscreenCanvas |
-| Backend / hosting | Cloudflare Workers; Pages Functions remain compatibility adapters |
+| Backend / hosting | Cloudflare Workers; Pages Functions remain compatibility adapters only |
 | Storage | D1, KV |
 | Community ingestion | Opt-in community ingress Worker, Discovery and private editorial Worker |
 | Verification | Node test runner, cargo test, Playwright, Wrangler / workerd |
@@ -144,8 +144,8 @@ npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
-npx wrangler deploy --dry-run
-npm run check:pages
+npm run check:site
+npm run check:pages-compat
 npm run check:discovery
 npm run check:mcp
 npm run check:editor
@@ -153,7 +153,7 @@ npm run check:ingress
 npm run test:d1
 ```
 
-See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for actual CI results. Local D1, Workers dry-run, and Pages compatibility checks do not establish production deployment or real Discord integration readiness.
+See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for actual CI results. Local D1, Site Worker dry-run, and Pages compatibility checks do not establish production deployment or real Discord integration readiness.
 
 ## Documentation & deployment
 

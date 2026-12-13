@@ -1,6 +1,6 @@
 ---
 import '../styles/home.css';
-import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, discordInviteCode, discordInviteUrl } from '../lib/seo.mjs';
+import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, discordInviteCode, discordInviteUrl } from '../../shared/site/seo.mjs';
 
 const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
 const invite = discordInviteUrl(code);

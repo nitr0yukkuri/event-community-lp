@@ -1,4 +1,4 @@
-import {extractCandidates} from '../../workers/publisher/sources.mjs';
+import {extractCandidates} from '../sources/official.mjs';
 // Registry is code-owned, not user input. Adapters receive bounded public response
 // data only; network access is outside this boundary. No provider-specific adapter
 // is enabled without reviewed terms and fixtures.
