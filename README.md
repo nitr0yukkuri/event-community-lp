@@ -12,6 +12,18 @@
 
 > 開発中のプロジェクトです。以下の実装済み項目はリポジトリ上の実装を指し、本番稼働や実ユーザーによる検証を意味しません。Discord参加者数はWebサービスの利用者数ではありません。
 
+## Preview
+
+ビルド済みの静的LP（`npm run build` の出力）から取得したスクリーンショットです。
+
+| デスクトップ | モバイル |
+| --- | --- |
+| ![LPトップ（デスクトップ）](docs/images/lp-desktop.png) | ![LPトップ（モバイル）](docs/images/lp-mobile.png) |
+
+ガイド記事の例: [学生支援・スカラシップの探し方](docs/images/guide-student-support.png)
+
+> 公開デモURLは未設定です。イベントカタログは本番データ・Cloudflare設定の整備後に公開します（「Development status」参照）。ローカルでは `npm ci && npm run dev` で確認できます。
+
 ## 背景
 
 - 技術イベントの募集情報が複数のサイトやSNSに分散している。
