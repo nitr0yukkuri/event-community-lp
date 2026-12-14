@@ -27,7 +27,9 @@ function browser(csrf){
   const field=(key,label,value='')=>{const l=show(section,'label',label);const e=document.createElement('input');e.dataset.candidateField=key;e.value=typeof value==='string'?value:'';l.append(e);};
   const choice=(key,label,values)=>{const l=show(section,'label',label);const e=document.createElement('select');e.dataset.candidateField=key;for(const [v,t] of values){const o=document.createElement('option');o.value=v;o.textContent=t;e.append(o);}l.append(e);};
   field('name','イベント名',extracted.name);field('start','開催日時（タイムゾーン付き）',extracted.start);field('end','終了日時（任意）',extracted.end);
-  field('location','会場・開催地域',extracted.venue_name);field('organizer','主催者',extracted.organizer);field('fee','参加費',extracted.offer_price);
+  const fee=typeof extracted.offer_price==='string'&&typeof extracted.offer_currency==='string'&&extracted.offer_price.trim()&&extracted.offer_currency.trim()?extracted.offer_price+' '+extracted.offer_currency:'';
+  field('location','会場・開催地域',extracted.venue_name);field('organizer','主催者',extracted.organizer);field('fee','参加費',fee);
+  if(extracted.offer_price!=null&&!fee)show(section,'p','参加費の通貨は未確認です。公式情報を確認して入力してください。');
   choice('category','カテゴリ',[['','選択してください'],['conference','カンファレンス'],['hackathon','ハッカソン'],['meetup','勉強会・LT'],['other','その他']]);
   choice('format','開催形式',[['','選択してください'],['online','オンライン'],['offline','現地'],['hybrid','併用']]);
   choice('event_status','開催状況',[['','選択してください'],['scheduled','開催予定'],['postponed','延期'],['cancelled','中止'],['completed','終了']]);
@@ -43,8 +45,9 @@ function browser(csrf){
    let result,states;try{result=JSON.parse(item.result_json);states=JSON.parse(item.items_json);}catch{show(rows,'p','候補データを読み取れません');continue;}
    if(!Array.isArray(result?.candidates)||!Array.isArray(states))continue;
    for(const state of states){if(state.state!=='REVIEW'||!Number.isSafeInteger(state.index)||state.index<0||!result.candidates[state.index])continue;
-    const e=result.candidates[state.index],row=show(rows,'div',String(e.name??'名称未確認')+' / v'+String(item.version));
-    const button=show(row,'button','候補を確認');button.type='button';button.onclick=()=>candidateForm(item,state.index,e);
+    const e=result.candidates[state.index],extracted=e?.fields&&typeof e.fields==='object'&&!Array.isArray(e.fields)?e.fields:e;
+    const row=show(rows,'div',(typeof extracted?.name==='string'&&extracted.name?extracted.name:'名称未確認')+' / v'+String(item.version));
+    const button=show(row,'button','候補を確認');button.type='button';button.onclick=()=>candidateForm(item,state.index,extracted??{});
    }
   }
   if(!rows.childElementCount)show(rows,'p','確認待ちの候補はありません');
