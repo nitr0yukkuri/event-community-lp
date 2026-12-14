@@ -1,6 +1,6 @@
 {
- "version": "0.1",
- "note": "公開されているイベントページのURLと、共有チャンネルのロールタグ(地域・興味・形式)だけの候補一覧。会話・発言者名・投稿本文は含まない。全件が未確認で、公開・取り込みの対象ではない。connpassは取得せずURLのみを記録する。",
+ "version": "0.2",
+ "note": "公開されているイベントページのURLと、共有チャンネルのロールタグ(地域・興味・形式)だけの候補一覧。会話・発言者名・投稿本文は含まない。公式サイトは2026-12-14に目視確認した。state=verified のみ公開候補で、cancelled/ended/unclear と未確認(candidate)は公開しない。connpassは取得せずURLのみを記録する。",
  "items": [
   {
    "url": "https://cyberagent.connpass.com/event/412704/",
@@ -31,8 +31,12 @@
     "興味｜学生支援",
     "興味｜インフラ・クラウド"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "verified",
+   "reviewed": true,
+   "checkedAt": "2026-12-14",
+   "startDate": "2027-02-13",
+   "endDate": null,
+   "venue": "RCC文化センター（広島駅前）"
   },
   {
    "url": "https://foss4g.hokkaido.jp/2026",
@@ -41,8 +45,9 @@
    "roles": [
     "地域｜北海道"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "ended",
+   "reviewed": true,
+   "checkedAt": "2026-12-14"
   },
   {
    "url": "https://toyama-eng.connpass.com/event/411004/",
@@ -82,8 +87,12 @@
    "roles": [
     "興味｜カンファレンス"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "verified",
+   "reviewed": true,
+   "checkedAt": "2026-12-14",
+   "startDate": "2027-02-13",
+   "endDate": "2027-02-14",
+   "venue": "Abema Towers Shibuya"
   },
   {
    "url": "https://lycorptech-jp.connpass.com/event/411016/",
@@ -103,8 +112,9 @@
    "roles": [
     "興味｜カンファレンス"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "ended",
+   "reviewed": true,
+   "checkedAt": "2026-12-14"
   },
   {
    "url": "https://fe-yatai.connpass.com/event/412507/",
@@ -124,8 +134,9 @@
     "興味｜カンファレンス",
     "興味｜学生支援"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "cancelled",
+   "reviewed": true,
+   "checkedAt": "2026-12-14"
   },
   {
    "url": "https://nxtend.connpass.com/event/404072/",
@@ -221,8 +232,12 @@
     "地域｜関西",
     "興味｜カンファレンス"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "verified",
+   "reviewed": true,
+   "checkedAt": "2026-12-14",
+   "startDate": "2027-01-16",
+   "endDate": null,
+   "venue": "京都リサーチパーク"
   },
   {
    "url": "https://fec-kansai.connpass.com/event/414899/",
@@ -311,8 +326,12 @@
     "興味｜ハッカソン",
     "地域｜関西"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "verified",
+   "reviewed": true,
+   "checkedAt": "2026-12-14",
+   "startDate": "2027-01-16",
+   "endDate": "2027-01-23",
+   "venue": "神戸・三宮"
   },
   {
    "url": "https://kobe-student-hack.connpass.com/event/413334/",
@@ -374,8 +393,9 @@
     "興味｜モバイル",
     "興味｜学生支援"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "unclear",
+   "reviewed": true,
+   "checkedAt": "2026-12-14"
   },
   {
    "url": "https://www.ccs.tsukuba.ac.jp/hackathon261216/",
@@ -384,8 +404,12 @@
    "roles": [
     "興味｜ハッカソン"
    ],
-   "state": "candidate",
-   "reviewed": false
+   "state": "verified",
+   "reviewed": true,
+   "checkedAt": "2026-12-14",
+   "startDate": "2026-12-16",
+   "endDate": "2026-12-18",
+   "venue": "筑波大学計算科学研究センター／Zoom"
   }
  ]
 }
