@@ -45,14 +45,15 @@ const indexable = seo.indexable;
 
   <main>
         <section class="hero" aria-labelledby="hero-title">
-      <h1 id="hero-title">技術イベントを、<br />みんなで共有する。</h1>
-      <p class="hero-description">勉強会やカンファレンス、ハッカソンの情報が集まる<br class="desktop-break" /><span class="keep-together">Discordコミュニティ。</span>見るだけでも気軽にどうぞ。</p>
+      <p class="hero-label">技術イベントの情報共有コミュニティ</p>
+      <h1 id="hero-title">気になるイベントを、<br />みんなで見つける。</h1>
+      <p class="hero-description">カンファレンス、勉強会、ハッカソンなどの情報を<br class="desktop-break" />Discordで共有しています。見るだけでも気軽にどうぞ。</p>
       {invite ? <a class="button" href={invite} rel="noopener noreferrer">Discordに参加する</a> : <p class="invite-unavailable">招待リンク準備中</p>}
     </section>
 
     <section class="events" id="events" aria-labelledby="events-title">
       <div class="section-heading">
-        <div><h2 id="events-title">共有されたイベント</h2>{catalogEnabled && <p>Discordで共有され、公式情報を確認したイベントです。</p>}</div>
+        <div><h2 id="events-title">イベント情報</h2>{catalogEnabled && <p>気になるイベントの詳細は、公式ページをご確認ください。</p>}</div>
         {catalogEnabled && <a class="text-link" href="/events/">すべてのイベントを見る</a>}
       </div>
       <div class="event-panel">
