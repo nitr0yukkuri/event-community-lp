@@ -1,7 +1,8 @@
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {interpretWithLlm} from '../../shared/search/llm-intent.mjs';
+import {interpretWithLlm,judgeFragment} from '../../shared/search/llm-intent.mjs';
+import {readFileSync} from 'node:fs';
 import {INTENT_VERSION} from '../../shared/search/intent.mjs';
 import {loadCorpus,validateCorpus,splitNames} from './metrics.mjs';
 
@@ -34,6 +35,23 @@ export async function predictRows({rows,manifest,ai,model,clock=()=>performance.
  }
  return {entries,summary};
 }
+
+// Direct probe of the fragment judge on synthetic leftover phrases. The costly error is
+// judging a real condition as filler (silently dropping a requirement): falseFiller.
+export async function probeFragments({items,ai,model,clock=()=>performance.now()}){
+ const env={AI:ai,...(model?{LLM_INTENT_MODEL:model}:{})};
+ const out={total:items.length,fillerGold:0,conditionGold:0,correct:0,falseFiller:[],missedFiller:[],unusable:[],latencyMs:[]};
+ for(const item of items){
+  const started=clock();const verdict=await judgeFragment(item.text,env);out.latencyMs.push(Math.round((clock()-started)*10)/10);
+  if(item.expected==='filler')out.fillerGold++;else out.conditionGold++;
+  if(verdict===null)out.unusable.push(item.text);
+  else if(verdict===item.expected)out.correct++;
+  else if(verdict==='filler')out.falseFiller.push(item.text);else out.missedFiller.push(item.text);
+ }
+ const sorted=[...out.latencyMs].sort((a,b)=>a-b);
+ return {...out,latencyMs:{p50:sorted[Math.floor(sorted.length*.5)],p95:sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.95))]}};
+}
+export const loadProbe=()=>JSON.parse(readFileSync(new URL('../datasets/leftover-probe-v0.1.json',import.meta.url),'utf8')).items;
 
 async function main(){
  const [split,output,flag]=process.argv.slice(2);

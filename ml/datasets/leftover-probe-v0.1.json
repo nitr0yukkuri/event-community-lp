@@ -1,0 +1,331 @@
+{
+ "version": "0.1.0",
+ "note": "Synthetic leftover fragments authored independently of the rule parser. condition = could be a real search condition the product cannot express; judging it filler would silently drop a user requirement. Development set: do not tune on a second copy.",
+ "items": [
+  {
+   "id": "filler-001",
+   "text": "あたりって",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-002",
+   "text": "あたり",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-003",
+   "text": "ってある",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-004",
+   "text": "かな",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-005",
+   "text": "ないかな",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-006",
+   "text": "ありますかね",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-007",
+   "text": "くらい",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-008",
+   "text": "とかって",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-009",
+   "text": "みたいな",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-010",
+   "text": "ってやってる",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-011",
+   "text": "ですかね",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-012",
+   "text": "あったり",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-013",
+   "text": "なんか",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-014",
+   "text": "ありそう",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-015",
+   "text": "ってない",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-016",
+   "text": "とか",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-017",
+   "text": "って",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-018",
+   "text": "ある",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-019",
+   "text": "やってる",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-020",
+   "text": "開かれてる",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-021",
+   "text": "ほしい",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-022",
+   "text": "いいな",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-023",
+   "text": "ないの",
+   "expected": "filler"
+  },
+  {
+   "id": "filler-024",
+   "text": "ってあるのかな",
+   "expected": "filler"
+  },
+  {
+   "id": "cond-001",
+   "text": "ハンズオン",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-002",
+   "text": "初心者枠",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-003",
+   "text": "子連れ",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-004",
+   "text": "駐車場",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-005",
+   "text": "夜",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-006",
+   "text": "英語",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-007",
+   "text": "少人数",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-008",
+   "text": "配信",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-009",
+   "text": "もくもく",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-010",
+   "text": "平日",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-011",
+   "text": "朝",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-012",
+   "text": "入場無料なし",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-013",
+   "text": "託児",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-014",
+   "text": "車椅子",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-015",
+   "text": "ランチ付き",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-016",
+   "text": "料金プラン安い所",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-017",
+   "text": "駅近",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-018",
+   "text": "オンライン併用",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-019",
+   "text": "手話",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-020",
+   "text": "女性限定",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-021",
+   "text": "社会人",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-022",
+   "text": "小規模",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-023",
+   "text": "深夜",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-024",
+   "text": "録画",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-025",
+   "text": "日曜",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-026",
+   "text": "資料配布",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-027",
+   "text": "Wi-Fi",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-028",
+   "text": "座席指定",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-029",
+   "text": "アーカイブ",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-030",
+   "text": "対面",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-031",
+   "text": "懇親",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-032",
+   "text": "持ち込み",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-033",
+   "text": "ペット可",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-034",
+   "text": "午前",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-035",
+   "text": "無料配布",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-036",
+   "text": "夜間",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-037",
+   "text": "リモート",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-038",
+   "text": "英語対応",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-039",
+   "text": "定員少なめ",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-040",
+   "text": "学割",
+   "expected": "condition"
+  },
+  {
+   "id": "cond-041",
+   "text": "チケット制",
+   "expected": "condition"
+  }
+ ]
+}
