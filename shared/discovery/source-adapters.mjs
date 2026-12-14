@@ -14,7 +14,7 @@ export function extractFromSource(fetched,adapters=[]){
  const method=adapter?adapter.method:'json-ld';
  const fieldPaths=adapter?adapter.fieldPaths:jsonLdPaths;
  if(typeof method!=='string'||!/^[a-z][a-z0-9._-]{0,63}$/.test(method)||!fieldPaths||typeof fieldPaths!=='object'||Array.isArray(fieldPaths))throw Error('invalid adapter evidence');
- const rows=adapter?adapter.parse(fetched.text,fetched.url):extractCandidates(fetched.text,fetched.url);
+ const rows=adapter?adapter.parse(fetched.text,fetched.url,fetched.contentType):extractCandidates(fetched.text,fetched.url,fetched.contentType);
  if(!Array.isArray(rows))throw Error('invalid adapter output');
  const events=rows.slice(0,10).filter(e=>e&&typeof e==='object'&&!Array.isArray(e));
  for(const e of events)for(const [key,input] of Object.entries(outputFields))if(e[input]!=null){

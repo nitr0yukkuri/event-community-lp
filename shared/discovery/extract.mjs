@@ -11,7 +11,7 @@ export async function processOne(service,{policy,request=fetch,adapters=[],clock
   const changed=await service.fail(job,e.code??'unavailable',e.retryable??true,e.retryAfterMs??0);
   return {status:changed?'retry_or_failed':'stale'};
  }
- let extracted;try{extracted=extractFromSource(fetched,adapters);}catch{const changed=await service.fail(job,'unsupported');return {status:changed?'failed':'stale'};}
+ let extracted;try{extracted=extractFromSource(fetched,adapters);}catch(e){const changed=await service.fail(job,e?.code==='too_large'?'too_large':'unsupported');return {status:changed?'failed':'stale'};}
  const {events,method,fieldPaths}=extracted;
  if(!events.length){const changed=await service.fail(job,'no_event');return {status:changed?'no_event':'stale'};}
  const candidates=events.map(e=>({
