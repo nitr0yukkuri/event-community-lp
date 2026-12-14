@@ -35,7 +35,7 @@
 
 ## 管理画面と検証状況
 
-Editor Worker は独立 origin、専用 token、明示的な actor ID と rate limit を要求し、既定で無効。ローカル UI は loopback で動かし、編集者の認証情報をブラウザへ保存しない。公開用サイトへ管理機能を追加しない。現行 main の候補フォームは実際の `candidates[].fields` を正しく参照できない問題があり、[修正 PR #111](https://github.com/nitr0yukkuri/event-community-lp/pull/111) は別途レビュー・統合が必要。それまでは CLI/JSON で候補値を確認する。
+Editor Worker は独立 origin、専用 token、明示的な actor ID と rate limit を要求し、既定で無効。ローカル UI は loopback で動かし、編集者の認証情報をブラウザへ保存しない。公開用サイトへ管理機能を追加しない。候補フォームに表示された値は、必ず公式ページと照合する。表示が空・不整合のときは CLI/JSON で候補値を確認する。
 
 `npm run build` の後に `npm run test:d1` を実行すると、使い捨てのローカル workerd/D1 にマイグレーションを適用し、架空データで候補→審査→承認→Web/API/MCP→公開停止と主要 HTTP 経路を確認できる。これは実 Discord・外部サイト・本番 DB・本番トラフィックの試験ではない。実機スマートフォンでの確認、実イベントの正確性、検索成功率、運営作業時間、引用・流入・実費は別途測定する。
 
