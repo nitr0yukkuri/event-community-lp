@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { generateCorpus, DATASET_VERSION } from '../datasets/search-intent-v0.1.mjs';
+import { generateCorpus, DATASET_VERSION } from '../datasets/search-intent-v0.2.mjs';
 import { validateSearch, searchProperties } from '../../shared/search/contract.mjs';
 
 export const splitNames = ['train','validation','test','challenge'];
