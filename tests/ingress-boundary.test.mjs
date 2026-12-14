@@ -19,7 +19,10 @@ const post = (data = JSON.stringify(body), headers = {}) => new Request(origin +
 test('ingress fails closed when rate limiting or the database is unavailable', async () => {
   assert.equal((await handleCommunityShare(post(), { ...env(), SHARE_RATE_LIMIT: undefined })).status, 503);
   assert.equal((await handleCommunityShare(post(), { ...env(), SHARE_RATE_LIMIT: { limit: async () => { throw Error('unavailable'); } } })).status, 503);
-  assert.equal((await handleCommunityShare(post(), { ...env(), SHARE_RATE_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
+  const limited = await handleCommunityShare(post(), { ...env(), SHARE_RATE_LIMIT: { limit: async () => ({ success: false }) } });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '60');
+  assert.equal(limited.headers.get('Cache-Control'), 'no-store');
   const response = await handleCommunityShare(post(), env());
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: 'unavailable' });
@@ -33,3 +36,13 @@ test('ingress rejects malformed, oversized and private message payloads before d
   assert.equal((await handleCommunityShare(post(JSON.stringify(body), { Authorization: 'Bearer ' + 'y'.repeat(43) }), env())).status, 401);
 });
 
+
+
+test('retry advice is returned only after authentication and only for a known limiter rejection', async () => {
+ let calls=0;
+ const limitedEnv={...env(),SHARE_RATE_LIMIT:{limit:async()=>{calls++;return {success:false};}}};
+ const unauthorized=await handleCommunityShare(post(JSON.stringify(body),{Authorization:'Bearer '+'y'.repeat(43)}),limitedEnv);
+ assert.equal(unauthorized.status,401);assert.equal(unauthorized.headers.get('Retry-After'),null);assert.equal(calls,0);
+ const unavailable=await handleCommunityShare(post(),{...env(),SHARE_RATE_LIMIT:{limit:async()=>{throw Error('unavailable');}}});
+ assert.equal(unavailable.status,503);assert.equal(unavailable.headers.get('Retry-After'),null);
+});
