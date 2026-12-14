@@ -68,3 +68,22 @@ node ml/evaluation/run.mjs predictions validation predictions.jsonl
 現時点では精度目標をCIの合否にしない。評価器の整合性とスキーマ境界をCIで検査し、ベースラインを記録する。実際のD1検索結果のprecision/recall、実ユーザー価値、モデル学習・費用・GPU/CPU推論性能は別工程。
 
 オフライン予測の各行には、任意で `latencyMs` と `costUsd` を数値で記録できる。レポートは記録件数、遅延のp50/p95、記録された費用の合計を出す。未記録は0として扱わない。値は実行者の申告であり、この評価器が推論時間や請求額を検証したものではない。モデル名・バージョン・実行環境・費用算出方法は別途記録し、同一条件で比較する。
+
+## LLM経路の評価（オフライン予測の生成）
+
+任意のLLM経路（`shared/search/llm-intent.mjs`）は、`predict-llm.mjs` で予測ファイルを作り、既存の評価器に渡して測る。モデルへ送るのは `query` と基準時刻だけで、正解ラベル・split名・データ版は送らない。ルール解釈を先に実行し、LLMはルールで解釈しきれない文だけに使われるため、ルール単体との差分が、この経路の追加効果になる。
+
+```sh
+# 事前に環境変数で Workers AI の REST 認証を渡す（値をリポジトリやログに残さない）
+# CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN（Workers AI の実行権限のみ）、任意で LLM_INTENT_MODEL
+node ml/evaluation/predict-llm.mjs validation llm-validation.jsonl
+node ml/evaluation/run.mjs predictions validation llm-validation.jsonl llm-validation-report.json
+node ml/evaluation/run.mjs rules validation   # 比較用のルール単体
+```
+
+- 既定の比較対象は validation。test / challenge は、プロンプトとモデルを固定した後の最終実行でだけ `--final` を付けて実行する。プロンプトの調整やしきい値決めに使わない。train は評価に使えない。
+- 出力は新規ファイルのみ（上書きしない）。標準エラーに、LLMが採用された件数・ルールに戻った件数・戻った理由別の件数を出す。
+- `latencyMs` は呼び出し側の実測時間（ネットワークとルール処理を含む）で、Worker内の遅延ではない。`costUsd` は記録しない。Workers AI の利用量は、アカウントの利用状況で別途確認する。
+- 評価データは合成データで、実ユーザーの入力ではない。外部APIへ送るのは、このデータの `query` に限る。
+- 見る指標: ルール単体に対する overAbstain の減少と、falseReady が増えていないこと。falseReady が増えたモデル・プロンプトは採用しない。
+- 現時点で実モデルでの測定結果はない。上のコマンドは、認証情報を用意した人が実行する。
