@@ -29,10 +29,17 @@
     "CATALOG_ENABLED": "false",
     "PUBLIC_INDEXABLE": "false",
     "NATURAL_SEARCH_ENABLED": "false",
+    "LLM_INTENT_ENABLED": "false",
     "SCHOLARSHIP_REPORT_ENABLED": "false",
     "PUBLIC_SITE_URL": "",
     "PUBLIC_DISCORD_INVITE_CODE": ""
   },
+  // Optional LLM condition extraction. Keep LLM_INTENT_ENABLED=false until the
+  // privacy notice, quota alerts and an evaluation run have been reviewed.
+  "ai": {"binding": "AI"},
+  "ratelimits": [
+    {"name": "LLM_RATE_LIMIT", "namespace_id": "73010", "simple": {"limit": 10, "period": 60}}
+  ],
   "d1_databases": [
     {
       "binding": "EVENTS_DB",

@@ -3,7 +3,7 @@ export const INTENT_VERSION=6;
 const tagRules=[['go',/Go言語|Golang|\bGo\b/giu],['typescript',/TypeScript|\bTS\b/giu],['javascript',/JavaScript|(?<!\.)\bJS\b/giu],['rust',/\bRust\b/giu],['kotlin',/Kotlin/giu],['php',/PHP/giu],['python',/Python/giu],['sre',/\bSRE\b/giu],['cloud',/クラウド/giu],['kubernetes',/\bKubernetes\b|\bK8s\b/giu],['aws',/\bAWS\b/giu],['azure',/\bAzure\b/giu],['java',/\bJava\b/giu],['cpp',/C\+\+/gu],['network',/ネットワーク/gu],['web',/Web開発/giu],['database',/データベース/gu],['webgpu',/\bWebGPU\b/giu],['webgl',/\bWebGL\b/giu],['threejs',/\bThree\.js\b/giu],['graphics',/グラフィックス/gu],['mobile',/モバイル/gu],['generative_ai',/生成AI|Generative AI/giu],['machine_learning',/機械学習|Machine Learning/giu],['llm',/\bLLM\b|大規模言語モデル/giu],['ai',/\bAI\b/giu],['backend',/バックエンド/gu],['frontend',/フロントエンド/gu],['iot',/IoT/giu],['security',/セキュリティ/gu],['oss',/OSS/giu]];
 const prefectures=PREFECTURES.map(p=>[p,p==='北海道'?p:p.replace(/[都府県]$/,'')]).sort((a,b)=>b[0].length-a[0].length);
 const isoDay=ms=>new Date(ms).toISOString().slice(0,10);
-function period(now,word){const d=new Date(now+9*3600000),day=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),monday=day-((d.getUTCDay()+6)%7)*86400000;
+export function period(now,word){const d=new Date(now+9*3600000),day=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),monday=day-((d.getUTCDay()+6)%7)*86400000;
  if(word==='今月'||word==='来月'){const m=d.getUTCMonth()+(word==='来月'?1:0);return [isoDay(Date.UTC(d.getUTCFullYear(),m,1)),isoDay(Date.UTC(d.getUTCFullYear(),m+1,1))];}
  if(word==='週末'||word==='今週末'||word==='来週末'){const start=monday+(word==='来週末'?12:5)*86400000;return [isoDay(start),isoDay(start+2*86400000)];}
  const start=word==='来週'?monday+7*86400000:word==='今週'?monday:word==='明日'?day+86400000:day;
