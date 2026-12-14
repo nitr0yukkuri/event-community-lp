@@ -54,8 +54,9 @@ function guardMarkup(html){
  let markers=0,start=-1,quote='';
  for(let i=0;i<html.length;i++){
   const c=html[i];
-  if(c==='<'&&++markers>MAX_HTML_MARKERS)throw new SourceError('too_large');
-  if(start<0){if(c==='<'&&/[A-Za-z!/?]/.test(html[i+1]??'')){start=i;quote='';}continue;}
+  // Count only real tag starts. A bare '<' in text or script (for example 'a < b')
+  // is not parser work and must not make a legitimate page look too complex.
+  if(start<0){if(c==='<'&&/[A-Za-z!/?]/.test(html[i+1]??'')){if(++markers>MAX_HTML_MARKERS)throw new SourceError('too_large');start=i;quote='';}continue;}
   if(i-start>MAX_TAG_SPAN)throw new SourceError('too_large');
   if(quote){if(c===quote)quote='';}
   else if(c==='"'||c==="'")quote=c;
@@ -99,9 +100,11 @@ export function extractCandidates(body,source,contentType){
   while(nodes.length&&scripts<MAX_SCRIPTS){
    const node=nodes.pop();
    if(node.tagName==='script'){
-    scripts++;
     const tag=node.sourceCodeLocation?.startTag;
+    // Only JSON-LD scripts count toward the limit: many unrelated analytics
+    // scripts must not hide structured data. Total work stays bounded by guardMarkup.
     if(node.namespaceURI==='http://www.w3.org/1999/xhtml'&&tag&&isJsonLdScript(body.slice(tag.startOffset+7,tag.endOffset-1))){
+     scripts++;
      const text=(node.childNodes??[]).filter(x=>x.nodeName==='#text').map(x=>x.value).join('');
      try{roots.push(JSON.parse(text));}catch{}
     }

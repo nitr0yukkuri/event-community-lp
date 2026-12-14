@@ -85,3 +85,10 @@ test('XHTML is not silently interpreted with HTML parsing rules',async()=>{
  const interaction={id:'123456789012345678',member:{user:{id:'223456789012345678'}}};
  await assert.rejects(execute({name:'refresh',opts:{id:slug}},interaction,db,{SOURCE_FETCH_ENABLED:'true',SOURCE_RULES:policy},request),e=>e instanceof InputError&&/手動で確認/.test(e.message));
 });
+
+test('bare less-than signs and many unrelated scripts do not hide structured data',()=>{
+ const noise='<p>a < b</p>'.repeat(12000).replace(/<p>a < b<\/p>/g,'a < b ');
+ assert.equal(extractCandidates(noise+`<script type="application/ld+json">${json}</script>`,source)[0]?.name,'Synthetic');
+ const scripts='<script src="/a.js"></script>'.repeat(40);
+ assert.equal(extractCandidates(scripts+`<script type="application/ld+json">${json}</script>`,source)[0]?.name,'Synthetic');
+});
