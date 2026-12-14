@@ -1,47 +1,46 @@
-# Community-driven discovery (non-Discord foundation)
+# コミュニティ共有からイベント候補を作る
 
-## Boundaries
-PR #40 adds an internal candidate store and bounded single-job processor, not a Gateway or public ingestion endpoint. No Discord Bot implementation or configuration is changed. Future authorized adapter calls discovery(db,{policy,enabled:true}).enqueue(officialUrl). The adapter must first meet #42/#43 and avoid sending message content or author information. Trusted editorial promotion is available as discovery.promote(id,version,reviewedInput,reviewerContext): atomically creates a REVIEW revision, never publishes. Caller authentication/authorization and UI are still missing. Existing manual workflow remains available.
+この文書は、2026-12-13 UTC 時点の main のコードを基準に、実装・ローカル検証・実運用を区別する。実サービスの有効化状況や掲載許諾は、コードやテストだけでは判断できない。共有対象の許諾は未取得であり、通知・許諾、対象チャンネルと保存方針の確認前に本番で受信しない。[共有境界と事前手順](community-sharing.md)、[編集者の運用](editor.md)、[本番監査](production-audit-2026-12.md) も参照する。
 
-## Data flow
-Candidate URL → exact approved origin/path policy → deduplicated D1 candidate → leased job → bounded official JSON-LD extraction → rule classification suggestions + provenance → REVIEW. Existing event revision model is independent. Only approved revisions appear in public_events. The job service has no public HTTP route or deployed credentials. A separate disabled-by-default Cron Worker now runs at most one leased job per 10 minutes when configured; its HTTP handler always returns 404. Lease CAS prevents obsolete workers from committing after expiry/reclaim. Retry limit 3, expiry 7 days, bounded purge 100 per invocation. Durable recovery requires scheduler, resource limits, operator review and real D1 validation. The candidate store caps retained rows at 1000; a single global active lease limits concurrency. No per-host limiter or authorized ingress exists yet; do not wire to untrusted traffic.
+## 構成と公開境界
 
-## Catalog
-Approved revisions may include tags, audiences, free/paid/unknown, networking, public access, travel/lodging/ticket support, vocational eligibility and source_checked_at. Older data defaults to unknown/empty. Source checks and publication date are shown separately. Event schema requires explicitly public access. Current Discord commands do not accept these new fields; future adapter or trusted editorial workflow must supply them. Identity strips common tracking parameters and fragments for new records only; existing identities need a migration/deduplication review.
+1. 別リポジトリの event-link-guard には Discord の投稿を確認し、明示された公開 URL を送る連携案がある。Bot の採用・設定・権限・許諾は別途確認が必要。このリポジトリの main に受信側があることは、Bot が稼働中であることを意味しない。
+2. `workers/community-ingress/` は既定で無効。専用 HTTPS origin と `/share`、専用 bearer token、guild と許可 channel、rate limit、投稿された URL の `SOURCE_RULES` を検査する。許可済み送信の本文は `guild_id`, `channel_id`, `url` のみ。投稿本文・投稿者名・メッセージ ID は受信・保存しない。受信した guild/channel ID は照合に使い、カタログ DB に記録しない。
+3. 正規化された URL を候補として D1 に登録し、共有記録として `community_shared_urls` に URL と初回日時を保持する。再送は重複登録しない。受付と公開承認は別で、許可対象は個別イベントを識別できる公式 URL に限る。
+4. `workers/discovery/` の cron は既定で無効。許可された公式 origin と path からのみ、リダイレクトをたどらずサイズ・時間を制限して取得する。現行の汎用抽出は JSON-LD 中の Event を候補にし、ルール分類は提案として扱う。公式の参加条件・費用・学生支援など、不明な事項は推測しない。
+5. 専用 Editor Worker とローカル CLI/UI で候補を確認し、選択した項目を `promote` すると未公開の REVIEW 版が作られる。編集者が項目別の公式出典と確認日時を入力し、同一 actor・版の確認後に別操作で承認する。承認・公開停止の操作は自動ではない。
+6. Web・API・RSS・ICS・MCP はコミュニティ用 `community_events` を使う。公開可能な承認済み版に、対応する公式 URL の共有記録が必要。管理用 `public_events` とコミュニティ公開対象は同義ではない。公開停止後は公開経路から除外する。過去の検索サービスのキャッシュは別途対応する。
 
-Search forms work without JS. /conferences/, /meetups/, /events/online/ join existing category routes. Homepage previews via /api/events/summary, with static links as fallback. Category indexing is off unless the exact canonical path is in CATALOG_INDEX_CATEGORIES and at least 3 upcoming records exist; operator must review independent editorial value before enabling. Sitemap uses the same gate. Query variants remain noindex, tracking parameters ignored. No real event records are seeded.
+受信時に候補登録または共有記録が部分的に失敗しても、共有記録のない版はコミュニティ公開対象にならない。再送後も承認済み版の内容を勝手に更新せず、確認中・却下済みの候補を上書きしない。投稿の編集・削除だけでは、既存の共有記録や公開内容を自動撤回しない。訂正・撤回の受付と管理者による公開停止が必要。
 
-## Remaining
-Full per-field extraction/adapters, human candidate promotion, host quotas and scheduler/queue, migration test in actual workerd/D1, authority isolation, rich structured financial support fields, search performance and stable cursor pagination, production crawler verification, real invite, data and deployment. AI is not included. See #41–#62.
+## 候補・取得の上限
 
-## Deployment notes
-Apply migration 0003 before enabling the discovery worker; it uses the same catalog D1 migration directory and must use staging D1 first. Copy the example config locally, replace the placeholder database ID and review SOURCE_RULES. Dry-run compilation is added to CI. No HTTP ingestion API is exposed. Promotion is a library operation, not a public endpoint; existing approve remains mandatory. Older manual event rows have unknown access/structured tags; they do not emit Event JSON-LD until explicitly confirmed. The bot implementation is intentionally untouched.
+- 候補は最大 1,000 件、既定の有効期間は 7 日。期限切れの候補は cron ごとに最大 100 件ずつ削除する。共有 URL 記録の上限は 10,000 件で、記録・証跡の保持期間と削除権限は本番前に決める。
+- Discovery は10分ごとの起動で最大3件を処理する。全候補の同時処理は1件、lease は2分、通常の取得試行は最大3回。期限切れ lease を別の処理が取得した後は、古い処理が結果を確定できない。
+- Discovery の取得は origin ごとに最低1分間隔、UTC 日あたり最大24件。429 等の待機指定は最大24時間まで反映する。これらは Discovery 用であり、Publisher の手動 refresh や別 Worker と共有する全体上限ではない。
+- 失敗済み候補は、最終更新から1時間経過後の再共有で再試行できる。確認中・却下済みの候補に再送で新しい結果を上書きしない。期限切れ後に再共有された候補は、重複・掲載可否の確認が再び必要。
+- Worker の HTTP handler は 404 を返し、候補取得処理を外部へ直接公開しない。無効時にも期限切れデータの purge は実行される。
 
-## Local integration test
-`npm run test:d1` uses Wrangler local migrations and getPlatformProxy against a disposable workerd D1 binding. It validates candidate→review→promotion→approval→public HTML/search/sitemap→unpublish, then exercises dynamic HTTP routes through the Site Worker and Static Assets binding. This is not a production database test or real Discord integration. No real event data or remote credentials are used.
+これらは上限であって、最新情報の取得や24時間以内の鮮度を保証しない。ページ変更検知は確認候補を作るもので、公式情報の再確認・承認を代行しない。運営通知は自動送信されず、管理者がキューを確認する。
 
-## Review hardening
-Migration 0004 fails closed: legacy publications without explicit listing_permission=yes are hidden. Every new approval requires a trusted reviewer to confirm the complete current snapshot (15 minute receipt, same actor) using catalog.confirmReview; the existing Discord commands cannot do this yet and must not be enabled for approval. The adapter must authorize the reviewer; the library is not a public authentication endpoint. Candidate promotion saves a restricted source snapshot and operation receipt. Source snapshots/receipts require retention review before production. Partial edits preserve omitted fields; explicit new confirmation is required for reapproval. Emergency unpublish is an internal port.
+## 取得元の条件
 
-### Candidate lifecycle and classification
-Explicit refresh after cooldown reuses a terminal URL candidate without silently replacing a pending review. Typed fetch failures distinguish 429/404/403/5xx; retry-after is capped at 24 hours. The disabled worker still purges expired candidate/review data. Rule suggestions use name and description, record matching field/rule, and do not establish eligibility or automatically publish. Multiple extracted events still require separate source/event modeling; no claim of full source-specific adapters or classification accuracy.
+`SOURCE_RULES` の登録は取得や掲載の許可そのものではない。取得前に提供元の利用条件、頻度、掲載権限、robots 等を個別確認する。認証付き URL・任意リダイレクト・非公開ページを取得しない。初期設定は空である。
 
-## Multi-event discovery and bounded fetching
-Migration 0005 adds one review item per extracted event. Promote a selected item with promoteItem(candidateId,generation,index,reviewedInput,context); the legacy promote helper rejects ambiguous multi-item candidates. A page remains reviewable until all items are resolved. Receipts survive candidate purge; evidence is retained for the specific item. Discovery limits official-source requests to one per origin per minute and 24 per UTC day, with a 3-job batch per 10-minute tick (432 attempts/day theoretical maximum; per-host limits, retries and downtime reduce it). This quota is scoped to Discovery, not the separate Publisher refresh. Source adapter selection is exact-origin and code-owned, with generic JSON-LD fallback; no source-specific API permissions or production integrations are claimed.
+- [connpass 利用規約](https://connpass.com/term/)は提供 API 以外のクロール等を禁止しているため、汎用取得は `connpass.com` とそのサブドメインを拒否する。[公式 API](https://help.connpass.com/api/) は申請・キーが必要で、現行コードには接続されていない。
+- [Doorkeeper 公式 API](https://www.doorkeeper.jp/developer/api) はトークン認証を要求し、利用規約に公式イベントページへのリンクや競合サービス等の条件がある。本プロダクトへの適用可否は未確認で、API は未接続。
+- [TECH PLAY API の公式発表](https://techplay-x.jp/news/20260805) は主催者グループ向け無料 API を案内している。他者が主催するイベントの取得範囲・利用条件は未確認で、API は未接続。
 
-## Editorial capabilities and evidence (migration 0006)
-Trusted adapters must derive catalog:review / catalog:approve / catalog:unpublish capabilities from verified identities. Never accept capability claims from untrusted request data. No HTTP endpoint is introduced. The existing Discord approval command is intentionally blocked until it supplies authorized capabilities and exact complete review evidence. For each known factual field, supply {url, checked_at} explicitly to confirmReview; evidence is an editorial attestation, not a claim that a parser verified every field. Approval writes a persistent publication_evidence record, and legacy published revisions without it are hidden until reviewed as a new revision. Content revisions are immutable except approved actor-redaction. Discovery refresh clears obsolete temporary items; retained source snapshots and promotion receipts have separate retention requirements. A new share may explicitly opt into refreshTerminal after the cooldown; it never overwrites an active review.
+サイト別の取得アダプターはコードで選択する設計だが、これらの提供元向けの実運用アダプターは有効化していない。自動取得の失敗や構造化データの欠落は、イベントが存在しないことを意味しない。公式ページを手動確認する。
 
-## Freshness and evaluation
-Migration 0007 separates first publication from revision publication. RSS uses first publication order and the calendar includes still-relevant cancelled/postponed entries; unpublishing always removes the origin record. Source checks prioritize imminent deadlines and compare available end/status/venue/organizer evidence. Distinct allowlisted support pages are hashed for change candidates only: HTML changes can be unrelated, no automatic confirmation or status change. The separate Publisher refresh path does not share Discovery quotas yet. Promotion receipts are retained for 30 days, with existing event-operation uniqueness still preventing reuse after cleanup. Run npm run classify:report for a small synthetic regression benchmark; it is not a real-world accuracy claim. Source-specific adapters must be authorized and tested before enablement.
+## 管理画面と検証状況
 
-## Runtime route verification
-The local D1 test starts Wrangler Worker dev against disposable local data and checks real HTTP routes for approved and stopped events, API summary, category filtering, ICS and preview noindex. It still does not exercise deployed Cloudflare network behavior or actual Discord. A synthetic classification report is run by CI without setting a production accuracy claim.
+Editor Worker は独立 origin、専用 token、明示的な actor ID と rate limit を要求し、既定で無効。ローカル UI は loopback で動かし、編集者の認証情報をブラウザへ保存しない。公開用サイトへ管理機能を追加しない。候補フォームに表示された値は、必ず公式ページと照合する。表示が空・不整合のときは CLI/JSON で候補値を確認する。
 
-## Public change summaries and program monitoring
-Only approved revisions with persistent publication evidence contribute change categories (no old values, raw diffs, actor IDs, draft/rejected content); public history resets after withdrawal. Dates are editorial approval dates, not organizer-announced change times. Up to ten recent revisions are compared, not a full archive. Per-program checks are separately disabled by default; enable SCHOLARSHIP_CHECK_ENABLED only after source policy/traffic review. At most three program rows per tick, due after 24 hours, imminent deadlines prioritized. Hash changes are candidates, not verified facts. Pending state survives identical subsequent fetches, bound to the published revision. No automatic approval, alerts or authoring UI. This adds at most three requests to the existing maintenance path; shared cross-worker host quotas are not implemented.
-## 取得元ごとの利用条件
+`npm run build` の後に `npm run test:d1` を実行すると、使い捨てのローカル workerd/D1 にマイグレーションを適用し、架空データで候補→審査→承認→Web/API/MCP→公開停止と主要 HTTP 経路を確認できる。これは実 Discord・外部サイト・本番 DB・本番トラフィックの試験ではない。実機スマートフォンでの確認、実イベントの正確性、検索成功率、運営作業時間、引用・流入・実費は別途測定する。
 
-connpassの[利用規約](https://connpass.com/term/)は、提供API以外の方法によるクロール・スクレイピング等を禁止している。汎用HTML/JSON-LD取得は、`SOURCE_RULES` に明示されていても `connpass.com` とそのサブドメインへのリクエストを送らず、再試行しない `unsupported` とする。URLの共有・候補登録そのものは公開承認でも自動取得の許可でもない。
+## 再送と耐久性の判断
 
-[公式API](https://help.connpass.com/api/)は申請・キーと利用条件が必要で、本実装には未接続。大量取得や第三者の検索に応じた都度呼び出しには[注意事項](https://help.connpass.com/organizers/register-community-plan)があるため、実際の用途・保存・表示・頻度を提供元と確認する。APIキー取得、課金、実データの取得は行っていない。他の取得元も明示的に利用条件とアクセス制限を確認し、許可された範囲のみを `SOURCE_RULES` に登録する。
+現行の Bot 連携案は有界なメモリ内キューを使い、キュー満杯・再起動・通信障害等で共有を失い得る。受信前の欠落と、受信後に D1 の候補処理が失敗することは別の問題。URL を再共有するか、許可済みの手動審査経路で対応する。過去投稿の自動バックフィルは行わない。
+
+Cloudflare Queues は耐久処理の候補だが、受信 Worker に届く前の投稿を自動的に復元するものではない。公式の[料金](https://developers.cloudflare.com/queues/platform/pricing/)では Workers Free に1日10,000操作、保存期間24時間が含まれ、通常1メッセージにつき書込・読取・削除の各操作、再試行にも追加操作が必要。既定は[少なくとも1回の配送](https://developers.cloudflare.com/queues/reference/delivery-guarantees/)であり、重複を前提とする。期限切れや送信前の欠落は別途対処が必要。アカウント全体の利用量、保持する識別子、再送・DLQ・停止手順、許諾を確認するまで追加・有効化しない。無料枠内に収まると未測定のまま断定しない。
