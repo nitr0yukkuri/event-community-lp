@@ -22,8 +22,9 @@ a:focus-visible { outline: 3px solid #555; outline-offset: 4px; }
 .brand { font-size: 15px; font-weight: 800; letter-spacing: .02em; text-decoration: none; }
 .header-nav a { display: inline-flex; align-items: center; min-height: 44px; color: #444; font-size: 14px; text-decoration: none; }
 .header-nav a:hover, .site-footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.hero { padding: clamp(54px, 6vw, 76px) 0 clamp(58px, 6vw, 76px); }
-.hero h1 { font-size: clamp(37px, 4.5vw, 58px); line-height: 1.35; letter-spacing: -.035em; font-weight: 800; }
+.hero { padding: clamp(54px, 7vw, 88px) 0 clamp(58px, 7vw, 90px); }
+.hero-label { color: #595959; font-size: 13px; font-weight: 700; letter-spacing: .04em; }
+.hero h1 { margin-top: 22px; font-size: clamp(37px, 5vw, 64px); line-height: 1.35; letter-spacing: -.045em; font-weight: 800; }
 .hero-description { margin-top: 22px; color: #505050; font-size: 15px; line-height: 2; }
 .keep-together { white-space: nowrap; }
 .button {
@@ -66,7 +67,7 @@ a:focus-visible { outline: 3px solid #555; outline-offset: 4px; }
 @media (max-width: 700px) {
   .site-header { min-height: 68px; }
   .hero { padding: 50px 0 58px; }
-  .hero h1 { font-size: clamp(27px, 7.8vw, 43px); }
+  .hero h1 { font-size: clamp(32px, 8vw, 43px); }
   .desktop-break { display: none; }
   .events { padding: 35px 0 55px; }
   .section-heading { align-items: start; flex-direction: column; gap: 16px; }
