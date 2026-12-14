@@ -6,3 +6,5 @@ Search validation is transport-independent. Physical region + online is rejected
 Relative month and weekend periods are event start dates in Japan time; the end date is exclusive. A phrase combining a relative date with application, deadline or recruitment wording requires clarification instead of assuming that the event date is the deadline. Existing review and normal search contracts are unchanged.
 
 `lodgingSupport=true` selects only a confirmed individual scholarship program with lodging support. Combined travel, lodging, eligibility and deadline filters must match the same program; unknown and legacy aggregate-only claims do not count. No support amount is inferred.
+
+Natural-language requests for travel or lodging support require explicit student-support context; otherwise the preview asks the user to clarify rather than silently limiting a general request. The normal search controls and preview also label these filters as student support. This does not provide a general-attendee support filter.

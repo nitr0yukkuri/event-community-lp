@@ -1,5 +1,5 @@
 import {validateSearch,PREFECTURES} from './contract.mjs';
-export const INTENT_VERSION=5;
+export const INTENT_VERSION=6;
 const tagRules=[['go',/Go言語|Golang|\bGo\b/giu],['typescript',/TypeScript|\bTS\b/giu],['javascript',/JavaScript|(?<!\.)\bJS\b/giu],['rust',/\bRust\b/giu],['kotlin',/Kotlin/giu],['php',/PHP/giu],['python',/Python/giu],['sre',/\bSRE\b/giu],['cloud',/クラウド/giu],['kubernetes',/\bKubernetes\b|\bK8s\b/giu],['aws',/\bAWS\b/giu],['azure',/\bAzure\b/giu],['java',/\bJava\b/giu],['cpp',/C\+\+/gu],['network',/ネットワーク/gu],['web',/Web開発/giu],['database',/データベース/gu],['webgpu',/\bWebGPU\b/giu],['webgl',/\bWebGL\b/giu],['threejs',/\bThree\.js\b/giu],['graphics',/グラフィックス/gu],['mobile',/モバイル/gu],['generative_ai',/生成AI|Generative AI/giu],['machine_learning',/機械学習|Machine Learning/giu],['llm',/\bLLM\b|大規模言語モデル/giu],['ai',/\bAI\b/giu],['backend',/バックエンド/gu],['frontend',/フロントエンド/gu],['iot',/IoT/giu],['security',/セキュリティ/gu],['oss',/OSS/giu]];
 const prefectures=PREFECTURES.map(p=>[p,p==='北海道'?p:p.replace(/[都府県]$/,'')]).sort((a,b)=>b[0].length-a[0].length);
 const isoDay=ms=>new Date(ms).toISOString().slice(0,10);
@@ -21,6 +21,7 @@ export function interpret(raw,now=Date.now()){
  if(/(?:または|もしくは|どちらか|\bOR\b|以外|除外|不要|なし|ない|じゃない|ではない|限定|だけ|のみ|必須でない|登壇|\bCfP\b|スタッフ|\d[\d,]*\s*(?:円|万円)|支援額|再来週|\d{1,4}[年月日/]|締切.{0,8}(?:今日|明日|来週|今週))/iu.test(s)||/(?:懇親会.{0,8}(?:無料|有料|円)|(?:無料|有料).{0,8}懇親会)/iu.test(socialFeeCheck))return {version:INTENT_VERSION,status:'clarify',args:{},reasons:['否定・OR・限定条件・登壇募集・金額・複雑な期間などは公式情報で個別に確認してください。条件を緩和して検索しません。']};
  if(/(?:今日|明日|今週|来週|今月|来月|週末)/u.test(s)&&/(?:締切|期限|応募|申込|申し込|募集)/u.test(s))return {version:INTENT_VERSION,status:'clarify',args:{},reasons:['開催日と応募・募集期限を区別できません。公式情報をご確認ください。']};
  if(/専門(?:学校)?学生?でも(?:応募|参加|対象)/u.test(s)&&!/(?:支援|スカラシップ|補助|助成)/u.test(s))return {version:INTENT_VERSION,status:'clarify',args:{},reasons:['専門学校生の一般参加資格は検索条件として未対応です。公式募集要項を確認してください。']};
+ if(/(?:交通費|宿泊費)(?:の)?(?:支援|補助|助成)/u.test(s)&&!/(?:学生支援|スカラシップ|専門(?:学校)?学生?の支援対象|専門(?:学校)?学生?でも(?:応募|支援対象|対象))/u.test(s))return {version:INTENT_VERSION,status:'clarify',args:{},reasons:['交通費・宿泊費の検索は学生向けの個別支援に限られます。学生支援を探しているか確認してください。']};
  take('vocationalEligible',true,/専門(?:学校)?学生?でも(?:応募|支援対象|対象)|専門学生(?:の)?(?:支援|スカラシップ)(?:対象)?/gu);
  take('travelSupport',true,/交通費(?:の)?(?:支援|補助|助成)(?:あり|付き)?/gu);
  take('lodgingSupport',true,/宿泊費(?:の)?(?:支援|補助|助成)(?:あり|付き)?/gu);
