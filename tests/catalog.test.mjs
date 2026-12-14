@@ -705,3 +705,25 @@ test('official MCP client interoperates with catalog and verifies all Skills', a
   await c.emergencyUnpublish(v.slug,context());assert.equal((await search()).structuredContent.events.length,0);
  }finally{await client.close();sqlite.close();}
 });
+
+test('natural intent applies event fee and networking filters without exposing drafts',async()=>{
+ const {interpret,intentQuery}=await import('../shared/search/intent.mjs');
+ const {db,sqlite}=database();try{
+  const c=catalog(db),env={...envFor(db),NATURAL_SEARCH_ENABLED:'true'};
+  for(const [name,fee,networking,publish] of [
+   ['match','free','yes',true],['paid','paid','yes',true],
+   ['without-social','free','no',true],['draft','free','yes',false],
+  ]){
+   const v=await c.add(fixture({name,url:'https://events.example.net/'+name,category:'meetup',tags:['go'],fee_kind:fee,networking}),context());
+   if(publish)await approve(c,v.slug,1,context());
+  }
+  const intent=interpret('懇親会付きで参加費無料のGo勉強会');assert.equal(intent.status,'ready');
+  const response=await listApi(req('/api/events?'+intentQuery(intent.args)),env);
+  assert.equal(response.status,200);assert.deepEqual((await response.json()).events.map(e=>e.name),['match']);
+  const post=q=>new Request('https://community.example.net/events/ai/',{method:'POST',headers:{Origin:'https://community.example.net','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({query:q})});
+  const preview=await (await naturalSearchPage(post('懇親会付きで参加費無料のGo勉強会'),env)).text();
+  assert.match(preview,/networking=yes/);assert.match(preview,/fee=free/);
+  const unsupported=await (await naturalSearchPage(post('懇親会の参加費無料のGo勉強会'),env)).text();
+  assert.doesNotMatch(unsupported,/この条件で検索する/);
+ }finally{sqlite.close();}
+});

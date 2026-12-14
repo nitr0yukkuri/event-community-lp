@@ -31,3 +31,24 @@ test('lodging support is explicit and unsupported negation remains clarification
  assert.equal(interpret('宿泊費支援なしの勉強会').status,'clarify');
  assert.equal(interpret('宿泊費支援金額が1万円の勉強会').status,'clarify');
 });
+
+test('event fee and networking are separate; social fees stay unsupported',()=>{
+ for(const [q,fee] of [
+  ['懇親会付きで参加費無料のGo勉強会','free'],
+  ['懇親会ありで参加費有料のGo勉強会','paid'],
+  ['懇親会付き、参加費無料のGo勉強会','free'],
+ ]){
+  const r=interpret(q);assert.equal(r.status,'ready',q);
+  assert.deepEqual(r.args,{category:'meetup',tag:'go',networking:'yes',fee},q);
+  const p=new URLSearchParams(intentQuery(r.args));assert.equal(p.get('networking'),'yes');assert.equal(p.get('fee'),fee);
+ }
+ for(const q of [
+  '懇親会が無料のGo勉強会',
+  '懇親会の参加費無料のGo勉強会',
+  '無料の懇親会付きGo勉強会',
+  '懇親会付きで参加費無料、懇親会費は有料のGo勉強会',
+  '懇親会付きで参加費無料、懇親会は無料のGo勉強会',
+  '懇親会付きで参加費無料ではないGo勉強会',
+  '懇親会付きで参加費無料、参加費有料のGo勉強会',
+ ])assert.equal(interpret(q).status,'clarify',q);
+});
