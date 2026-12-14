@@ -43,3 +43,18 @@ Direct probe, `ml/datasets/leftover-probe-v0.1.json` (24 filler and 41 condition
 | `@cf/google/gemma-4-26b-a4b-it` | not adopted | n/a | all 65 (output not usable in this request shape) | about 2.4 s |
 
 "Condition judged as filler" is the costly error because it silently drops a user requirement; a smaller model must not be used without a zero-error probe result. The probe is a development set. It is small, synthetic and Japanese-only; do not read 51/51 as a general accuracy claim.
+
+### Final run on test and challenge (2026-12-14, design frozen at the merge of #125)
+
+One run per split, model `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, same measurement setup as above. No prompt or model change followed the results. Cost was not recorded.
+
+| split | path | exact | falseReady | overAbstain |
+| --- | --- | --- | --- | --- |
+| test (150) | rules only | 60 | 0 | 90 |
+| test (150) | rules + fragment judge | 91 | 0 | 59 |
+| challenge (40) | rules only | 30 | 0 | 10 |
+| challenge (40) | rules + fragment judge | 30 | 1 | 8 |
+
+- Test: the judge released 31 queries and the remaining 59 over-abstentions are outside its scope (`test-benefit-combination` 30 and `test-relative` 29 need rule support, not a filler judgement). p95 latency about 1.0 s over all rows.
+- Challenge: no net gain and one dangerous error. "東京は避けたい、PHPの勉強会" left the fragment "は避けたい", the model called it filler, and the result became a Tokyo search, inverting the user's intent. The judge was therefore not safe enough as released; it stays disabled by default.
+- Follow-up: fragments that express avoidance, exclusion or negation (避け, 嫌, 抜き, 除, 以外, 不要, ...) are now rejected deterministically before any model call (`NEGATION` in `llm-intent.mjs`). This rule was added after seeing the challenge result, so the challenge split is no longer an independent measure for this path; its figures above are the pre-fix numbers. The test split is unaffected by this change and still has falseReady 0. A fresh independent set is needed before enabling the path.

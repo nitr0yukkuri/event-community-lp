@@ -11,6 +11,10 @@ export const LLM_INTENT_VERSION=2;
 const DEFAULT_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const TIMEOUT_MS=4000,MAX_FRAGMENT=20,MAX_OUTPUT=2000;
 const PREFIX='未解釈の条件: ';
+// A fragment that expresses avoidance, exclusion or negation changes the meaning of a
+// condition the rules already extracted ("東京は避けたい" must never become a Tokyo search),
+// so it is never judged by the model and never released.
+const NEGATION=/避け|嫌|いや|抜き|外し|はず|除|以外|不要|いらな|入らな|NG|ダメ|だめ|ほしくな|欲しくな|したくな|行きたくな|なしで/u;
 export const schema={type:'object',additionalProperties:false,required:['verdict'],properties:{verdict:{type:'string',enum:['filler','condition']}}};
 export const prompt=[
  '検索窓に入力された日本語の文から、検索条件を取り除いた後に残った短い語句が渡されます。',
@@ -29,7 +33,7 @@ export function leftover(base){
  if(!reason.startsWith(PREFIX))return null;
  const fragment=reason.slice(PREFIX.length).trim();
  // Latin letters and digits are likely technology names or numbers: always a condition.
- if(!fragment||fragment.length>MAX_FRAGMENT||/[A-Za-z0-9０-９Ａ-Ｚａ-ｚ]/.test(fragment))return null;
+ if(!fragment||fragment.length>MAX_FRAGMENT||/[A-Za-z0-9０-９Ａ-Ｚａ-ｚ]/.test(fragment)||NEGATION.test(fragment))return null;
  return fragment;
 }
 function parse(output){
