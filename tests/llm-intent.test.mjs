@@ -1,103 +1,90 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {interpretWithLlm,schema} from '../shared/search/llm-intent.mjs';
-import {intentQuery} from '../shared/search/intent.mjs';
+import {interpret} from '../shared/search/intent.mjs';
+import {interpretWithLlm,leftover,schema,prompt} from '../shared/search/llm-intent.mjs';
 
 const now=Date.parse('2026-12-14T00:00:00Z');
 const limiter=(success=true)=>({limit:async()=>({success})});
 const make=(reply,extra={})=>{const calls=[];const env={LLM_INTENT_ENABLED:'true',LLM_RATE_LIMIT:limiter(),AI:{run:async(model,input)=>{calls.push({model,input});if(reply instanceof Error)throw reply;return typeof reply==='function'?reply():{response:reply};}},...extra};return {env,calls};};
-const text='大阪でRustのハンズオン'; // rules leave "ハンズオン" unresolved
+const filler='広島あたりでRustの勉強会ってある？';   // rules hold every condition; only "あたりって" remains
+const ruleArgs=interpret(filler,now).args;
 
-test('rules still decide first and the model is not called when they succeed',async()=>{
- const {env,calls}=make({tag:'go'});
+test('the fixture really is rules-complete except for a short leftover',()=>{
+ assert.equal(interpret(filler,now).status,'clarify');
+ assert.deepEqual(ruleArgs,{prefecture:'広島県',tag:'rust',category:'meetup'});
+ assert.equal(leftover(interpret(filler,now)),'あたりって');
+});
+
+test('rules decide first; the model is not called when they succeed',async()=>{
+ const {env,calls}=make({verdict:'filler'});
  const r=await interpretWithLlm('大阪でGoの勉強会',env,now);
  assert.equal(r.status,'ready');assert.equal(r.source,'rules');assert.equal(calls.length,0);
 });
 
 test('model is used only when enabled, bound and rate limited',async()=>{
  for(const patch of [{LLM_INTENT_ENABLED:'false'},{AI:undefined},{LLM_RATE_LIMIT:undefined}]){
-  const {env,calls}=make({prefecture:'大阪府',tag:'rust'},patch);
-  const r=await interpretWithLlm(text,env,now);
+  const {env,calls}=make({verdict:'filler'},patch);
+  const r=await interpretWithLlm(filler,env,now);
   assert.equal(r.status,'clarify');assert.equal(r.source,'rules');assert.equal(calls.length,0);
  }
 });
 
-test('a validated model result becomes a confirmable ready intent',async()=>{
- const {env,calls}=make({prefecture:'大阪府',tag:'rust',category:'meetup',unsupported:[]});
- const r=await interpretWithLlm('大阪でRustのミートアップ',env,now);
- assert.equal(r.status,'ready');assert.equal(r.source,'llm');
- assert.deepEqual(r.args,{prefecture:'大阪府',tag:'rust',category:'meetup'});
- assert.match(intentQuery(r.args),/country=JP/);
- assert.equal(calls.length,1);assert.equal(calls[0].input.temperature,0);
- assert.equal(calls[0].input.messages.at(-1).content,'大阪でRustのミートアップ');
- assert.ok(!('travelSupport' in schema.properties)&&!('q' in schema.properties));
+test('a filler verdict releases exactly the rule-extracted conditions and sends only the fragment',async()=>{
+ const {env,calls}=make({verdict:'filler'});
+ const r=await interpretWithLlm(filler,env,now);
+ assert.equal(r.status,'ready');assert.equal(r.source,'llm');assert.equal(r.judged,'あたりって');
+ assert.deepEqual(r.args,ruleArgs);
+ assert.equal(calls.length,1);
+ const sent=JSON.stringify(calls[0].input);
+ assert.equal(calls[0].input.messages.at(-1).content,'あたりって');
+ assert.ok(!sent.includes('広島')&&!sent.includes('Rust')&&!sent.includes('勉強会'));
+ assert.equal(calls[0].input.temperature,0);
+ assert.deepEqual(schema.properties.verdict.enum,['filler','condition']);assert.ok(prompt.includes('迷ったら condition'));
 });
 
-test('string JSON output is accepted; dates stay with the rules',async()=>{
+test('a condition verdict, or any unusable answer, keeps the rule result',async()=>{
+ const base=interpret(filler,now);
+ const replies=[{verdict:'condition'},{verdict:'maybe'},{verdict:'filler',region:'kansai'},{verdict:'filler',args:{tag:'go'}},{},'not json',{response:'x'.repeat(5000)},new Error('boom')];
+ for(const reply of replies){
+  const {env}=make(reply instanceof Error||typeof reply==='string'?()=>{if(reply instanceof Error)throw reply;return reply;}:reply);
+  const r=await interpretWithLlm(filler,env,now);
+  assert.equal(r.status,'clarify',JSON.stringify(reply));assert.equal(r.source,'rules');assert.deepEqual(r.args,base.args);assert.deepEqual(r.reasons,base.reasons);
+ }
+});
+
+test('chat-completion output and string JSON are understood',async()=>{
  const {env}=make(null);
- env.AI.run=async()=>({response:'結果: {"tag":"rust","period":"来月","unsupported":[]} 以上'});
- assert.equal((await interpretWithLlm(text,env,now)).status,'clarify');
- env.AI.run=async()=>({response:'結果: {"prefecture":"大阪府","tag":"rust","category":"meetup","unsupported":[]} 以上'});
- const r=await interpretWithLlm('来月に大阪でRustのミートアップ',env,now);
- assert.equal(r.status,'ready');assert.equal(r.args.startDate,'2027-01-01');assert.equal(r.args.endDate,'2027-02-01');assert.equal(r.source,'llm');
-});
-
-test('support, eligibility and money texts never reach the model',async()=>{
- for(const q of ['大阪で交通費支援ありのハンズオン','専門学生のハンズオン','懇親会費無料のハンズオン','学生支援のRustハンズオン']){
-  const {env,calls}=make({tag:'rust'});
-  const r=await interpretWithLlm(q,env,now);
-  assert.equal(r.status==='ready'&&r.source==='llm',false,q);assert.equal(calls.length,0,q);
- }
-});
-
-test('rule safety guards cannot be bypassed by the model',async()=>{
- for(const q of ['Go以外のハンズオン','GoまたはRustのハンズオン','登壇できるハンズオン','学生限定のハンズオン']){
-  const {env,calls}=make({tag:'rust'});
-  assert.notEqual((await interpretWithLlm(q,env,now)).source,'llm',q);assert.equal(calls.length,0,q);
- }
-});
-
-test('invalid, ungrounded, conflicting or failing output falls back to rules or asks',async()=>{
- const bad=[
-  {prefecture:'北海道',tag:'rust',unsupported:[]},  // not mentioned in the input
-  {prefecture:'大阪府',tag:'rust',fee:'free',unsupported:[]}, // invented fee condition
-  {prefecture:'大阪府',tag:'rust'},                 // silence about unsupported is not confirmation
-  {tag:'cobol',unsupported:[]},                    // outside the contract enum
-  {tag:'rust',sql:'DROP TABLE events',unsupported:[]}, // unknown key
-  {tag:'go',prefecture:'大阪府',unsupported:[]},   // conflicts with the rule result (rust)
- ];
- for(const reply of bad){
-  const {env}=make(reply);
-  const r=await interpretWithLlm(text,env,now);
-  assert.equal(r.status,'clarify',JSON.stringify(reply));assert.notEqual(r.source,'llm');
- }
- for(const reply of [new Error('boom'),()=>'not json',()=>({response:'x'.repeat(5000)})]){
-  const {env}=make(reply);const r=await interpretWithLlm(text,env,now);assert.equal(r.status,'clarify');assert.equal(r.source,'rules');
- }
- const limited=make({tag:'rust'},{LLM_RATE_LIMIT:limiter(false)});
- const r=await interpretWithLlm(text,limited.env,now);assert.equal(r.status,'clarify');assert.equal(r.llm,'rate_limited');assert.equal(limited.calls.length,0);
-});
-
-test('unsupported conditions reported by the model keep the search in clarification',async()=>{
- const {env}=make({prefecture:'大阪府',unsupported:['<script>alert(1)</script>']});
- const r=await interpretWithLlm(text,env,now);
- assert.equal(r.status,'clarify');assert.equal(r.llm,'unsupported');assert.match(r.reasons[0],/AIが解釈できなかった条件/);
-});
-
-test('a slow model times out and falls back to rules',async()=>{
- const {env}=make(null);
- env.AI.run=()=>new Promise(()=>{});
- const t=setTimeout(()=>{},0);
- const started=Date.now();
- const r=await interpretWithLlm(text,env,now);clearTimeout(t);
- assert.equal(r.source,'rules');assert.ok(Date.now()-started<6000);
-});
-
-test('OpenAI-style chat completion output from newer Workers AI models is accepted',async()=>{
- const {env}=make(null);
- env.AI.run=async()=>({choices:[{message:{role:'assistant',content:'{\n  "prefecture": "大阪府",\n  "tag": "rust",\n  "category": "meetup",\n  "unsupported": []\n}'}}]});
- const r=await interpretWithLlm('大阪でRustのミートアップ',env,now);
- assert.equal(r.source,'llm');assert.deepEqual(r.args,{prefecture:'大阪府',tag:'rust',category:'meetup'});
+ env.AI.run=async()=>({choices:[{message:{role:'assistant',content:'{\n  "verdict": "filler"\n}'}}]});
+ assert.equal((await interpretWithLlm(filler,env,now)).source,'llm');
+ env.AI.run=async()=>({response:'答え: {"verdict":"filler"} 以上'});
+ assert.equal((await interpretWithLlm(filler,env,now)).source,'llm');
  env.AI.run=async()=>({choices:[{message:{content:null}}]});
- assert.equal((await interpretWithLlm(text,env,now)).source,'rules');
+ assert.equal((await interpretWithLlm(filler,env,now)).source,'rules');
+});
+
+test('only a short, non-Latin leftover after real rule conditions is ever sent',async()=>{
+ const cases=[
+  'あたりって',                          // no condition at all
+  '大阪でElixirのもくもく会',             // Latin letters: probably a technology name
+  '大阪でRustの勉強会、できれば駅から近くて静かな会場で開催していて子供も連れて行ける所', // too long
+  'Rustの勉強会あたり2000番',             // digits
+ ];
+ for(const q of cases){const {env,calls}=make({verdict:'filler'});const r=await interpretWithLlm(q,env,now);assert.notEqual(r.source,'llm',q);assert.equal(calls.length,0,q);}
+});
+
+test('rule safety guards and sensitive texts never reach the model',async()=>{
+ for(const q of ['大阪でRust以外の勉強会あたり','大阪でGoまたはRustの勉強会あたり','学生限定のRust勉強会あたり','大阪で交通費支援ありのRust勉強会あたり','専門学生のRust勉強会あたり','Rustの勉強会 登壇あたり','来月か再来週のRust勉強会あたり']){
+  const {env,calls}=make({verdict:'filler'});
+  const r=await interpretWithLlm(q,env,now);assert.notEqual(r.source,'llm',q);assert.equal(calls.length,0,q);
+ }
+});
+
+test('rate limiting, limiter failure and slow models fall back to rules',async()=>{
+ const limited=make({verdict:'filler'},{LLM_RATE_LIMIT:limiter(false)});
+ const a=await interpretWithLlm(filler,limited.env,now);assert.equal(a.source,'rules');assert.equal(a.llm,'rate_limited');assert.equal(limited.calls.length,0);
+ const broken=make({verdict:'filler'},{LLM_RATE_LIMIT:{limit:async()=>{throw Error('down');}}});
+ assert.equal((await interpretWithLlm(filler,broken.env,now)).source,'rules');assert.equal(broken.calls.length,0);
+ const slow=make(null);slow.env.AI.run=()=>new Promise(()=>{});
+ const started=Date.now();const b=await interpretWithLlm(filler,slow.env,now);
+ assert.equal(b.source,'rules');assert.ok(Date.now()-started<6000);
 });

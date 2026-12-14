@@ -34,7 +34,7 @@
     "PUBLIC_SITE_URL": "",
     "PUBLIC_DISCORD_INVITE_CODE": ""
   },
-  // Optional LLM condition extraction. Keep LLM_INTENT_ENABLED=false until the
+  // Optional LLM judgement of leftover filler phrases (conditions stay rule-made). Keep LLM_INTENT_ENABLED=false until the
   // privacy notice, quota alerts and an evaluation run have been reviewed.
   "ai": {"binding": "AI"},
   "ratelimits": [

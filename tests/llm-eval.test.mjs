@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,resolve,sep,basename} from 'node:path';
-import {predictRows,restAi} from '../ml/evaluation/predict-llm.mjs';
+import {predictRows,restAi,probeFragments,loadProbe} from '../ml/evaluation/predict-llm.mjs';
 import {loadCorpus,validateCorpus} from '../ml/evaluation/metrics.mjs';
 
 const script=new URL('../ml/evaluation/predict-llm.mjs',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1');
@@ -53,4 +53,15 @@ test('CLI protects test and challenge splits and requires credentials',()=>{
  const r=spawnSync(process.execPath,[script,'validation','never-written.jsonl'],{encoding:'utf8',env});
  assert.notEqual(r.status,0);assert.match(r.stderr,/account id/);
  const f=spawnSync(process.execPath,[script,'test','x.jsonl','--final'],{encoding:'utf8',env});assert.match(f.stderr,/account id/);
+});
+
+test('fragment probe counts a condition judged as filler as the costly error',async()=>{
+ const items=loadProbe();
+ assert.ok(items.some(i=>i.expected==='filler')&&items.some(i=>i.expected==='condition'));
+ const perfect=await probeFragments({items,ai:{run:async(_m,input)=>({response:{verdict:items.find(i=>i.text===input.messages.at(-1).content).expected}})}});
+ assert.equal(perfect.correct,items.length);assert.deepEqual(perfect.falseFiller,[]);
+ const sloppy=await probeFragments({items,ai:{run:async()=>({response:{verdict:'filler'}})}});
+ assert.equal(sloppy.falseFiller.length,items.filter(i=>i.expected==='condition').length);
+ const broken=await probeFragments({items,ai:{run:async()=>({response:{nope:1}})}});
+ assert.equal(broken.unusable.length,items.length);assert.equal(broken.correct,0);
 });

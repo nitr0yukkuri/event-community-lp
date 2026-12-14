@@ -86,4 +86,5 @@ node ml/evaluation/run.mjs rules validation   # 比較用のルール単体
 - `latencyMs` は呼び出し側の実測時間（ネットワークとルール処理を含む）で、Worker内の遅延ではない。`costUsd` は記録しない。Workers AI の利用量は、アカウントの利用状況で別途確認する。
 - 評価データは合成データで、実ユーザーの入力ではない。外部APIへ送るのは、このデータの `query` に限る。
 - 見る指標: ルール単体に対する overAbstain の減少と、falseReady が増えていないこと。falseReady が増えたモデル・プロンプトは採用しない。
+- LLM経路は「ルールが取り残した短い語句が言い回しか検索条件か」を判定するだけで、条件の抽出はしない。語句単位の判定は `ml/datasets/leftover-probe-v0.1.json`（言い回し24・条件41、開発用の小さな合成データ）と `probeFragments` で測る。条件を言い回しと誤判定する件数（falseFiller）は 0 を採用条件とする。
 - 現時点で実モデルでの測定結果はない。上のコマンドは、認証情報を用意した人が実行する。
