@@ -1,0 +1,391 @@
+{
+ "version": "0.1",
+ "note": "公開されているイベントページのURLと、共有チャンネルのロールタグ(地域・興味・形式)だけの候補一覧。会話・発言者名・投稿本文は含まない。全件が未確認で、公開・取り込みの対象ではない。connpassは取得せずURLのみを記録する。",
+ "items": [
+  {
+   "url": "https://cyberagent.connpass.com/event/412704/",
+   "title": "YJC Connect Night",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://nxtend.connpass.com/event/407589/",
+   "title": "Voltech vol.9",
+   "kind": "connpass",
+   "roles": [
+    "地域｜九州"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://sre-next.dev/2027-hiroshima/",
+   "title": "SRE NEXT mini in Hiroshima 2027",
+   "kind": "official",
+   "roles": [
+    "興味｜カンファレンス",
+    "興味｜学生支援",
+    "興味｜インフラ・クラウド"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://foss4g.hokkaido.jp/2026",
+   "title": "FOSS4G Hokkaido 2026",
+   "kind": "official",
+   "roles": [
+    "地域｜北海道"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://toyama-eng.connpass.com/event/411004/",
+   "title": "BuriKaigi 2027",
+   "kind": "connpass",
+   "roles": [
+    "興味｜カンファレンス"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://nxtend.connpass.com/event/400260/",
+   "title": "KC3 Meet! Vol.06",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://ospn.connpass.com/event/412239/",
+   "title": "オープンソースカンファレンス2027 Osaka",
+   "kind": "connpass",
+   "roles": [
+    "興味｜カンファレンス",
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://sessionize.com/gopherconjp-2027/",
+   "title": "GopherCon Japan 2027 CfP",
+   "kind": "official",
+   "roles": [
+    "興味｜カンファレンス"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://lycorptech-jp.connpass.com/event/411016/",
+   "title": "GitHub Universe & Microsoft Ignite 2026 Recap（大阪）",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西",
+    "興味｜勉強会"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://2026.rubyworld-conf.org/ja/",
+   "title": "RubyWorld Conference 2026",
+   "kind": "official",
+   "roles": [
+    "興味｜カンファレンス"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://fe-yatai.connpass.com/event/412507/",
+   "title": "フロントエンド大忘年会",
+   "kind": "connpass",
+   "roles": [
+    "地域｜九州"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://df26.gdgoc-aizu.org/",
+   "title": "DevFest Aizu Sake 2026",
+   "kind": "official",
+   "roles": [
+    "興味｜カンファレンス",
+    "興味｜学生支援"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://nxtend.connpass.com/event/404072/",
+   "title": "Matsuriba Vol.16",
+   "kind": "connpass",
+   "roles": [
+    "地域｜東海・名古屋"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://lapras.connpass.com/event/412789/",
+   "title": "PHPer ウィンター Meetup!",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西",
+    "形式｜オンライン"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://ngk.connpass.com/event/408358/",
+   "title": "NGK2027S 昼の部 LT大会",
+   "kind": "connpass",
+   "roles": [
+    "地域｜東海・名古屋"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://nxtend.connpass.com/event/411321/",
+   "title": "九州学生団体交流会",
+   "kind": "connpass",
+   "roles": [
+    "地域｜九州"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://tskaigi.connpass.com/event/414192/",
+   "title": "TSKaigi Mashup #6 × 五反田.ts",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関東",
+    "興味｜勉強会"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://kinto-technologies.connpass.com/event/413855/",
+   "title": "フロカン東京で聞けないセッション",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関東",
+    "興味｜フロントエンド",
+    "興味｜勉強会"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://ckp-students.connpass.com/event/410758/",
+   "title": "ネットワーク紅白LT合戦2026 in 大阪",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西",
+    "興味｜インフラ・クラウド",
+    "興味｜勉強会"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://tokushima-cyber-security-meetup.connpass.com/event/411823/",
+   "title": "TOKUSHIMA Security 年末LT",
+   "kind": "connpass",
+   "roles": [
+    "地域｜中国・四国"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://2026.kphpug.jp/",
+   "title": "PHPカンファレンス関西2026",
+   "kind": "official",
+   "roles": [
+    "地域｜関西",
+    "興味｜カンファレンス"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://fec-kansai.connpass.com/event/414899/",
+   "title": "Kansai Frontend Meetup #4",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西",
+    "興味｜フロントエンド",
+    "興味｜勉強会"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://jawsug.connpass.com/event/401200/",
+   "title": "JAWS-UG AI Builders Day 2026",
+   "kind": "connpass",
+   "roles": [],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://gdgoc-kobe-univ.connpass.com/event/414766/",
+   "title": "GDGoC Kansai Xmas Party 2026",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://increments.connpass.com/event/407296/",
+   "title": "Qiita 感謝祭",
+   "kind": "connpass",
+   "roles": [],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://tskaigi.connpass.com/event/414891/",
+   "title": "TSKaigi 関連イベント",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西",
+    "興味｜勉強会"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://localstage.connpass.com/event/415094/",
+   "title": "Demo Stage Spring",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://careerselect-studygroup.connpass.com/event/405140/",
+   "title": "STECH CONNECT KYUSHU 2026",
+   "kind": "connpass",
+   "roles": [
+    "地域｜九州"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://sakura-tokyo.connpass.com/event/413864/",
+   "title": "さくらの聖夜 2026（大阪）",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://ksh2027.web-u.dev/",
+   "title": "KOBE STUDENT HACK 2027",
+   "kind": "official",
+   "roles": [
+    "興味｜ハッカソン",
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://kobe-student-hack.connpass.com/event/413334/",
+   "title": "KOBE STUDENT HACK 2027",
+   "kind": "connpass",
+   "roles": [
+    "興味｜ハッカソン",
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://jpstripes.connpass.com/event/414652/",
+   "title": "JP_Stripes 大阪 x LINE DC",
+   "kind": "connpass",
+   "roles": [
+    "地域｜関西",
+    "興味｜勉強会"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://datadog-jp.connpass.com/event/415396/",
+   "title": "Japan Datadog User Group Meetup#26 大阪",
+   "kind": "connpass",
+   "roles": [],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://58hackathon.connpass.com/event/415417/",
+   "title": "58ハッカソン2027",
+   "kind": "connpass",
+   "roles": [
+    "興味｜ハッカソン",
+    "地域｜関西"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://recruit-event.connpass.com/event/410836/",
+   "title": "RECRUIT TECH CONFERENCE 2027",
+   "kind": "connpass",
+   "roles": [
+    "興味｜カンファレンス"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://student.tryswift.jp/",
+   "title": "try! Swift Tokyo 学生向けスカラシップ",
+   "kind": "official",
+   "roles": [
+    "興味｜カンファレンス",
+    "興味｜モバイル",
+    "興味｜学生支援"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  },
+  {
+   "url": "https://www.ccs.tsukuba.ac.jp/hackathon261216/",
+   "title": "第１回Siriusハッカソン",
+   "kind": "official",
+   "roles": [
+    "興味｜ハッカソン"
+   ],
+   "state": "candidate",
+   "reviewed": false
+  }
+ ]
+}
