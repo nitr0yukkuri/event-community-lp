@@ -67,7 +67,7 @@ a:focus-visible { outline: 3px solid #555; outline-offset: 4px; }
 @media (max-width: 700px) {
   .site-header { min-height: 68px; }
   .hero { padding: 50px 0 58px; }
-  .hero h1 { font-size: clamp(32px, 8vw, 43px); }
+  .hero h1 { font-size: clamp(27px, 7.8vw, 43px); }
   .desktop-break { display: none; }
   .events { padding: 35px 0 55px; }
   .section-heading { align-items: start; flex-direction: column; gap: 16px; }
