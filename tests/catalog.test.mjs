@@ -741,18 +741,21 @@ test('support filter UI describes student scope and natural search asks when sco
  }finally{sqlite.close();}
 });
 
-test('LLM-assisted natural search discloses external processing and keeps injected text inert',async()=>{
+test('LLM-assisted natural search discloses what is sent and keeps conditions rule-made',async()=>{
  const {db,sqlite}=database();try{
-  let calls=0;
-  const ai={run:async()=>{calls++;return {response:{prefecture:'大阪府',tag:'rust',category:'meetup',unsupported:[]}};}};
+  const sent=[];
+  const ai={run:async(_m,input)=>{sent.push(input.messages.at(-1).content);return {response:{verdict:'filler'}};}};
   const base={...envFor(db),NATURAL_SEARCH_ENABLED:'true'};
   const env={...base,LLM_INTENT_ENABLED:'true',AI:ai,LLM_RATE_LIMIT:{limit:async()=>({success:true})}};
   const post=q=>new Request('https://community.example.net/events/ai/',{method:'POST',headers:{Origin:'https://community.example.net','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({query:q})});
-  const off=await (await naturalSearchPage(post('大阪でRustのハンズオン'),base)).text();
+  const q='広島あたりでRustの勉強会ってある？';
+  const off=await (await naturalSearchPage(post(q),base)).text();
   assert.match(off,/LLMは使用しません/);assert.doesNotMatch(off,/この条件で検索する/);
-  const on=await (await naturalSearchPage(post('大阪でRustのミートアップ'),env)).text();
-  assert.equal(calls,1);assert.match(on,/Cloudflare Workers AI/);assert.match(on,/AI（Cloudflare Workers AI）が入力文から抽出/);assert.match(on,/この条件で検索する/);assert.match(on,/prefecture=/);
+  const on=await (await naturalSearchPage(post(q),env)).text();
+  assert.deepEqual(sent,['あたりって']);
+  assert.match(on,/その語句だけ（入力全体ではありません）/);assert.match(on,/条件はルールが抽出しました/);assert.match(on,/「あたりって」/);
+  assert.match(on,/この条件で検索する/);assert.match(on,/prefecture=/);assert.match(on,/tag=rust/);
   const rules=await (await naturalSearchPage(post('大阪でGoの勉強会'),env)).text();
-  assert.equal(calls,1);assert.match(rules,/元の入力は外部AIへ送信しません/);
+  assert.equal(sent.length,1);assert.match(rules,/元の入力は外部AIへ送信しません/);
  }finally{sqlite.close();}
 });

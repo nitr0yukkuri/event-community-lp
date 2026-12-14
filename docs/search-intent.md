@@ -9,24 +9,37 @@ Relative month and weekend periods are event start dates in Japan time; the end 
 
 Natural-language requests for travel or lodging support require explicit student-support context; otherwise the preview asks the user to clarify rather than silently limiting a general request. The normal search controls and preview also label these filters as student support. This does not provide a general-attendee support filter.
 
-## Optional LLM assistance (disabled by default)
+## Optional LLM assistance: leftover-fragment judge (disabled by default)
 
-`interpretWithLlm` (`shared/search/llm-intent.mjs`) keeps the rule parser first. Only when the rules leave an unresolved remainder, and nothing else (no negation, OR, amount, date or eligibility guard fired), a Workers AI model may propose values for `category`, `region`, `prefecture`, `format`, `tag`, `audience`, `fee` and `networking`. It cannot set dates, free-text, support, lodging, travel or eligibility filters, and texts mentioning support, eligibility or money are never sent. It never writes SQL, URLs or event facts.
+The rules extract every search condition. Often the only thing blocking a ready result is a short filler phrase, for example "あたりって" from "広島あたりでRustの勉強会ってある？". `interpretWithLlm` (`shared/search/llm-intent.mjs`) asks a Workers AI model one question about that fragment: is it only a filler phrase, or could it be a search condition? The model never proposes, changes or removes a condition and never sees the rest of the input; a `filler` verdict only lets the rule-extracted conditions proceed to the same user confirmation step, and the page says which words the AI judged.
 
-Every value must belong to the shared search contract enumerations, prefecture and region must be literally present in the input, a result that adds nothing or conflicts with the rule result is rejected, and `validateSearch` runs again. Output that fails these checks, a model error, a 4 second timeout or a rate-limit rejection falls back to the rule result. The user still confirms the displayed conditions before any search; the page states when the AI produced them and that the input text is sent to Cloudflare Workers AI.
+What is sent: only the leftover fragment (at most 20 characters, no Latin letters or digits, because those are probably technology names or numbers and always count as conditions). It is sent only when the rules found at least one condition and the fragment is the single reason for clarification. Negation, OR, amounts, dates, eligibility and conflict guards, and texts touching support or eligibility, never reach the model. The prompt says "when unsure, condition". An unusable answer (extra keys, unknown verdict, error, 4 second timeout, rate limit) keeps the rule result.
 
-It is active only when `NATURAL_SEARCH_ENABLED`, `LLM_INTENT_ENABLED=true`, the `AI` binding and the `LLM_RATE_LIMIT` binding are all present (see `workers/site/wrangler.example.jsonc`; the production `wrangler.jsonc` is unchanged). Unit tests use a mocked model; no real model, accuracy, latency (README target: p95 3 s) or cost has been measured. Before enabling, run the evaluation set in `ml/` against this path, review the privacy notice, and set Workers AI usage alerts. A durable daily cap is not implemented; the rate-limit binding is per-location and approximate.
+Active only when `NATURAL_SEARCH_ENABLED`, `LLM_INTENT_ENABLED=true`, the `AI` binding and the `LLM_RATE_LIMIT` binding are all present (see `workers/site/wrangler.example.jsonc`; the production `wrangler.jsonc` is unchanged). The default model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; override with `LLM_INTENT_MODEL`. A durable daily cap is not implemented; the rate-limit binding is per-location and approximate.
 
-### Measured on real Workers AI (2026-12-14, validation split, 150 queries)
+### Why this design
 
-Run through a temporary `wrangler dev --remote` proxy, so latency is client-side wall time including the local hop and the rule pass, not in-Worker time. Rule baseline: exact 120/150, falseReady 0, overAbstain 30 (all 30 in `val-colloquial`: "広島あたりでRustの勉強会ってある？" style queries, where the rules already extract the correct conditions and only the filler words "あたり" / "ってある？" remain unresolved).
+The first design let the model propose filters. Measured on real Workers AI (validation split) it was adopted 0 times with three models: in JSON-schema mode they filled keys regardless of the input (`region: kansai` for 広島, `fee: free` nobody asked for) and copied example lists from the prompt. Constraining the model to a single judgement about a fragment removes that failure class: it cannot invent a condition because it cannot output one.
 
-| model | LLM result adopted | exact | falseReady | overAbstain | p95 latency (all rows) |
-| --- | --- | --- | --- | --- | --- |
-| `@cf/ibm-granite/granite-4.0-h-micro` | 0 / 37 eligible | 120 | 0 | 30 | about 1.8 s |
-| `@cf/zai-org/glm-4.7-flash` | 0 / 37 (35 timed out at 4 s) | 120 | 0 | 30 | about 4.0 s |
-| `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | 0 / 37 | 120 | 0 | 30 | about 1.5-1.9 s |
+### Measurements (2026-12-14, real Workers AI via a temporary `wrangler dev --remote` proxy)
 
-Conclusion: no accuracy gain. The safeguards held (falseReady stayed 0, invented filters were rejected) but the models did not help. In JSON-schema mode they fill keys regardless of the input (`region: kansai` for 広島, `fee: free` nobody asked for), and with an example list in the prompt they copy the list into `unsupported`. The 30 over-abstentions are filler phrases that a rule change would cover without any model call; note that the data card flags the "大阪あたり" labels as ambiguous, so confirm the intended meaning before changing rules. Cost was not recorded; usage is visible in the Cloudflare dashboard. The test and challenge splits were not run.
+Latency is client-side wall time including the local hop and the rule pass, not in-Worker time. Cost was not recorded (see the Cloudflare dashboard). Test and challenge splits were not used for tuning.
 
-Bugs found by this run and fixed: newer models answer in OpenAI chat-completion shape (`choices[0].message.content`), the previous default model `@cf/meta/llama-3.1-8b-instruct` had been retired by Cloudflare, values the model adds now need a trace in the input, and `unsupported` must be present so that silence is not read as confirmation.
+Validation split, 150 queries (the prompt was written before this run and not adjusted after it; earlier design iterations did see this split):
+
+| path | exact | falseReady | overAbstain | p95 latency |
+| --- | --- | --- | --- | --- |
+| rules only | 120 | 0 | 30 | microseconds |
+| rules + fragment judge (`llama-3.3-70b-instruct-fp8-fast`) | 149 | 0 | 1 | about 0.6 s over all rows |
+
+The judge was called for 37 of 150 queries (29 released as filler, 7 kept as conditions, 1 unavailable). The 29 releases are all `val-colloquial` rows; the label caveat in the data card ("大阪あたり" proximity wording) applies.
+
+Direct probe, `ml/datasets/leftover-probe-v0.1.json` (24 filler and 41 condition fragments written independently of the parser, 14 of which overlap prompt examples; the figures below use only the 51 held-out ones):
+
+| model | held-out correct | condition judged as filler | unusable | p95 latency |
+| --- | --- | --- | --- | --- |
+| `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | 51 / 51 | 0 | 0 | about 1.3 s |
+| `@cf/ibm-granite/granite-4.0-h-micro` | not adopted | 17 of 41 on the full set (夜, 平日, 託児, ...) | 2 | about 1.7 s |
+| `@cf/google/gemma-4-26b-a4b-it` | not adopted | n/a | all 65 (output not usable in this request shape) | about 2.4 s |
+
+"Condition judged as filler" is the costly error because it silently drops a user requirement; a smaller model must not be used without a zero-error probe result. The probe is a development set. It is small, synthetic and Japanese-only; do not read 51/51 as a general accuracy claim.
