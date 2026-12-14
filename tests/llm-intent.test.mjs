@@ -24,21 +24,21 @@ test('model is used only when enabled, bound and rate limited',async()=>{
 
 test('a validated model result becomes a confirmable ready intent',async()=>{
  const {env,calls}=make({prefecture:'大阪府',tag:'rust',category:'meetup',unsupported:[]});
- const r=await interpretWithLlm(text,env,now);
+ const r=await interpretWithLlm('大阪でRustのミートアップ',env,now);
  assert.equal(r.status,'ready');assert.equal(r.source,'llm');
  assert.deepEqual(r.args,{prefecture:'大阪府',tag:'rust',category:'meetup'});
  assert.match(intentQuery(r.args),/country=JP/);
  assert.equal(calls.length,1);assert.equal(calls[0].input.temperature,0);
- assert.equal(calls[0].input.messages.at(-1).content,text);
+ assert.equal(calls[0].input.messages.at(-1).content,'大阪でRustのミートアップ');
  assert.ok(!('travelSupport' in schema.properties)&&!('q' in schema.properties));
 });
 
 test('string JSON output is accepted; dates stay with the rules',async()=>{
  const {env}=make(null);
- env.AI.run=async()=>({response:'結果: {"tag":"rust","period":"来月"} 以上'});
+ env.AI.run=async()=>({response:'結果: {"tag":"rust","period":"来月","unsupported":[]} 以上'});
  assert.equal((await interpretWithLlm(text,env,now)).status,'clarify');
- env.AI.run=async()=>({response:'結果: {"prefecture":"大阪府","tag":"rust","category":"meetup"} 以上'});
- const r=await interpretWithLlm('来月に大阪でRustのハンズオン',env,now);
+ env.AI.run=async()=>({response:'結果: {"prefecture":"大阪府","tag":"rust","category":"meetup","unsupported":[]} 以上'});
+ const r=await interpretWithLlm('来月に大阪でRustのミートアップ',env,now);
  assert.equal(r.status,'ready');assert.equal(r.args.startDate,'2027-01-01');assert.equal(r.args.endDate,'2027-02-01');assert.equal(r.source,'llm');
 });
 
@@ -59,11 +59,12 @@ test('rule safety guards cannot be bypassed by the model',async()=>{
 
 test('invalid, ungrounded, conflicting or failing output falls back to rules or asks',async()=>{
  const bad=[
-  {prefecture:'北海道',tag:'rust'},                 // not mentioned in the input
-  {tag:'cobol'},                                   // outside the contract enum
-  {tag:'rust',sql:'DROP TABLE events'},            // unknown key
-  {},                                              // adds nothing
-  {tag:'go',prefecture:'大阪府'},                  // conflicts with the rule result (rust)
+  {prefecture:'北海道',tag:'rust',unsupported:[]},  // not mentioned in the input
+  {prefecture:'大阪府',tag:'rust',fee:'free',unsupported:[]}, // invented fee condition
+  {prefecture:'大阪府',tag:'rust'},                 // silence about unsupported is not confirmation
+  {tag:'cobol',unsupported:[]},                    // outside the contract enum
+  {tag:'rust',sql:'DROP TABLE events',unsupported:[]}, // unknown key
+  {tag:'go',prefecture:'大阪府',unsupported:[]},   // conflicts with the rule result (rust)
  ];
  for(const reply of bad){
   const {env}=make(reply);
@@ -90,4 +91,13 @@ test('a slow model times out and falls back to rules',async()=>{
  const started=Date.now();
  const r=await interpretWithLlm(text,env,now);clearTimeout(t);
  assert.equal(r.source,'rules');assert.ok(Date.now()-started<6000);
+});
+
+test('OpenAI-style chat completion output from newer Workers AI models is accepted',async()=>{
+ const {env}=make(null);
+ env.AI.run=async()=>({choices:[{message:{role:'assistant',content:'{\n  "prefecture": "大阪府",\n  "tag": "rust",\n  "category": "meetup",\n  "unsupported": []\n}'}}]});
+ const r=await interpretWithLlm('大阪でRustのミートアップ',env,now);
+ assert.equal(r.source,'llm');assert.deepEqual(r.args,{prefecture:'大阪府',tag:'rust',category:'meetup'});
+ env.AI.run=async()=>({choices:[{message:{content:null}}]});
+ assert.equal((await interpretWithLlm(text,env,now)).source,'rules');
 });

@@ -16,3 +16,17 @@ Natural-language requests for travel or lodging support require explicit student
 Every value must belong to the shared search contract enumerations, prefecture and region must be literally present in the input, a result that adds nothing or conflicts with the rule result is rejected, and `validateSearch` runs again. Output that fails these checks, a model error, a 4 second timeout or a rate-limit rejection falls back to the rule result. The user still confirms the displayed conditions before any search; the page states when the AI produced them and that the input text is sent to Cloudflare Workers AI.
 
 It is active only when `NATURAL_SEARCH_ENABLED`, `LLM_INTENT_ENABLED=true`, the `AI` binding and the `LLM_RATE_LIMIT` binding are all present (see `workers/site/wrangler.example.jsonc`; the production `wrangler.jsonc` is unchanged). Unit tests use a mocked model; no real model, accuracy, latency (README target: p95 3 s) or cost has been measured. Before enabling, run the evaluation set in `ml/` against this path, review the privacy notice, and set Workers AI usage alerts. A durable daily cap is not implemented; the rate-limit binding is per-location and approximate.
+
+### Measured on real Workers AI (2026-12-14, validation split, 150 queries)
+
+Run through a temporary `wrangler dev --remote` proxy, so latency is client-side wall time including the local hop and the rule pass, not in-Worker time. Rule baseline: exact 120/150, falseReady 0, overAbstain 30 (all 30 in `val-colloquial`: "広島あたりでRustの勉強会ってある？" style queries, where the rules already extract the correct conditions and only the filler words "あたり" / "ってある？" remain unresolved).
+
+| model | LLM result adopted | exact | falseReady | overAbstain | p95 latency (all rows) |
+| --- | --- | --- | --- | --- | --- |
+| `@cf/ibm-granite/granite-4.0-h-micro` | 0 / 37 eligible | 120 | 0 | 30 | about 1.8 s |
+| `@cf/zai-org/glm-4.7-flash` | 0 / 37 (35 timed out at 4 s) | 120 | 0 | 30 | about 4.0 s |
+| `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | 0 / 37 | 120 | 0 | 30 | about 1.5-1.9 s |
+
+Conclusion: no accuracy gain. The safeguards held (falseReady stayed 0, invented filters were rejected) but the models did not help. In JSON-schema mode they fill keys regardless of the input (`region: kansai` for 広島, `fee: free` nobody asked for), and with an example list in the prompt they copy the list into `unsupported`. The 30 over-abstentions are filler phrases that a rule change would cover without any model call; note that the data card flags the "大阪あたり" labels as ambiguous, so confirm the intended meaning before changing rules. Cost was not recorded; usage is visible in the Cloudflare dashboard. The test and challenge splits were not run.
+
+Bugs found by this run and fixed: newer models answer in OpenAI chat-completion shape (`choices[0].message.content`), the previous default model `@cf/meta/llama-3.1-8b-instruct` had been retired by Cloudflare, values the model adds now need a trace in the input, and `unsupported` must be present so that silence is not read as confirmation.
