@@ -72,6 +72,13 @@ test('only a short, non-Latin leftover after real rule conditions is ever sent',
  for(const q of cases){const {env,calls}=make({verdict:'filler'});const r=await interpretWithLlm(q,env,now);assert.notEqual(r.source,'llm',q);assert.equal(calls.length,0,q);}
 });
 
+test('avoidance and negation wording is never judged by the model',async()=>{
+ for(const q of ['東京は避けたい、PHPの勉強会','大阪は嫌なPHPの勉強会','Rustの勉強会、東京以外あたり','東京を外したPHPの勉強会','PHPの勉強会で東京はいらない','東京は行きたくないPHPの勉強会']){
+  const {env,calls}=make({verdict:'filler'});
+  const r=await interpretWithLlm(q,env,now);assert.notEqual(r.source,'llm',q);assert.equal(calls.length,0,q);assert.equal(r.status,'clarify',q);
+ }
+});
+
 test('rule safety guards and sensitive texts never reach the model',async()=>{
  for(const q of ['大阪でRust以外の勉強会あたり','大阪でGoまたはRustの勉強会あたり','学生限定のRust勉強会あたり','大阪で交通費支援ありのRust勉強会あたり','専門学生のRust勉強会あたり','Rustの勉強会 登壇あたり','来月か再来週のRust勉強会あたり']){
   const {env,calls}=make({verdict:'filler'});
