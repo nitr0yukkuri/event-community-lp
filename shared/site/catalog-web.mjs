@@ -392,7 +392,8 @@ function categoryIndex(env, path, rows) {
   const allow = (env.CATALOG_INDEX_CATEGORIES ?? '').split(',').map((x) => x.trim());
   return Object.hasOwn(categoryRoutes, path) && allow.includes(path) && rows.length >= 3;
 }
-// NOTE: currently has no caller (found by ESLint no-unused-vars); category editorial text is not rendered.
+// NOTE: intentionally not rendered. The call was removed in d20b09e (2026-12-10, list/detail
+// simplification); the function and categoryContent are kept so the category notes can be restored.
 // eslint-disable-next-line no-unused-vars
 function editorialSection(path) {
   const e = categoryContent[path];
