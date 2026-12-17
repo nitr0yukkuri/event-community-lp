@@ -1,9 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  dynamicSitemapPaths,
-  missingPartialGuideRoutes,
-} from '../geo/audit.mjs';
+import { dynamicSitemapPaths, missingPartialGuideRoutes } from '../geo/audit.mjs';
 
 const guideRoutes = ['/guides/', '/guides/student-support/'];
 
@@ -18,10 +15,7 @@ test('guide routes are excluded from dynamic sampling', () => {
 
 test('guide sitemap coverage may be disabled or complete', () => {
   assert.deepEqual(missingPartialGuideRoutes(['/'], guideRoutes), []);
-  assert.deepEqual(
-    missingPartialGuideRoutes(['/', ...guideRoutes], guideRoutes),
-    [],
-  );
+  assert.deepEqual(missingPartialGuideRoutes(['/', ...guideRoutes], guideRoutes), []);
 });
 
 test('partial guide sitemap coverage reports missing routes', () => {
