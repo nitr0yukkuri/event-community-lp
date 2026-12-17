@@ -11,7 +11,7 @@ export function discordInviteUrl(code) {
 export const TITLE = '技術イベント共有Discordコミュニティ | イベント共有鯖';
 export const DESCRIPTION =
   'カンファレンス、ハッカソン、エンジニア向け勉強会・LT、学生スカラシップなどの技術イベント情報を共有するDiscordコミュニティ。興味のあるイベントを見つけるきっかけに。';
-export function siteConfig(rawUrl, rawIndexable, inviteCode) {
+export function siteConfig(rawUrl, rawIndexable, inviteCode, rawGuidesIndexable) {
   let url = null;
   try {
     const parsed = new URL(rawUrl);
@@ -30,7 +30,12 @@ export function siteConfig(rawUrl, rawIndexable, inviteCode) {
       url = parsed.origin + '/';
   } catch {}
   const validInvite = typeof inviteCode === 'string' && /^[A-Za-z0-9-]{2,64}$/.test(inviteCode);
-  return { url, indexable: Boolean(url && rawIndexable === 'true' && validInvite) };
+  const indexable = Boolean(url && rawIndexable === 'true' && validInvite);
+  return {
+    url,
+    indexable,
+    guidesIndexable: indexable && rawGuidesIndexable === 'true',
+  };
 }
 export function websiteSchema(url) {
   return {
@@ -49,9 +54,25 @@ export function robotsText(config) {
   );
 }
 export const staticRoutes = ['/', '/about/'];
+export const guideRoutes = [
+  '/guides/',
+  '/guides/find-tech-events/',
+  '/guides/student-support/',
+  '/guides/first-conference/',
+  '/guides/student-hackathons/',
+  '/guides/kansai-events/',
+  '/guides/discord-event-discovery/',
+];
+export function staticSitemapRoutes(config) {
+  if (!config.indexable) return [];
+  return [...staticRoutes, ...(config.guidesIndexable ? guideRoutes : [])];
+}
+export function isGuideIndexable(config, path) {
+  return config.indexable && config.guidesIndexable && guideRoutes.includes(path);
+}
 export function sitemapXml(config) {
   const location = config.indexable
-    ? staticRoutes
+    ? staticSitemapRoutes(config)
         .map(
           (path) =>
             '<url><loc>' +

@@ -1,14 +1,14 @@
 ---
-import { SITE_NAME, siteConfig, discordInviteCode, discordInviteUrl } from '../../shared/site/seo.mjs';
+import { SITE_NAME, siteConfig, discordInviteCode, discordInviteUrl, isGuideIndexable } from '../../shared/site/seo.mjs';
 import {guides,guidePath,breadcrumbSchema} from '../../shared/site/editorial.mjs';
 import SiteAnalytics from '../components/SiteAnalytics.astro';
 const { title, description, path } = Astro.props;
 const crumbs=[{name:SITE_NAME,path:'/'},...(path.startsWith('/guides/')&&path!=='/guides/'?[{name:'ガイド一覧',path:'/guides/'}]:[]),{name:title,path}];
 const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
-const site=siteConfig(import.meta.env.PUBLIC_SITE_URL,import.meta.env.PUBLIC_INDEXABLE,code);
+const site=siteConfig(import.meta.env.PUBLIC_SITE_URL,import.meta.env.PUBLIC_INDEXABLE,code,import.meta.env.PUBLIC_GUIDES_INDEXABLE);
 const canonical=site.url?new URL(path,site.url).href:null;
-const indexable=site.indexable&&path==='/about/';
-const breadcrumb=site.indexable?JSON.stringify(breadcrumbSchema(site.url,crumbs)).replace(/</g,'\\u003c'):null;
+const indexable=site.indexable&&(path==='/about/'||isGuideIndexable(site,path));
+const breadcrumb=indexable?JSON.stringify(breadcrumbSchema(site.url,crumbs)).replace(/</g,'\\u003c'):null;
 const metaTitle=title+' | '+SITE_NAME;
 const extra=canonical?'<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'">':'';
 const image=site.url?new URL('/ogp.png',site.url).href:null;

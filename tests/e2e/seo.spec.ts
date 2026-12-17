@@ -33,7 +33,7 @@ test('editorial guides expose useful HTML without JavaScript and remain noindex 
     const p = await c.newPage();
     await p.goto('/guides/');
     await p.getByRole('link', { name: '学生向けハッカソンの探し方', exact: true }).click();
-    await expect(p.getByRole('heading', { name: '応募する前に比較する項目' })).toBeVisible();
+    await expect(p.getByRole('heading', { name: '応募要項で確認する7項目' })).toBeVisible();
     await expect(p.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, follow');
     await expect(p.getByRole('navigation', { name: 'パンくずリスト' })).toBeVisible();
   } finally {

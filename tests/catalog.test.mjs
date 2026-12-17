@@ -734,6 +734,26 @@ test('category pages show their explanation, with a guide link, only when unfilt
   }
 });
 
+test('guide routes enter the runtime sitemap only with the explicit indexing flag', async () => {
+  const { db, sqlite } = database();
+  try {
+    const enabled = { ...envFor(db), PUBLIC_GUIDES_INDEXABLE: 'true' };
+    const sitemap = await (
+      await sitemapResponse(req('/sitemap.xml'), enabled, () => Response.error())
+    ).text();
+    assert.ok(sitemap.includes('https://community.example.net/guides/'));
+    assert.ok(sitemap.includes('https://community.example.net/guides/student-support/'));
+
+    const disabled = { ...enabled, PUBLIC_GUIDES_INDEXABLE: 'false' };
+    const hidden = await (
+      await sitemapResponse(req('/sitemap.xml'), disabled, () => Response.error())
+    ).text();
+    assert.ok(!hidden.includes('/guides/'));
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('publication requires explicit listing permission, exact version review and reviewer identity', async () => {
   const { db, sqlite } = database();
   try {

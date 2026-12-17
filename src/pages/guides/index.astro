@@ -2,4 +2,25 @@
 import GuideLayout from '../../layouts/GuideLayout.astro';
 import {guides,guidePath} from '../../../shared/site/editorial.mjs';
 ---
-<GuideLayout title="技術イベントの探し方・参加ガイド一覧" description="IT勉強会、カンファレンス、ハッカソン、学生支援など、参加目的に合わせて公式情報を探す方法を、複数のガイドにまとめています。" path="/guides/"><section><h2>目的別のガイド</h2>{guides.map(g=><article><h3><a href={guidePath(g.slug)}>{g.title}</a></h3><p>{g.summary}</p></article>)}</section><section><h2>情報の使い方</h2><p>これらは探し方と比較の手順を示すガイドです。現在募集中であることや参加資格を保証するものではありません。実際の申し込みは公式募集ページで確認してください。</p></section></GuideLayout>
+<GuideLayout title="技術イベントの探し方・参加ガイド一覧" description="IT勉強会、カンファレンス、ハッカソン、学生支援やDiscordでの情報収集まで、技術イベントを探して参加する手順を目的別にまとめました。" path="/guides/">
+  <p>技術イベントを見つけたら、開催日や参加費、対象者を主催者の公式情報で確かめてから申し込みましょう。このページでは、イベント探しから初参加までの具体的な確認方法を案内します。</p>
+  <section>
+    <h2>知りたいことからガイドを選ぶ</h2>
+    {guides.map(g=><article><h3><a href={guidePath(g.slug)}>{g.title}</a></h3><p>{g.summary}</p></article>)}
+  </section>
+  <section>
+    <h2>イベント情報を確認する基本手順</h2>
+    <ol>
+      <li>勉強会、カンファレンス、ハッカソンなど参加目的を決める。</li>
+      <li>募集サイトや主催者の告知から候補を見つける。</li>
+      <li>公式募集ページで日時、場所、料金、応募資格、締切を確認する。</li>
+      <li>不明な条件や支援の対象は主催者に確認し、推測で補わない。</li>
+      <li>申し込み後も公式ページや主催者からの連絡を確認する。</li>
+    </ol>
+  </section>
+  <section>
+    <h2>このガイドの情報について</h2>
+    <p>ガイドはイベントの探し方と比較方法を説明するもので、募集中のイベント一覧ではありません。開催情報や参加資格、支援制度は変更されることがあるため、実際の申し込みは主催者の公式案内を優先してください。記載のない条件は、利用できないとも利用できるとも判断できません。</p>
+    <p>イベントを継続的に見つける方法は<a href="/guides/discord-event-discovery/">Discordで技術イベント情報を集めるガイド</a>、共有コミュニティの概要は<a href="/">イベント共有鯖の紹介</a>をご覧ください。</p>
+  </section>
+</GuideLayout>

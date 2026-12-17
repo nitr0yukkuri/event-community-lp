@@ -5,7 +5,7 @@ import { siteConfig, SITE_NAME, TITLE, DESCRIPTION, websiteSchema, discordInvite
 
 const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
 const invite = discordInviteUrl(code);
-const seo = siteConfig(import.meta.env.PUBLIC_SITE_URL, import.meta.env.PUBLIC_INDEXABLE, code);
+const seo = siteConfig(import.meta.env.PUBLIC_SITE_URL, import.meta.env.PUBLIC_INDEXABLE, code, import.meta.env.PUBLIC_GUIDES_INDEXABLE);
 const schemaJson = seo.indexable ? JSON.stringify(websiteSchema(seo.url)).replaceAll('<', '\\u003c') : '';
 const socialImage = seo.url ? new URL('/ogp.png', seo.url).href : null;
 const catalogEnabled = import.meta.env.PUBLIC_CATALOG_ENABLED === 'true';
@@ -73,7 +73,7 @@ const indexable = seo.indexable;
     </section>
   </main>
 
-  <footer class="site-footer"><span>イベント共有鯖</span><div><a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
+  <footer class="site-footer"><span>イベント共有鯖</span><div>{seo.guidesIndexable && <a href="/guides/">イベントの探し方・参加ガイド</a>}<a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
   {catalogEnabled && <script>import '../scripts/catalog-preview';</script>}
 </body>
 </html>

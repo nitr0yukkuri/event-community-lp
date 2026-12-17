@@ -7,7 +7,7 @@ Deploy the static Astro LP first to the existing `event-community-lp` Worker. Th
 Workers Builds settings:
 - Production branch: `main`; root directory: `/`
 - Build command: `npm run build`; deploy command: `npx wrangler deploy`
-- Build variables: `NODE_VERSION=22`, a verified `PUBLIC_DISCORD_INVITE_CODE`, `PUBLIC_INDEXABLE=false`, `PUBLIC_CATALOG_ENABLED=false`. Production analytics variables are optional and documented below.
+- Build variables: `NODE_VERSION=22`, a verified `PUBLIC_DISCORD_INVITE_CODE`, `PUBLIC_INDEXABLE=false`, `PUBLIC_GUIDES_INDEXABLE=false`, `PUBLIC_CATALOG_ENABLED=false`. Production analytics variables are optional and documented below.
 - Do not enable indexing until the actual HTTPS origin is verified. Keep the catalog disabled until its Worker routes, D1 and release gates are ready.
 
 Production includes checked-in WebGPU WASM built from graphics/ using Rust 1.100.1 and wasm-pack 0.15.1. CI rebuilds the files and fails if they differ from the committed assets. When changing graphics sources, regenerate the four public/wasm/graphics files with the pinned toolchain and commit them. WebGPU requires a compatible browser and device; the page retains its static fallback.
@@ -30,7 +30,7 @@ The member-count refresher is a separate scheduled Worker. Bind its `MEMBERS_KV`
 `functions/` retains thin Cloudflare Pages adapters for compatibility. They are not the production deployment target. `npm run check:pages-compat` only checks that the adapters compile; `npm run test:d1` exercises dynamic HTTP routes through the Site Worker and its Static Assets binding. Do not create a Pages production deployment for this project.
 
 ## Search launch gate
-- Set `PUBLIC_SITE_URL` to the actual HTTPS origin (no path/query). Set `PUBLIC_INDEXABLE=true` only for the verified production deployment with a valid invite; leave false in Wrangler previews and staging. Without these settings the HTML is noindex, and sitemap is empty. Check actual production HTTP headers and HTML after deployment. Redirect alternate production hostnames to the canonical host if applicable.
+- Set `PUBLIC_SITE_URL` to the actual HTTPS origin (no path/query). Set `PUBLIC_INDEXABLE=true` only for the verified production deployment with a valid invite; leave false in Wrangler previews and staging. Without these settings the HTML is noindex, and sitemap is empty. `PUBLIC_GUIDES_INDEXABLE` defaults to false; set it to true only after editorial review of every allowlisted guide. It takes effect only when `PUBLIC_INDEXABLE=true` and the invite is valid. Keep the build-time value aligned with the Site Worker runtime value so static and dynamic sitemaps agree. Check actual production HTTP headers and HTML after deployment. Redirect alternate production hostnames to the canonical host if applicable.
 - Validate /robots.txt, /sitemap.xml, /404.html behavior, WebSite JSON-LD, and submit sitemap in Google Search Console after verifying ownership. See docs/seo.md.
 
 ## Analytics and Search Console
@@ -48,7 +48,7 @@ The analytics code is disabled when its IDs are empty. GA4 also requires an expl
 The current repository has no production origin or analytics property IDs configured, so these integrations remain inactive until those values and the Search Console property are supplied.
 
 ## Publisher (optional)
-Follow [Publisher](publisher.md). Static Astro builds do not require `EVENTS_DB`. Enable catalog navigation at build with `PUBLIC_CATALOG_ENABLED=true` only after the Site Worker runtime `CATALOG_ENABLED` flag and D1 binding are verified in staging. Configure `PUBLIC_SITE_URL`, `PUBLIC_INDEXABLE` and `PUBLIC_DISCORD_INVITE_CODE` as build and runtime variables. Keep preview, staging and production bindings separate. No public site HTTP endpoint can write events.
+Follow [Publisher](publisher.md). Static Astro builds do not require `EVENTS_DB`. Enable catalog navigation at build with `PUBLIC_CATALOG_ENABLED=true` only after the Site Worker runtime `CATALOG_ENABLED` flag and D1 binding are verified in staging. Configure `PUBLIC_SITE_URL`, `PUBLIC_INDEXABLE`, `PUBLIC_GUIDES_INDEXABLE` and `PUBLIC_DISCORD_INVITE_CODE` as build and runtime variables. Keep preview, staging and production bindings separate. No public site HTTP endpoint can write events.
 
 ## Required production abuse controls (not deployed)
 Before enabling catalog, configure Cloudflare zone WAF/rate limiting for dynamic event/category/API/feed/sitemap routes, inspect default pages.dev and preview access paths, and test that alternate hosts cannot bypass controls. Bound request rates according to measured D1 rows read, not only HTTP request count. Review verified crawler behavior and quota alerts; do not add an in-memory limiter that resets per isolate or promise that a WAF rule is deployed. Keep catalog off until production controls and recovery have been verified. https://developers.cloudflare.com/waf/rate-limiting-rules/

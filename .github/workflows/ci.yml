@@ -16,6 +16,7 @@ jobs:
     env:
       PUBLIC_DISCORD_INVITE_CODE: test-invite
       PUBLIC_INDEXABLE: 'false'
+      PUBLIC_GUIDES_INDEXABLE: 'false'
       PUBLIC_CATALOG_ENABLED: 'true'
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +52,7 @@ jobs:
           npm run test:e2e
       - name: Production-config build (synthetic URL; never deployed)
         run: |
-          PUBLIC_SITE_URL=https://community.example.net PUBLIC_INDEXABLE=true npm run build
+          PUBLIC_SITE_URL=https://community.example.net PUBLIC_INDEXABLE=true PUBLIC_GUIDES_INDEXABLE=true npm run build
           node scripts/check-production-seo.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
