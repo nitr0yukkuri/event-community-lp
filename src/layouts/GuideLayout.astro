@@ -12,6 +12,8 @@ const breadcrumb=site.indexable?JSON.stringify(breadcrumbSchema(site.url,crumbs)
 const metaTitle=title+' | '+SITE_NAME;
 const extra=canonical?'<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'">':'';
 const image=site.url?new URL('/ogp.png',site.url).href:null;
+const attr=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const twitterText='<meta name="twitter:title" content="'+attr(metaTitle)+'"><meta name="twitter:description" content="'+attr(description)+'">';
 const social=image?'<meta property="og:image" content="'+image+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+image+'">':'';
 const invite=discordInviteUrl(code);
 const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
@@ -33,7 +35,7 @@ const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/stud
   <meta property="og:site_name" content={SITE_NAME}>
   <meta property="og:locale" content="ja_JP">
   <SiteAnalytics />
-  <Fragment set:html={extra + social} />
+  <Fragment set:html={extra + twitterText + social} />
   {breadcrumb && <script type="application/ld+json" set:html={breadcrumb} /> }
 </head>
 <body>
