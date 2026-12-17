@@ -713,6 +713,27 @@ test('category pages and sitemap share explicit editorial index gates', async ()
   }
 });
 
+test('category pages show their explanation, with a guide link, only when unfiltered', async () => {
+  const { db, sqlite } = database();
+  try {
+    const env = envFor(db);
+    const plain = await (
+      await listPage(req('/conferences/'), env, { category: 'conference' })
+    ).text();
+    assert.ok(plain.includes('class="editorial-note"'));
+    assert.ok(plain.includes('技術カンファレンスの選び方'));
+    assert.ok(plain.includes('href="/guides/first-conference/"'));
+    const filtered = await (
+      await listPage(req('/conferences/?q=rust'), env, { category: 'conference' })
+    ).text();
+    assert.ok(!filtered.includes('class="editorial-note"'));
+    const all = await (await listPage(req('/events/'), env, {})).text();
+    assert.ok(all.includes('技術イベントを探すときの確認ポイント'));
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('publication requires explicit listing permission, exact version review and reviewer identity', async () => {
   const { db, sqlite } = database();
   try {
