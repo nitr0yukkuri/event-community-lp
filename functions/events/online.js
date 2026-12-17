@@ -1,2 +1,2 @@
-import {listPage} from '../../shared/site/catalog-web.mjs';
-export const onRequestGet=({request,env})=>listPage(request,env,{format:'online'});
+import { listPage } from '../../shared/site/catalog-web.mjs';
+export const onRequestGet = ({ request, env }) => listPage(request, env, { format: 'online' });
