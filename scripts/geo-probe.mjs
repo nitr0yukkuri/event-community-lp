@@ -64,7 +64,10 @@ try {
       ? 'not-listed'
       : 'complete';
   if (missingGuides.length)
-    record('/sitemap.xml guide coverage', missingGuides.map((path) => 'missing: ' + path));
+    record(
+      '/sitemap.xml guide coverage',
+      missingGuides.map((path) => 'missing: ' + path),
+    );
   dynamic = dynamicSitemapPaths(a.paths, staticRoutes, guideRoutes);
 } catch (e) {
   record('/sitemap.xml', [e.message]);
