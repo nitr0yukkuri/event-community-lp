@@ -5,7 +5,16 @@ import globals from 'globals';
 // that the existing code base deliberately violates (empty catch blocks) are not enabled.
 export default [
   {
-    ignores: ['dist/**', '**/node_modules/**', '.astro/**', '**/.wrangler/**', '**/*.ts', 'test-results/**', 'public/wasm/**', 'shared/mcp/skill-files.mjs'],
+    ignores: [
+      'dist/**',
+      '**/node_modules/**',
+      '.astro/**',
+      '**/.wrangler/**',
+      '**/*.ts',
+      'test-results/**',
+      'public/wasm/**',
+      'shared/mcp/skill-files.mjs',
+    ],
   },
   js.configs.recommended,
   {
@@ -21,7 +30,10 @@ export default [
       'no-control-regex': 'off',
       'no-useless-escape': 'off',
       'no-useless-assignment': 'off',
-      'no-unused-vars': ['error', { caughtErrors: 'none', ignoreRestSiblings: true, args: 'after-used' }],
+      'no-unused-vars': [
+        'error',
+        { caughtErrors: 'none', ignoreRestSiblings: true, args: 'after-used' },
+      ],
     },
   },
   {

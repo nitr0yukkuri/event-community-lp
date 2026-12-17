@@ -1,19 +1,38 @@
 const target = document.querySelector('#latest-events');
 const status = document.querySelector('#latest-status');
-const categories: Record<string, string> = {conference: 'カンファレンス', hackathon: 'ハッカソン', meetup: '勉強会・LT', other: 'その他'};
-const formats: Record<string, string> = {online: 'オンライン', offline: '現地開催', hybrid: 'ハイブリッド'};
-const registrations: Record<string, string> = {open: '募集あり（公式確認時点）', closed: '募集終了・受付対象外', unknown: '募集状況未確認'};
+const categories: Record<string, string> = {
+  conference: 'カンファレンス',
+  hackathon: 'ハッカソン',
+  meetup: '勉強会・LT',
+  other: 'その他',
+};
+const formats: Record<string, string> = {
+  online: 'オンライン',
+  offline: '現地開催',
+  hybrid: 'ハイブリッド',
+};
+const registrations: Record<string, string> = {
+  open: '募集あり（公式確認時点）',
+  closed: '募集終了・受付対象外',
+  unknown: '募集状況未確認',
+};
 
 if (target && status) {
   const load = async () => {
     try {
-      const response = await fetch('/api/events/summary', {signal: AbortSignal.timeout(5000)});
+      const response = await fetch('/api/events/summary', { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw Error('unavailable');
       const data = await response.json();
       if (!Array.isArray(data.latest)) throw Error('invalid');
       const nodes: HTMLElement[] = [];
       for (const event of data.latest.slice(0, 6)) {
-        if (!event || typeof event.name !== 'string' || typeof event.slug !== 'string' || !/^event-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(event.slug)) continue;
+        if (
+          !event ||
+          typeof event.name !== 'string' ||
+          typeof event.slug !== 'string' ||
+          !/^event-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(event.slug)
+        )
+          continue;
         const row = document.createElement('a');
         row.className = 'event-row';
         row.href = '/events/' + event.slug + '/';
@@ -22,10 +41,31 @@ if (target && status) {
         title.textContent = event.name;
         const meta = document.createElement('span');
         meta.className = 'event-meta';
-        const match = typeof event.start === 'string' ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(event.start) : null;
-        const when = match ? match[1] + '年' + Number(match[2]) + '月' + Number(match[3]) + '日 ' + match[4] : '日程未確認';
-        const freshness = event.event_recheck_required || event.scholarship_recheck_required ? '公式情報を再確認' : event.stale ? '公式情報の確認から時間が経過' : null;
-        meta.textContent = [when, categories[event.category], formats[event.format] ?? '開催形式未確認', event.location, event.fee_kind === 'free' ? '無料' : event.fee_kind === 'paid' ? '有料' : '参加費未確認', event.support === 'yes' ? '学生支援あり' : null, registrations[event.registration_state] ?? '募集状況未確認', freshness].filter(Boolean).join(' · ');
+        const match =
+          typeof event.start === 'string'
+            ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(event.start)
+            : null;
+        const when = match
+          ? match[1] + '年' + Number(match[2]) + '月' + Number(match[3]) + '日 ' + match[4]
+          : '日程未確認';
+        const freshness =
+          event.event_recheck_required || event.scholarship_recheck_required
+            ? '公式情報を再確認'
+            : event.stale
+              ? '公式情報の確認から時間が経過'
+              : null;
+        meta.textContent = [
+          when,
+          categories[event.category],
+          formats[event.format] ?? '開催形式未確認',
+          event.location,
+          event.fee_kind === 'free' ? '無料' : event.fee_kind === 'paid' ? '有料' : '参加費未確認',
+          event.support === 'yes' ? '学生支援あり' : null,
+          registrations[event.registration_state] ?? '募集状況未確認',
+          freshness,
+        ]
+          .filter(Boolean)
+          .join(' · ');
         row.append(title, meta);
         nodes.push(row);
       }

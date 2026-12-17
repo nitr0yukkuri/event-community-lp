@@ -1,166 +1,607 @@
 // Real local D1 binding via Wrangler/workerd, no production access or Discord.
 import assert from 'node:assert/strict';
-import {execFileSync,spawn} from 'node:child_process';
-import {createServer} from 'node:net';
-import {setTimeout as sleep} from 'node:timers/promises';
-import {mkdtemp,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
-import {getPlatformProxy} from 'wrangler';
-import {discovery} from '../shared/discovery/candidates.mjs';
-import {processOne} from '../shared/discovery/extract.mjs';
-import {handleCommunityShare} from '../workers/community-ingress/index.mjs';
-import {feed} from '../shared/site/catalog-feeds.mjs';
-import {evidenceKeys} from '../shared/catalog/review.mjs';
-import {catalog} from '../shared/catalog/repository.mjs';
-import {handleEditor} from '../workers/editor/index.mjs';
-import {handleMcp,executeTool} from '../shared/mcp/server.mjs';
-import {listPage,detailPage,listApi,sitemapResponse} from '../shared/site/catalog-web.mjs';
-const persist=await mkdtemp(join(tmpdir(),'event-catalog-d1-'));
-const configPath=resolve('workers/discovery/wrangler.example.toml');
-let proxy,server;
-async function freePort(){const listener=createServer();await new Promise((resolve,reject)=>{listener.once('error',reject);listener.listen(0,'127.0.0.1',resolve);});const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));return port;}
-async function stopServer(){if(!server||server.exitCode!==null)return;try{if(process.platform==='win32')server.kill();else process.kill(-server.pid,'SIGTERM');}catch{}for(let i=0;i<30&&server.exitCode===null;i++)await sleep(100);if(server.exitCode===null){try{if(process.platform==='win32')server.kill('SIGKILL');else process.kill(-server.pid,'SIGKILL');}catch{}}}
-try{
- execFileSync(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'d1','migrations','apply','EVENTS_DB','--local','--persist-to',persist,'--config',configPath],{stdio:'inherit',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
- proxy=await getPlatformProxy({configPath,persist:{path:join(persist,'v3')}});
- const db=proxy.env.EVENTS_DB;
- const policy=JSON.stringify([{origin:'https://events.example.net',pathPrefix:'/conference'}]);
- const service=discovery(db,{enabled:true,policy});
- const url='https://events.example.net/conference';
- // Exercise the actual authenticated receiver against local D1. The request is
- // synthetic: no Discord, official website, or production service is contacted.
- const shareEnv={EVENTS_DB:db,SHARE_ENABLED:'true',SHARE_ORIGIN:'https://share.example.net',SHARE_GUILD_ID:'123456789012345678',SHARE_CHANNEL_IDS:'123456789012345679',SHARE_TOKEN:'x'.repeat(43),SHARE_RATE_LIMIT:{limit:async()=>({success:true})},SOURCE_RULES:policy};
- const payload={guild_id:shareEnv.SHARE_GUILD_ID,channel_id:shareEnv.SHARE_CHANNEL_IDS,url};
- const post=(data=payload,auth=shareEnv.SHARE_TOKEN,settings=shareEnv)=>handleCommunityShare(new Request(shareEnv.SHARE_ORIGIN+'/share',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify(data)}),settings);
- assert.equal((await post(payload,'y'.repeat(43))).status,401);
- assert.equal((await post({...payload,channel_id:'123456789012345680'})).status,403);
- assert.equal((await post({...payload,message:'not retained'})).status,403);
- assert.equal((await post(payload,shareEnv.SHARE_TOKEN,{...shareEnv,SHARE_RATE_LIMIT:{limit:async()=>({success:false})}})).status,429);
- assert.equal((await post(payload,shareEnv.SHARE_TOKEN,{...shareEnv,SHARE_RATE_LIMIT:{limit:async()=>{throw Error('unavailable');}}})).status,503);
- assert.equal((await post(payload,shareEnv.SHARE_TOKEN,{...shareEnv,SHARE_ENABLED:'false'})).status,404);
- assert.equal((await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first()).n,0);
- assert.equal((await db.prepare('SELECT count(*) AS n FROM discovery_candidates').bind().first()).n,0);
- assert.deepEqual(await (await post()).json(),{accepted:true,duplicate:false});
- assert.deepEqual(await (await post({...payload,url:url+'?utm_source=test'})).json(),{accepted:true,duplicate:true});
- assert.equal((await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first()).n,1);
- const shareRow=await db.prepare('SELECT * FROM community_shared_urls').bind().first();
- assert.deepEqual(Object.keys(shareRow).sort(),['canonical_url','first_shared_at']);
- assert.equal(shareRow.canonical_url,url);
- assert.equal((await db.prepare('SELECT count(*) AS n FROM discovery_candidates').bind().first()).n,1);
- const a=await service.enqueue(url),b=await service.enqueue(url+'?utm_source=test');
- assert.equal(a.id,b.id);
- const outcome=await processOne(service,{policy,request:async()=>new Response('{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',{headers:{'Content-Type':'application/json'}})});
- assert.equal(outcome.status,'review');
- const [review]=await service.review();
- const event={name:'Go Conference',url,start:'2090-01-20T10:00+09:00',end:'2090-01-20T18:00+09:00',category:'conference',format:'online',address_country:'JP',description:'Synthetic integration fixture',tags:['go'],public_access:'yes',listing_permission:'yes',technical_relevance:'yes',source_checked_at:'2025-01-01T10:00+09:00'};
- const actorId='123456789012345678';let i=0;
- const context=()=>({actorId,capabilities:['catalog:review','catalog:approve','catalog:unpublish'],operationId:String(223456789012345678n+BigInt(++i))});
- const promoted=await service.promote(a.id,review.version,event,context());
- const markShared=async url=>db.prepare('INSERT OR IGNORE INTO community_shared_urls VALUES(?,?)').bind(url,new Date().toISOString()).run();
- const c=catalog(db),env={EVENTS_DB:db,CATALOG_ENABLED:'true',PUBLIC_SITE_URL:'https://community.example.net/',PUBLIC_INDEXABLE:'true',PUBLIC_DISCORD_INVITE_CODE:'test-invite'};
- const limiter={limit:async()=>({success:true})};
- const mcpEnv={...env,MCP_ENABLED:'true',MCP_DAILY_TOOL_LIMIT:'100',MCP_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:204})})},MCP_RELEASE_APPROVED:'true',MCP_PUBLIC_ORIGIN:'https://mcp.example.net',MCP_RATE_LIMIT:limiter,MCP_CLIENT_LIMIT:limiter};
- async function mcpSearch(){const r=await handleMcp(new Request('https://mcp.example.net/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_events',arguments:{tag:'go'}}})}),mcpEnv);assert.equal(r.status,200);const raw=await r.text();const value=r.headers.get('Content-Type')?.includes('text/event-stream')?JSON.parse(raw.split(/\r?\n/).find(x=>x.startsWith('data:')).slice(5)):JSON.parse(raw);return value.result.structuredContent.events;}
- assert.equal((await mcpSearch()).length,0);
- const req=path=>new Request('https://community.example.net'+path),path='/events/'+promoted.slug+'/';
- async function checkFeeds(present){
-  for(const type of ['rss','ics']){
-   const response=await feed(req('/events.'+(type==='rss'?'xml':'ics')),env,type);
-   assert.equal(response.status,200,type);
-   const body=await response.text();
-   if(present)assert.match(body,/Go Conference/);else assert.doesNotMatch(body,/Go Conference/);
+import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { getPlatformProxy } from 'wrangler';
+import { discovery } from '../shared/discovery/candidates.mjs';
+import { processOne } from '../shared/discovery/extract.mjs';
+import { handleCommunityShare } from '../workers/community-ingress/index.mjs';
+import { feed } from '../shared/site/catalog-feeds.mjs';
+import { evidenceKeys } from '../shared/catalog/review.mjs';
+import { catalog } from '../shared/catalog/repository.mjs';
+import { handleEditor } from '../workers/editor/index.mjs';
+import { handleMcp, executeTool } from '../shared/mcp/server.mjs';
+import { listPage, detailPage, listApi, sitemapResponse } from '../shared/site/catalog-web.mjs';
+const persist = await mkdtemp(join(tmpdir(), 'event-catalog-d1-'));
+const configPath = resolve('workers/discovery/wrangler.example.toml');
+let proxy, server;
+async function freePort() {
+  const listener = createServer();
+  await new Promise((resolve, reject) => {
+    listener.once('error', reject);
+    listener.listen(0, '127.0.0.1', resolve);
+  });
+  const port = listener.address().port;
+  await new Promise((resolve) => listener.close(resolve));
+  return port;
+}
+async function stopServer() {
+  if (!server || server.exitCode !== null) return;
+  try {
+    if (process.platform === 'win32') server.kill();
+    else process.kill(-server.pid, 'SIGTERM');
+  } catch {}
+  for (let i = 0; i < 30 && server.exitCode === null; i++) await sleep(100);
+  if (server.exitCode === null) {
+    try {
+      if (process.platform === 'win32') server.kill('SIGKILL');
+      else process.kill(-server.pid, 'SIGKILL');
+    } catch {}
   }
- }
- assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
- assert.equal((await (await listApi(req('/api/events?tag=go'),env)).json()).events.length,0);
- await checkFeeds(false);
- const reviewCtx=context(),snapshot=(await c.preview(promoted.slug)).event;await c.confirmReview(promoted.slug,1,snapshot,reviewCtx,Object.fromEntries(evidenceKeys(snapshot).map(k=>[k,{url:snapshot.url,checked_at:snapshot.source_checked_at}])));
- await c.action('approve',promoted.slug,1,reviewCtx);
- assert.equal((await detailPage(req(path),env,promoted.slug)).status,200);
- assert.equal((await (await listApi(req('/api/events?tag=go'),env)).json()).events[0].slug,promoted.slug);
- await checkFeeds(true);
- assert.equal((await mcpSearch())[0].slug,promoted.slug);
- assert.match(await (await listPage(req('/events/?tag=go'),env)).text(),/Go Conference/);
- assert.ok((await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
- await c.action('unpublish',promoted.slug,1,context());
- assert.equal((await detailPage(req(path),env,promoted.slug)).status,404);
- assert.equal((await (await listApi(req('/api/events?tag=go'),env)).json()).events.length,0);
- await checkFeeds(false);
- assert.ok(!(await (await sitemapResponse(req('/sitemap.xml'),env,()=>Response.error())).text()).includes(path));
- assert.equal((await mcpSearch()).length,0);
- // Exercise program-level lodging filters using the actual local D1 binding.
- const stayUrl=url+'/lodging',supportUrl=url+'/support',programUrl=url+'/support/stay';
- const stayEvent={...event,url:stayUrl,name:'Lodging integration',support:'yes',support_url:supportUrl,scholarship_programs:[{id:'stay',name:'Stay',url:programUrl,travel_support:'yes',lodging_support:'yes',deadline:'2089-12-20T23:59+09:00'}]};
- await markShared(stayUrl);const stay=await c.add(stayEvent,context());
- assert.equal((await c.list({lodgingSupport:true})).length,0);
- const stayCtx=context(),staySnapshot=(await c.preview(stay.slug)).event;
- const staySources=Object.fromEntries(evidenceKeys(staySnapshot).map(k=>[k,{url:k.startsWith('scholarship_programs.')?programUrl:k.startsWith('support')?supportUrl:stayUrl,checked_at:staySnapshot.source_checked_at}]));
- await c.confirmReview(stay.slug,1,staySnapshot,stayCtx,staySources);await c.action('approve',stay.slug,1,stayCtx);
- const stayResult=await executeTool('search_scholarships',{lodgingSupport:true,travelSupport:true,support:'deadline_future'},db,'https://community.example.net');
- assert.deepEqual(stayResult.structuredContent.events.map(x=>x.slug),[stay.slug]);
- assert.deepEqual(stayResult.structuredContent.events[0].matching_scholarship_ids,['stay']);
- await c.action('unpublish',stay.slug,1,context());assert.equal((await c.list({lodgingSupport:true})).length,0);
- console.log('Local workerd D1 migrations, candidate promotion, approval, public search, SDK MCP and unpublish passed.');
- // Exercise the deployed Site Worker route path, not only direct handler calls, on the same
- // disposable state. No remote binding or account credentials are used.
- await markShared(url+'/visible');
- const visible=await c.add({...event,name:'Visible integration event',url:url+'/visible'},context());
- const vctx=context(),v=(await c.preview(visible.slug)).event;
- await c.confirmReview(visible.slug,1,v,vctx,Object.fromEntries(evidenceKeys(v).map(k=>[k,{url:v.url,checked_at:v.source_checked_at}])));
- await c.action('approve',visible.slug,1,vctx);
- const editorToken='test_'.padEnd(43,'a'),editorEnv={EVENTS_DB:db,EDITOR_ENABLED:'true',EDITOR_ORIGIN:'https://editor.example.net',EDITOR_ACTOR_ID:'local-operator',EDITOR_TOKEN:editorToken,EDITOR_RATE_LIMIT:limiter};
- const editorCall=async body=>{const res=await handleEditor(new Request('https://editor.example.net/editor',{method:'POST',headers:{Authorization:'Bearer '+editorToken,'Content-Type':'application/json'},body:JSON.stringify(body)}),editorEnv);assert.equal(res.status,200);return (await res.json()).result;};
- const draft=await editorCall({action:'add',operationId:'editor-add',event:{...event,url:url+'/editor-test',name:'Editor integration'}});
- const ep=await editorCall({action:'preview',slug:draft.slug});assert.equal(await c.get(draft.slug),null);
- await editorCall({action:'confirm',operationId:'editor-confirm',slug:draft.slug,version:1,event:ep.event,sources:Object.fromEntries(evidenceKeys(ep.event).map(k=>[k,{url:ep.event.url,checked_at:ep.event.source_checked_at}]))});
- await editorCall({action:'approve',operationId:'editor-approve',slug:draft.slug,version:1});assert.equal((await c.get(draft.slug)).name,'Editor integration');
- await editorCall({action:'unpublish',operationId:'editor-stop',slug:draft.slug});assert.equal(await c.get(draft.slug),null);
- console.log('Private editor with real local D1: draft, exact review, approval and stop passed.');
- await proxy.dispose();proxy=undefined;
- const port=await freePort(),origin='http://127.0.0.1:'+port;
- let logs='',spawnError;
- server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--config',resolve('workers/site/wrangler.example.jsonc'),'--ip','127.0.0.1','--port',String(port),'--persist-to',persist,'--var','CATALOG_ENABLED:true','--var','NATURAL_SEARCH_ENABLED:true','--var','PUBLIC_SITE_URL:https://community.example.net/','--var','PUBLIC_INDEXABLE:false','--var','PUBLIC_DISCORD_INVITE_CODE:test-invite'],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
- server.on('error',e=>{spawnError=e;});for(const pipe of [server.stdout,server.stderr])pipe.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-12000);});
- try{
-  let response;
-  for(let i=0;i<120;i++){
-   if(spawnError||server.exitCode!==null)throw Error('Site Worker dev exited');
-   try{response=await fetch(origin+'/api/events/summary',{signal:AbortSignal.timeout(1000)});break;}catch{await sleep(250);}
+}
+try {
+  execFileSync(
+    process.execPath,
+    [
+      resolve('node_modules/wrangler/bin/wrangler.js'),
+      'd1',
+      'migrations',
+      'apply',
+      'EVENTS_DB',
+      '--local',
+      '--persist-to',
+      persist,
+      '--config',
+      configPath,
+    ],
+    { stdio: 'inherit', env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' } },
+  );
+  proxy = await getPlatformProxy({ configPath, persist: { path: join(persist, 'v3') } });
+  const db = proxy.env.EVENTS_DB;
+  const policy = JSON.stringify([
+    { origin: 'https://events.example.net', pathPrefix: '/conference' },
+  ]);
+  const service = discovery(db, { enabled: true, policy });
+  const url = 'https://events.example.net/conference';
+  // Exercise the actual authenticated receiver against local D1. The request is
+  // synthetic: no Discord, official website, or production service is contacted.
+  const shareEnv = {
+    EVENTS_DB: db,
+    SHARE_ENABLED: 'true',
+    SHARE_ORIGIN: 'https://share.example.net',
+    SHARE_GUILD_ID: '123456789012345678',
+    SHARE_CHANNEL_IDS: '123456789012345679',
+    SHARE_TOKEN: 'x'.repeat(43),
+    SHARE_RATE_LIMIT: { limit: async () => ({ success: true }) },
+    SOURCE_RULES: policy,
+  };
+  const payload = {
+    guild_id: shareEnv.SHARE_GUILD_ID,
+    channel_id: shareEnv.SHARE_CHANNEL_IDS,
+    url,
+  };
+  const post = (data = payload, auth = shareEnv.SHARE_TOKEN, settings = shareEnv) =>
+    handleCommunityShare(
+      new Request(shareEnv.SHARE_ORIGIN + '/share', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      }),
+      settings,
+    );
+  assert.equal((await post(payload, 'y'.repeat(43))).status, 401);
+  assert.equal((await post({ ...payload, channel_id: '123456789012345680' })).status, 403);
+  assert.equal((await post({ ...payload, message: 'not retained' })).status, 403);
+  assert.equal(
+    (
+      await post(payload, shareEnv.SHARE_TOKEN, {
+        ...shareEnv,
+        SHARE_RATE_LIMIT: { limit: async () => ({ success: false }) },
+      })
+    ).status,
+    429,
+  );
+  assert.equal(
+    (
+      await post(payload, shareEnv.SHARE_TOKEN, {
+        ...shareEnv,
+        SHARE_RATE_LIMIT: {
+          limit: async () => {
+            throw Error('unavailable');
+          },
+        },
+      })
+    ).status,
+    503,
+  );
+  assert.equal(
+    (await post(payload, shareEnv.SHARE_TOKEN, { ...shareEnv, SHARE_ENABLED: 'false' })).status,
+    404,
+  );
+  assert.equal(
+    (await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first()).n,
+    0,
+  );
+  assert.equal(
+    (await db.prepare('SELECT count(*) AS n FROM discovery_candidates').bind().first()).n,
+    0,
+  );
+  assert.deepEqual(await (await post()).json(), { accepted: true, duplicate: false });
+  assert.deepEqual(await (await post({ ...payload, url: url + '?utm_source=test' })).json(), {
+    accepted: true,
+    duplicate: true,
+  });
+  assert.equal(
+    (await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first()).n,
+    1,
+  );
+  const shareRow = await db.prepare('SELECT * FROM community_shared_urls').bind().first();
+  assert.deepEqual(Object.keys(shareRow).sort(), ['canonical_url', 'first_shared_at']);
+  assert.equal(shareRow.canonical_url, url);
+  assert.equal(
+    (await db.prepare('SELECT count(*) AS n FROM discovery_candidates').bind().first()).n,
+    1,
+  );
+  const a = await service.enqueue(url),
+    b = await service.enqueue(url + '?utm_source=test');
+  assert.equal(a.id, b.id);
+  const outcome = await processOne(service, {
+    policy,
+    request: async () =>
+      new Response(
+        '{"@type":"Event","name":"Go Conference","startDate":"2090-01-20T10:00+09:00"}',
+        { headers: { 'Content-Type': 'application/json' } },
+      ),
+  });
+  assert.equal(outcome.status, 'review');
+  const [review] = await service.review();
+  const event = {
+    name: 'Go Conference',
+    url,
+    start: '2090-01-20T10:00+09:00',
+    end: '2090-01-20T18:00+09:00',
+    category: 'conference',
+    format: 'online',
+    address_country: 'JP',
+    description: 'Synthetic integration fixture',
+    tags: ['go'],
+    public_access: 'yes',
+    listing_permission: 'yes',
+    technical_relevance: 'yes',
+    source_checked_at: '2025-01-01T10:00+09:00',
+  };
+  const actorId = '123456789012345678';
+  let i = 0;
+  const context = () => ({
+    actorId,
+    capabilities: ['catalog:review', 'catalog:approve', 'catalog:unpublish'],
+    operationId: String(223456789012345678n + BigInt(++i)),
+  });
+  const promoted = await service.promote(a.id, review.version, event, context());
+  const markShared = async (url) =>
+    db
+      .prepare('INSERT OR IGNORE INTO community_shared_urls VALUES(?,?)')
+      .bind(url, new Date().toISOString())
+      .run();
+  const c = catalog(db),
+    env = {
+      EVENTS_DB: db,
+      CATALOG_ENABLED: 'true',
+      PUBLIC_SITE_URL: 'https://community.example.net/',
+      PUBLIC_INDEXABLE: 'true',
+      PUBLIC_DISCORD_INVITE_CODE: 'test-invite',
+    };
+  const limiter = { limit: async () => ({ success: true }) };
+  const mcpEnv = {
+    ...env,
+    MCP_ENABLED: 'true',
+    MCP_DAILY_TOOL_LIMIT: '100',
+    MCP_BUDGET: {
+      idFromName: () => 1,
+      get: () => ({ fetch: async () => new Response(null, { status: 204 }) }),
+    },
+    MCP_RELEASE_APPROVED: 'true',
+    MCP_PUBLIC_ORIGIN: 'https://mcp.example.net',
+    MCP_RATE_LIMIT: limiter,
+    MCP_CLIENT_LIMIT: limiter,
+  };
+  async function mcpSearch() {
+    const r = await handleMcp(
+      new Request('https://mcp.example.net/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          'MCP-Protocol-Version': '2025-11-25',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'search_events', arguments: { tag: 'go' } },
+        }),
+      }),
+      mcpEnv,
+    );
+    assert.equal(r.status, 200);
+    const raw = await r.text();
+    const value = r.headers.get('Content-Type')?.includes('text/event-stream')
+      ? JSON.parse(
+          raw
+            .split(/\r?\n/)
+            .find((x) => x.startsWith('data:'))
+            .slice(5),
+        )
+      : JSON.parse(raw);
+    return value.result.structuredContent.events;
   }
-  assert.ok(response,'Site Worker did not become ready');assert.equal(response.status,200);
-  const summary=await response.json();assert.equal(summary.counts.total,1);assert.equal(summary.latest[0].slug,visible.slug);
-  assert.equal((await fetch(origin+'/')).status,200);
-  const preview=await fetch(origin+'/events/ai/',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({query:'Goのカンファレンス'})});assert.equal(preview.status,200);assert.match(await preview.text(),/country=JP/);
-  const list=await fetch(origin+'/conferences/?tag=go');assert.equal(list.status,200);assert.match(await list.text(),/Visible integration event/);
-  assert.equal((await fetch(origin+'/events/'+visible.slug+'/')).status,200);
-  assert.equal((await fetch(origin+path)).status,404);
-  assert.equal((await fetch(origin+'/api/events/'+promoted.slug)).status,404);
-  assert.match(await (await fetch(origin+'/events.ics')).text(),/Visible integration event/);
-  assert.ok(!(await (await fetch(origin+'/sitemap.xml')).text()).includes('<loc>'));
-  console.log('Local Site Worker assets, D1 routes, catalog, feeds and preview noindex passed.');
- }catch(e){console.error(logs);throw e;}
+  assert.equal((await mcpSearch()).length, 0);
+  const req = (path) => new Request('https://community.example.net' + path),
+    path = '/events/' + promoted.slug + '/';
+  async function checkFeeds(present) {
+    for (const type of ['rss', 'ics']) {
+      const response = await feed(req('/events.' + (type === 'rss' ? 'xml' : 'ics')), env, type);
+      assert.equal(response.status, 200, type);
+      const body = await response.text();
+      if (present) assert.match(body, /Go Conference/);
+      else assert.doesNotMatch(body, /Go Conference/);
+    }
+  }
+  assert.equal((await detailPage(req(path), env, promoted.slug)).status, 404);
+  assert.equal((await (await listApi(req('/api/events?tag=go'), env)).json()).events.length, 0);
+  await checkFeeds(false);
+  const reviewCtx = context(),
+    snapshot = (await c.preview(promoted.slug)).event;
+  await c.confirmReview(
+    promoted.slug,
+    1,
+    snapshot,
+    reviewCtx,
+    Object.fromEntries(
+      evidenceKeys(snapshot).map((k) => [
+        k,
+        { url: snapshot.url, checked_at: snapshot.source_checked_at },
+      ]),
+    ),
+  );
+  await c.action('approve', promoted.slug, 1, reviewCtx);
+  assert.equal((await detailPage(req(path), env, promoted.slug)).status, 200);
+  assert.equal(
+    (await (await listApi(req('/api/events?tag=go'), env)).json()).events[0].slug,
+    promoted.slug,
+  );
+  await checkFeeds(true);
+  assert.equal((await mcpSearch())[0].slug, promoted.slug);
+  assert.match(await (await listPage(req('/events/?tag=go'), env)).text(), /Go Conference/);
+  assert.ok(
+    (
+      await (await sitemapResponse(req('/sitemap.xml'), env, () => Response.error())).text()
+    ).includes(path),
+  );
+  await c.action('unpublish', promoted.slug, 1, context());
+  assert.equal((await detailPage(req(path), env, promoted.slug)).status, 404);
+  assert.equal((await (await listApi(req('/api/events?tag=go'), env)).json()).events.length, 0);
+  await checkFeeds(false);
+  assert.ok(
+    !(
+      await (await sitemapResponse(req('/sitemap.xml'), env, () => Response.error())).text()
+    ).includes(path),
+  );
+  assert.equal((await mcpSearch()).length, 0);
+  // Exercise program-level lodging filters using the actual local D1 binding.
+  const stayUrl = url + '/lodging',
+    supportUrl = url + '/support',
+    programUrl = url + '/support/stay';
+  const stayEvent = {
+    ...event,
+    url: stayUrl,
+    name: 'Lodging integration',
+    support: 'yes',
+    support_url: supportUrl,
+    scholarship_programs: [
+      {
+        id: 'stay',
+        name: 'Stay',
+        url: programUrl,
+        travel_support: 'yes',
+        lodging_support: 'yes',
+        deadline: '2089-12-20T23:59+09:00',
+      },
+    ],
+  };
+  await markShared(stayUrl);
+  const stay = await c.add(stayEvent, context());
+  assert.equal((await c.list({ lodgingSupport: true })).length, 0);
+  const stayCtx = context(),
+    staySnapshot = (await c.preview(stay.slug)).event;
+  const staySources = Object.fromEntries(
+    evidenceKeys(staySnapshot).map((k) => [
+      k,
+      {
+        url: k.startsWith('scholarship_programs.')
+          ? programUrl
+          : k.startsWith('support')
+            ? supportUrl
+            : stayUrl,
+        checked_at: staySnapshot.source_checked_at,
+      },
+    ]),
+  );
+  await c.confirmReview(stay.slug, 1, staySnapshot, stayCtx, staySources);
+  await c.action('approve', stay.slug, 1, stayCtx);
+  const stayResult = await executeTool(
+    'search_scholarships',
+    { lodgingSupport: true, travelSupport: true, support: 'deadline_future' },
+    db,
+    'https://community.example.net',
+  );
+  assert.deepEqual(
+    stayResult.structuredContent.events.map((x) => x.slug),
+    [stay.slug],
+  );
+  assert.deepEqual(stayResult.structuredContent.events[0].matching_scholarship_ids, ['stay']);
+  await c.action('unpublish', stay.slug, 1, context());
+  assert.equal((await c.list({ lodgingSupport: true })).length, 0);
+  console.log(
+    'Local workerd D1 migrations, candidate promotion, approval, public search, SDK MCP and unpublish passed.',
+  );
+  // Exercise the deployed Site Worker route path, not only direct handler calls, on the same
+  // disposable state. No remote binding or account credentials are used.
+  await markShared(url + '/visible');
+  const visible = await c.add(
+    { ...event, name: 'Visible integration event', url: url + '/visible' },
+    context(),
+  );
+  const vctx = context(),
+    v = (await c.preview(visible.slug)).event;
+  await c.confirmReview(
+    visible.slug,
+    1,
+    v,
+    vctx,
+    Object.fromEntries(
+      evidenceKeys(v).map((k) => [k, { url: v.url, checked_at: v.source_checked_at }]),
+    ),
+  );
+  await c.action('approve', visible.slug, 1, vctx);
+  const editorToken = 'test_'.padEnd(43, 'a'),
+    editorEnv = {
+      EVENTS_DB: db,
+      EDITOR_ENABLED: 'true',
+      EDITOR_ORIGIN: 'https://editor.example.net',
+      EDITOR_ACTOR_ID: 'local-operator',
+      EDITOR_TOKEN: editorToken,
+      EDITOR_RATE_LIMIT: limiter,
+    };
+  const editorCall = async (body) => {
+    const res = await handleEditor(
+      new Request('https://editor.example.net/editor', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + editorToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      editorEnv,
+    );
+    assert.equal(res.status, 200);
+    return (await res.json()).result;
+  };
+  const draft = await editorCall({
+    action: 'add',
+    operationId: 'editor-add',
+    event: { ...event, url: url + '/editor-test', name: 'Editor integration' },
+  });
+  const ep = await editorCall({ action: 'preview', slug: draft.slug });
+  assert.equal(await c.get(draft.slug), null);
+  await editorCall({
+    action: 'confirm',
+    operationId: 'editor-confirm',
+    slug: draft.slug,
+    version: 1,
+    event: ep.event,
+    sources: Object.fromEntries(
+      evidenceKeys(ep.event).map((k) => [
+        k,
+        { url: ep.event.url, checked_at: ep.event.source_checked_at },
+      ]),
+    ),
+  });
+  await editorCall({
+    action: 'approve',
+    operationId: 'editor-approve',
+    slug: draft.slug,
+    version: 1,
+  });
+  assert.equal((await c.get(draft.slug)).name, 'Editor integration');
+  await editorCall({ action: 'unpublish', operationId: 'editor-stop', slug: draft.slug });
+  assert.equal(await c.get(draft.slug), null);
+  console.log('Private editor with real local D1: draft, exact review, approval and stop passed.');
+  await proxy.dispose();
+  proxy = undefined;
+  const port = await freePort(),
+    origin = 'http://127.0.0.1:' + port;
+  let logs = '',
+    spawnError;
+  server = spawn(
+    process.execPath,
+    [
+      resolve('node_modules/wrangler/bin/wrangler.js'),
+      'dev',
+      '--local',
+      '--config',
+      resolve('workers/site/wrangler.example.jsonc'),
+      '--ip',
+      '127.0.0.1',
+      '--port',
+      String(port),
+      '--persist-to',
+      persist,
+      '--var',
+      'CATALOG_ENABLED:true',
+      '--var',
+      'NATURAL_SEARCH_ENABLED:true',
+      '--var',
+      'PUBLIC_SITE_URL:https://community.example.net/',
+      '--var',
+      'PUBLIC_INDEXABLE:false',
+      '--var',
+      'PUBLIC_DISCORD_INVITE_CODE:test-invite',
+    ],
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+      env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
+    },
+  );
+  server.on('error', (e) => {
+    spawnError = e;
+  });
+  for (const pipe of [server.stdout, server.stderr])
+    pipe.on('data', (chunk) => {
+      logs = (logs + chunk.toString()).slice(-12000);
+    });
+  try {
+    let response;
+    for (let i = 0; i < 120; i++) {
+      if (spawnError || server.exitCode !== null) throw Error('Site Worker dev exited');
+      try {
+        response = await fetch(origin + '/api/events/summary', {
+          signal: AbortSignal.timeout(1000),
+        });
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
+    assert.ok(response, 'Site Worker did not become ready');
+    assert.equal(response.status, 200);
+    const summary = await response.json();
+    assert.equal(summary.counts.total, 1);
+    assert.equal(summary.latest[0].slug, visible.slug);
+    assert.equal((await fetch(origin + '/')).status, 200);
+    const preview = await fetch(origin + '/events/ai/', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ query: 'Goのカンファレンス' }),
+    });
+    assert.equal(preview.status, 200);
+    assert.match(await preview.text(), /country=JP/);
+    const list = await fetch(origin + '/conferences/?tag=go');
+    assert.equal(list.status, 200);
+    assert.match(await list.text(), /Visible integration event/);
+    assert.equal((await fetch(origin + '/events/' + visible.slug + '/')).status, 200);
+    assert.equal((await fetch(origin + path)).status, 404);
+    assert.equal((await fetch(origin + '/api/events/' + promoted.slug)).status, 404);
+    assert.match(await (await fetch(origin + '/events.ics')).text(), /Visible integration event/);
+    assert.ok(!(await (await fetch(origin + '/sitemap.xml')).text()).includes('<loc>'));
+    console.log('Local Site Worker assets, D1 routes, catalog, feeds and preview noindex passed.');
+  } catch (e) {
+    console.error(logs);
+    throw e;
+  }
 
- await stopServer();server=undefined;
- const mcpPort=await freePort(),mcpOrigin='http://127.0.0.1:'+mcpPort;
- logs='';spawnError=undefined;
- server=spawn(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'dev','--local','--ip','127.0.0.1','--port',String(mcpPort),'--persist-to',persist,'--config',resolve('tests/fixtures/mcp-local.toml')],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32',env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}});
- server.on('error',e=>{spawnError=e;});for(const pipe of [server.stdout,server.stderr])pipe.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-12000);});
- try{
-  let response;for(let i=0;i<120;i++){if(spawnError||server.exitCode!==null)throw Error('MCP worker exited');try{response=await fetch(mcpOrigin+'/health',{signal:AbortSignal.timeout(1000)});break;}catch{await sleep(250);}}
-  assert.equal(response?.status,404);
-  async function rpc(method,params={}){
-   const r=await fetch(mcpOrigin+'/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
-   const raw=await r.text();assert.equal(r.status,200,raw);
-   return r.headers.get('Content-Type')?.includes('text/event-stream')?JSON.parse(raw.split(/\r?\n/).find(x=>x.startsWith('data:')).slice(5)):JSON.parse(raw);
+  await stopServer();
+  server = undefined;
+  const mcpPort = await freePort(),
+    mcpOrigin = 'http://127.0.0.1:' + mcpPort;
+  logs = '';
+  spawnError = undefined;
+  server = spawn(
+    process.execPath,
+    [
+      resolve('node_modules/wrangler/bin/wrangler.js'),
+      'dev',
+      '--local',
+      '--ip',
+      '127.0.0.1',
+      '--port',
+      String(mcpPort),
+      '--persist-to',
+      persist,
+      '--config',
+      resolve('tests/fixtures/mcp-local.toml'),
+    ],
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+      env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
+    },
+  );
+  server.on('error', (e) => {
+    spawnError = e;
+  });
+  for (const pipe of [server.stdout, server.stderr])
+    pipe.on('data', (chunk) => {
+      logs = (logs + chunk.toString()).slice(-12000);
+    });
+  try {
+    let response;
+    for (let i = 0; i < 120; i++) {
+      if (spawnError || server.exitCode !== null) throw Error('MCP worker exited');
+      try {
+        response = await fetch(mcpOrigin + '/health', { signal: AbortSignal.timeout(1000) });
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
+    assert.equal(response?.status, 404);
+    async function rpc(method, params = {}) {
+      const r = await fetch(mcpOrigin + '/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          'MCP-Protocol-Version': '2025-11-25',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      });
+      const raw = await r.text();
+      assert.equal(r.status, 200, raw);
+      return r.headers.get('Content-Type')?.includes('text/event-stream')
+        ? JSON.parse(
+            raw
+              .split(/\r?\n/)
+              .find((x) => x.startsWith('data:'))
+              .slice(5),
+          )
+        : JSON.parse(raw);
+    }
+    const hello = await rpc('initialize', {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'local-worker-test', version: '1' },
+    });
+    assert.equal(hello.result.protocolVersion, '2025-11-25');
+    const list = await rpc('tools/list');
+    assert.equal(list.result.tools.length, 3);
+    const skills = await rpc('skills/list');
+    assert.equal(skills.result.skills.length, 4);
+    const read = await rpc('resources/read', { uri: 'skill://find-tech-events/SKILL.md' });
+    assert.match(read.result.contents[0].text, /name: find-tech-events/);
+    const search = () => rpc('tools/call', { name: 'search_events', arguments: { tag: 'go' } });
+    for (let i = 0; i < 2; i++) {
+      const hit = await search();
+      assert.equal(hit.result.structuredContent.events[0].slug, visible.slug);
+    }
+    const exhausted = await search();
+    assert.equal(exhausted.result.isError, true);
+    assert.match(exhausted.result.structuredContent.error, /budget exhausted/);
+    console.log(
+      'Local MCP Worker HTTP, real D1, bundled Skills and global Durable Object admission passed.',
+    );
+  } catch (e) {
+    console.error(logs);
+    throw e;
   }
-  const hello=await rpc('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'local-worker-test',version:'1'}});assert.equal(hello.result.protocolVersion,'2025-11-25');
-  const list=await rpc('tools/list');assert.equal(list.result.tools.length,3);
-  const skills=await rpc('skills/list');assert.equal(skills.result.skills.length,4);
-  const read=await rpc('resources/read',{uri:'skill://find-tech-events/SKILL.md'});assert.match(read.result.contents[0].text,/name: find-tech-events/);
-  const search=()=>rpc('tools/call',{name:'search_events',arguments:{tag:'go'}});
-  for(let i=0;i<2;i++){const hit=await search();assert.equal(hit.result.structuredContent.events[0].slug,visible.slug);}
-  const exhausted=await search();assert.equal(exhausted.result.isError,true);assert.match(exhausted.result.structuredContent.error,/budget exhausted/);
-  console.log('Local MCP Worker HTTP, real D1, bundled Skills and global Durable Object admission passed.');
- }catch(e){console.error(logs);throw e;}
-}finally{try{await stopServer();await proxy?.dispose();}finally{await rm(persist,{recursive:true,force:true});}}
+} finally {
+  try {
+    await stopServer();
+    await proxy?.dispose();
+  } finally {
+    await rm(persist, { recursive: true, force: true });
+  }
+}

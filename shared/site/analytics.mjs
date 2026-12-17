@@ -17,14 +17,19 @@ export function analyticsMarkup({
   googleVerificationToken,
   includeSearchConsoleVerification = false,
 } = {}) {
-  const ga4 = ga4PrivacyAcknowledged === true && measurementPattern.test(ga4MeasurementId ?? '') ? ga4MeasurementId : '';
+  const ga4 =
+    ga4PrivacyAcknowledged === true && measurementPattern.test(ga4MeasurementId ?? '')
+      ? ga4MeasurementId
+      : '';
   const cloudflare = cloudflareTokenPattern.test(cloudflareAnalyticsToken ?? '')
     ? cloudflareAnalyticsToken
     : '';
-  const verification = includeSearchConsoleVerification
-    && verificationPattern.test(googleVerificationToken ?? '')
-    ? '<meta name="google-site-verification" content="' + escapeAttribute(googleVerificationToken) + '">'
-    : '';
+  const verification =
+    includeSearchConsoleVerification && verificationPattern.test(googleVerificationToken ?? '')
+      ? '<meta name="google-site-verification" content="' +
+        escapeAttribute(googleVerificationToken) +
+        '">'
+      : '';
 
   if (!ga4 && !cloudflare) return verification;
 

@@ -10,7 +10,11 @@ test('Node version is pinned exactly and consistent across files', () => {
   assert.equal(JSON.parse(read('package.json')).engines.node, nvmrc);
   for (const wf of ['ci.yml', 'performance-baseline.yml']) {
     const text = read(`.github/workflows/${wf}`);
-    assert.doesNotMatch(text, /node-version:\s*['"]?\d+['"]?\s*$/m, `${wf} must not use a floating Node version`);
+    assert.doesNotMatch(
+      text,
+      /node-version:\s*['"]?\d+['"]?\s*$/m,
+      `${wf} must not use a floating Node version`,
+    );
     assert.match(text, /node-version-file:\s*'\.nvmrc'/);
   }
 });
@@ -24,5 +28,8 @@ test('Rust toolchain is pinned and matches CI', () => {
 });
 
 test('wasm-pack is installed with an exact locked version', () => {
-  assert.match(read('.github/workflows/ci.yml'), /cargo install wasm-pack --version \d+\.\d+\.\d+ --locked/);
+  assert.match(
+    read('.github/workflows/ci.yml'),
+    /cargo install wasm-pack --version \d+\.\d+\.\d+ --locked/,
+  );
 });

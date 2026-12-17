@@ -42,8 +42,9 @@
       }
 
       const host = destination.hostname.toLowerCase();
-      const isInvite = host === 'discord.gg'
-        || (host === 'discord.com' && destination.pathname.startsWith('/invite/'));
+      const isInvite =
+        host === 'discord.gg' ||
+        (host === 'discord.com' && destination.pathname.startsWith('/invite/'));
       if (!isInvite) return;
 
       window.gtag('event', 'discord_invite_click', {

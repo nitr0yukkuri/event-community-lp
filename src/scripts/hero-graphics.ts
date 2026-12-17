@@ -38,7 +38,7 @@ if (visual && canvas) {
     const scale = Math.min(window.devicePixelRatio || 1, 1.5);
     return {
       width: Math.max(1, Math.min(1920, Math.round(rect.width * scale))),
-      height: Math.max(1, Math.min(1920, Math.round(rect.height * scale)))
+      height: Math.max(1, Math.min(1920, Math.round(rect.height * scale))),
     };
   }
 
@@ -47,20 +47,23 @@ if (visual && canvas) {
       stop();
       return;
     }
-    worker?.postMessage({type: 'pause', paused: document.hidden || !visible || motion.matches});
+    worker?.postMessage({ type: 'pause', paused: document.hidden || !visible || motion.matches });
   }
 
   function start() {
     if (!canvas || !('Worker' in window) || !('transferControlToOffscreen' in canvas)) return;
     try {
-      const current = new Worker('/graphics-worker.mjs', {type: 'module'});
+      const current = new Worker('/graphics-worker.mjs', { type: 'module' });
       rendererStartedAt = performance.now();
       worker = current;
       visual!.dataset.renderer = 'starting';
-      current.onmessage = ({data}) => {
+      current.onmessage = ({ data }) => {
         if (worker !== current) return;
         if (data.type === 'ready') {
-          performance.measure('event-lp:gpu-ready', {start: rendererStartedAt, end: performance.now()});
+          performance.measure('event-lp:gpu-ready', {
+            start: rendererStartedAt,
+            end: performance.now(),
+          });
           clearTimeout(startup);
           visual!.dataset.renderer = 'webgpu';
           pause();
@@ -68,14 +71,22 @@ if (visual && canvas) {
           stop(true);
         }
       };
-      current.onerror = () => { if (worker === current) stop(true); };
-      current.onmessageerror = () => { if (worker === current) stop(true); };
+      current.onerror = () => {
+        if (worker === current) stop(true);
+      };
+      current.onmessageerror = () => {
+        if (worker === current) stop(true);
+      };
       const offscreen = canvas.transferControlToOffscreen();
       transferred = true;
-      current.postMessage({type: 'init', canvas: offscreen, count: 176, ...size()}, [offscreen]);
-      startup = window.setTimeout(() => { if (worker === current) stop(true); }, 12000);
+      current.postMessage({ type: 'init', canvas: offscreen, count: 176, ...size() }, [offscreen]);
+      startup = window.setTimeout(() => {
+        if (worker === current) stop(true);
+      }, 12000);
       if ('ResizeObserver' in window) {
-        resizeObserver = new ResizeObserver(() => { if (worker === current) current.postMessage({type: 'resize', ...size()}); });
+        resizeObserver = new ResizeObserver(() => {
+          if (worker === current) current.postMessage({ type: 'resize', ...size() });
+        });
         resizeObserver.observe(visual!);
       }
     } catch {
@@ -84,24 +95,70 @@ if (visual && canvas) {
   }
 
   function maybeStart() {
-    if (!loaded || !visible || document.hidden || motion.matches || connection?.saveData || disposed || failed || worker || deferred !== undefined) return;
+    if (
+      !loaded ||
+      !visible ||
+      document.hidden ||
+      motion.matches ||
+      connection?.saveData ||
+      disposed ||
+      failed ||
+      worker ||
+      deferred !== undefined
+    )
+      return;
     deferred = window.setTimeout(() => {
       deferred = undefined;
-      if (loaded && visible && !document.hidden && !motion.matches && !connection?.saveData && !disposed && !failed && !worker) start();
+      if (
+        loaded &&
+        visible &&
+        !document.hidden &&
+        !motion.matches &&
+        !connection?.saveData &&
+        !disposed &&
+        !failed &&
+        !worker
+      )
+        start();
     }, 200);
   }
 
-  const intersection = 'IntersectionObserver' in window
-    ? new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; pause(); maybeStart(); })
-    : undefined;
+  const intersection =
+    'IntersectionObserver' in window
+      ? new IntersectionObserver(([entry]) => {
+          visible = entry.isIntersecting;
+          pause();
+          maybeStart();
+        })
+      : undefined;
   intersection?.observe(visual);
-  if (!loaded) window.addEventListener('load', () => { loaded = true; maybeStart(); }, {once: true});
+  if (!loaded)
+    window.addEventListener(
+      'load',
+      () => {
+        loaded = true;
+        maybeStart();
+      },
+      { once: true },
+    );
   maybeStart();
-  motion.addEventListener('change', () => { if (motion.matches) stop(); else maybeStart(); });
-  document.addEventListener('visibilitychange', () => { pause(); maybeStart(); });
-  window.addEventListener('resize', () => { if (worker && !resizeObserver) worker.postMessage({type: 'resize', ...size()}); });
-  window.addEventListener('pagehide', () => { disposed = true; stop(); intersection?.disconnect(); });
-  window.addEventListener('pageshow', event => {
+  motion.addEventListener('change', () => {
+    if (motion.matches) stop();
+    else maybeStart();
+  });
+  document.addEventListener('visibilitychange', () => {
+    pause();
+    maybeStart();
+  });
+  window.addEventListener('resize', () => {
+    if (worker && !resizeObserver) worker.postMessage({ type: 'resize', ...size() });
+  });
+  window.addEventListener('pagehide', () => {
+    disposed = true;
+    stop();
+    intersection?.disconnect();
+  });
+  window.addEventListener('pageshow', (event) => {
     if (event.persisted) {
       disposed = false;
       visible = !intersection;
