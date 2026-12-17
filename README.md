@@ -4,7 +4,7 @@
 
 技術イベント共有Discordコミュニティを起点に、カンファレンス・勉強会・ハッカソン・学生支援などの情報を見つけやすくするための個人開発プロジェクトです。
 
-[![Discord参加者数（概算・自動更新）](https://raw.githubusercontent.com/nitr0yukkuri/nitr0yukkuri/main/assets/discord-community.svg)](https://discord.gg/ZUzsuH3cuA)
+[![Discord参加者数（概算・自動更新）](https://raw.githubusercontent.com/nitr0yukkuri/nitr0yukkuri/main/assets/discord-community.svg)](https://discord.gg/TTcu3YN24)
 
 公開UIはコミュニティの紹介とDiscordで共有されたイベントに集中します。公式情報を確認・承認したもののみを掲載し、検索・AI連携・運用機能は裏側に分離します。
 
@@ -149,7 +149,7 @@ npm run build:wasm
 npm run dev
 ```
 
-The public Discord invitation defaults to `ZUzsuH3cuA`. Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to override it; an empty or invalid value disables the invitation. No token is needed for the LP. Event listings remain unavailable until the catalog is configured. The Site Worker uses `PUBLIC_CATALOG_ENABLED` at build time and `CATALOG_ENABLED` at runtime; both must be enabled after the release gates are met.
+The public Discord invitation defaults to `TTcu3YN24`. Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to override it; an empty or invalid value disables the invitation. No token is needed for the LP. Event listings remain unavailable until the catalog is configured. The Site Worker uses `PUBLIC_CATALOG_ENABLED` at build time and `CATALOG_ENABLED` at runtime; both must be enabled after the release gates are met.
 
 ## Verification
 
