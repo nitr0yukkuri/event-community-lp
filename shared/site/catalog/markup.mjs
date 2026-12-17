@@ -1,0 +1,258 @@
+import { categoryLabels } from '../../catalog/domain.mjs';
+import { formats, statuses, registration, pathFor, SITE, value, localTime } from './constants.mjs';
+import { escapeHtml as esc } from '../html.mjs';
+import { TAGS, AUDIENCES } from '../../catalog/taxonomy.mjs';
+import { categoryRoutes } from '../routes.mjs';
+import { categoryContent, guidePath } from '../editorial.mjs';
+
+export function card(e) {
+  const date = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(e.start);
+  const meta = [
+    categoryLabels[e.category],
+    formats[e.format] ?? '開催形式未確認',
+    e.location,
+    e.fee_kind === 'free' ? '無料' : e.fee_kind === 'paid' ? '有料' : '参加費未確認',
+    e.support === 'yes' ? '学生支援あり' : null,
+    statuses[e.event_phase ?? e.event_status],
+    e.registration_state === 'unknown'
+      ? '募集状況未確認'
+      : (registration[e.registration_state] ?? '募集状況未確認'),
+    e.start ? '開始：' + e.start.replace('T', ' ') : null,
+  ].filter(Boolean);
+  return (
+    '<article class="event-card"><a class="event-row" href="' +
+    pathFor(e.slug) +
+    '"><div class="event-date">' +
+    (date ? esc(date[1]) + '年 ' + Number(date[2]) + '月' : '') +
+    '<strong>' +
+    (date ? Number(date[3]) : '—') +
+    '</strong>' +
+    (date ? esc(date[4]) : '') +
+    '</div><div><h2>' +
+    esc(e.name) +
+    '</h2><p>' +
+    esc(meta.join(' · ')) +
+    '</p>' +
+    (e.event_recheck_required || e.scholarship_recheck_required
+      ? '<p class="warning">公式情報の再確認が必要です。</p>'
+      : '') +
+    '</div></a></article>'
+  );
+}
+export function tagMarkup(e) {
+  return (
+    '<p class="tags">' +
+    [
+      ...e.tags.map((t) => TAGS[t]),
+      ...(e.fee_kind === 'free' ? ['無料'] : []),
+      ...(e.networking === 'yes' ? ['懇親会あり'] : []),
+      ...e.audiences.map((t) => AUDIENCES[t]),
+    ]
+      .map((t) => '<span>' + esc(t) + '</span>')
+      .join('') +
+    '</p>'
+  );
+}
+const queryLink = (p) => '/events/' + (p.size ? '?' + esc(p.toString()) : '');
+export function listNav(opts, params) {
+  const entries = [
+    ['すべて', null, false],
+    ['カンファレンス', 'conference', false],
+    ['ハッカソン', 'hackathon', false],
+    ['勉強会・LT', 'meetup', false],
+    ['学生支援', null, true],
+  ];
+  return (
+    '<nav class="filters" aria-label="イベントの種類と学生支援">' +
+    entries
+      .map(([label, category, support]) => {
+        const p = new URLSearchParams(params);
+        if (support) {
+          if (opts.support) p.delete('support');
+          else p.set('support', 'yes');
+        } else {
+          if (category) p.set('category', category);
+          else p.delete('category');
+        }
+        const active = support ? Boolean(opts.support) : opts.category === category;
+        return (
+          '<a' +
+          (active ? ' aria-current="true"' : '') +
+          ' href="' +
+          queryLink(p) +
+          '">' +
+          label +
+          (support && active ? '（解除）' : '') +
+          '</a>'
+        );
+      })
+      .join('') +
+    '</nav>'
+  );
+}
+export function filterForm(opts, params) {
+  const hidden = [...params]
+    .filter(([k]) => !['q', 'when', 'travelSupport', 'lodgingSupport'].includes(k))
+    .map(([k, v]) => '<input type="hidden" name="' + esc(k) + '" value="' + esc(v) + '">')
+    .join('');
+  return (
+    '<form class="search-form" action="/events/" method="get"><label class="sr-only" for="query">イベント検索</label><input id="query" name="q" maxlength="80" value="' +
+    esc(opts.q ?? '') +
+    '" placeholder="イベント名・主催者で検索">' +
+    hidden +
+    '<label class="sr-only" for="when">開催期間</label><select id="when" name="when"><option value="upcoming"' +
+    (opts.when === 'upcoming' ? ' selected' : '') +
+    '>開催予定</option><option value="past"' +
+    (opts.when === 'past' ? ' selected' : '') +
+    '>過去</option><option value="all"' +
+    (opts.when === 'all' ? ' selected' : '') +
+    '>すべて</option></select><label class="support-option"><input type="checkbox" name="travelSupport" value="true"' +
+    (opts.travelSupport ? ' checked' : '') +
+    '>交通費支援あり（学生向け）</label><label class="support-option"><input type="checkbox" name="lodgingSupport" value="true"' +
+    (opts.lodgingSupport ? ' checked' : '') +
+    '>宿泊費支援あり（学生向け）</label><button type="submit">検索</button></form>'
+  );
+}
+export const queryNames = {
+  category: '種類',
+  support: '学生支援',
+  when: '開催期間',
+  region: '地域',
+  format: '開催形式',
+  tag: '技術分野',
+  audience: '参加対象',
+  fee: '参加費',
+  networking: '懇親会',
+  q: '検索語',
+  sort: '並び順',
+  country: '対象国',
+  prefecture: '都道府県',
+  travelSupport: '交通費支援（学生向け）',
+  lodgingSupport: '宿泊費支援（学生向け）',
+  vocationalEligible: '専門学生の支援対象',
+  startDate: '開催日（以降）',
+  endDate: '開催日（この日より前）',
+};
+export function queryValue(key, val) {
+  if (key === 'vocationalEligible' && val === 'true') return '支援対象';
+  const labels = {
+    ...categoryLabels,
+    ...formats,
+    ...TAGS,
+    ...AUDIENCES,
+    kansai: '関西',
+    JP: '日本',
+    yes: 'あり',
+    true: 'あり',
+    free: '無料',
+    paid: '有料',
+    deadline_future: '応募期限前（受付中とは限りません）',
+    upcoming: '開催予定',
+    past: '過去',
+    all: 'すべて',
+    date: '開催日順',
+    new: '新着順',
+    deadline: '募集期限順',
+  };
+  return labels[val] ?? val;
+}
+export function activeFilters(params) {
+  const entries = [...params].filter(
+    ([k, v]) => queryNames[k] && !(k === 'when' && v === 'upcoming'),
+  );
+  if (!entries.length) return '';
+  return (
+    '<section class="active-filters" aria-label="現在の検索条件"><h2>現在の検索条件</h2><ul>' +
+    entries
+      .map(([key, val]) => {
+        const p = new URLSearchParams(params);
+        p.delete(key);
+        const text = queryNames[key] + '：' + queryValue(key, val);
+        return (
+          '<li><a href="' +
+          queryLink(p) +
+          '" aria-label="' +
+          esc(text) +
+          'を解除">' +
+          esc(text) +
+          ' <span aria-hidden="true">×</span></a></li>'
+        );
+      })
+      .join('') +
+    '</ul><a href="/events/">条件をすべて解除</a></section>'
+  );
+}
+export function categoryIndex(env, path, rows) {
+  if (path === '/events/') return rows.length > 0;
+  const allow = (env.CATALOG_INDEX_CATEGORIES ?? '').split(',').map((x) => x.trim());
+  return Object.hasOwn(categoryRoutes, path) && allow.includes(path) && rows.length >= 3;
+}
+// Category explanation shown on the unfiltered category page only (not on filtered or paginated
+// URLs, so the same text is not repeated across many near-duplicate pages). Removed in d20b09e
+// (2026-12-10), restored afterwards.
+export function editorialSection(path) {
+  const e = categoryContent[path];
+  return e
+    ? '<section class="editorial-note"><h2>' +
+        esc(e.heading) +
+        '</h2><p>' +
+        esc(e.text) +
+        '</p><p><a href="' +
+        guidePath(e.guide) +
+        '">詳しい探し方・確認手順</a> ／ <a href="/about/">掲載方針</a></p></section>'
+    : '';
+}
+export const crumbsFor = (title, path) => [
+  { name: SITE, path: '/' },
+  ...(path !== '/events/' && path.startsWith('/events/')
+    ? [{ name: '技術イベント一覧', path: '/events/' }]
+    : []),
+  { name: title, path },
+];
+export function programMarkup(e) {
+  const warning = e.scholarship_recheck_required
+    ? '<p role="status">学生支援の公式情報に再確認が必要な項目があります。最新条件は公式要項をご確認ください。</p>'
+    : '';
+  return (
+    warning +
+    (e.scholarship_programs.length
+      ? '<section><h2>個別の学生支援制度</h2>' +
+        e.scholarship_programs
+          .map(
+            (p) =>
+              '<article class="event-card"><h3>' +
+              esc(p.name) +
+              '</h3><p>提供者：' +
+              value(p.provider) +
+              '</p><p>対象：' +
+              value(p.eligibility) +
+              '</p><p>内容：' +
+              value(p.benefits) +
+              '</p><p>交通費支援：' +
+              value({ yes: 'あり', no: 'なし', unknown: '未確認' }[p.travel_support]) +
+              ' ／ 宿泊費支援：' +
+              value({ yes: 'あり', no: 'なし', unknown: '未確認' }[p.lodging_support]) +
+              ' ／ 参加費支援：' +
+              value({ yes: 'あり', no: 'なし', unknown: '未確認' }[p.ticket_support]) +
+              ' ／ 専門学生：' +
+              value({ yes: '対象', no: '対象外', unknown: '未確認' }[p.vocational_eligible]) +
+              '</p><p>応募期限：' +
+              localTime(p.deadline, p.deadline_at) +
+              '</p><a href="' +
+              esc(p.url) +
+              '" rel="noopener noreferrer">公式支援要項</a></article>',
+          )
+          .join('') +
+        '</section>'
+      : e.support === 'yes'
+        ? '<p>個別制度への紐付けは未確認です。複数の支援条件を同時に満たすとは限りません。</p>'
+        : '')
+  );
+}
+export function discordCTA(invite) {
+  return invite
+    ? '<aside class="discord-cta"><h2>最新のイベント情報はDiscordで。</h2><p>新着イベントの共有や、参加者同士の交流はコミュニティへ。公式の参加申し込みは各イベントページで確認できます。</p><a class="cta" href="' +
+        esc(invite) +
+        '" rel="noopener noreferrer">Discordコミュニティに参加する</a></aside>'
+    : '';
+}
