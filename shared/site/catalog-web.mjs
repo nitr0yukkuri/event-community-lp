@@ -392,8 +392,9 @@ function categoryIndex(env, path, rows) {
   const allow = (env.CATALOG_INDEX_CATEGORIES ?? '').split(',').map((x) => x.trim());
   return Object.hasOwn(categoryRoutes, path) && allow.includes(path) && rows.length >= 3;
 }
-// NOTE: currently has no caller (found by ESLint no-unused-vars); category editorial text is not rendered.
-// eslint-disable-next-line no-unused-vars
+// Category explanation shown on the unfiltered category page only (not on filtered or paginated
+// URLs, so the same text is not repeated across many near-duplicate pages). Removed in d20b09e
+// (2026-12-10), restored afterwards.
 function editorialSection(path) {
   const e = categoryContent[path];
   return e
@@ -526,6 +527,7 @@ export async function listPage(request, env, fixed = {}) {
         : '') +
       activeFilters(params) +
       listNav(opts, params) +
+      (query.size === 0 ? editorialSection(path) : '') +
       (rows.length ? rows.map(card).join('') : empty) +
       '<nav class="pagination" aria-label="ページ送り">' +
       (opts.page > 1 ? '<a href="' + pageLink(url, opts.page - 1) + '">前へ</a>' : '') +
