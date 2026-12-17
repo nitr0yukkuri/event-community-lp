@@ -14,7 +14,12 @@ const PREFIX='未解釈の条件: ';
 // A fragment that expresses avoidance, exclusion or negation changes the meaning of a
 // condition the rules already extracted ("東京は避けたい" must never become a Tokyo search),
 // so it is never judged by the model and never released.
-const NEGATION=/避け|嫌|いや|抜き|外し|はず|除|以外|不要|いらな|入らな|NG|ダメ|だめ|ほしくな|欲しくな|したくな|行きたくな|なしで/u;
+const NEGATION=/避け|嫌|いや|抜き|外し|はず|除|以外|不要|いらな|入らな|NG|ダメ|だめ|ほしくな|欲しくな|したくな|行きたくな|なしで|遠慮|勘弁|無理|パス|対象外|困る|お断り|控え|無し|やめ|ノーサンキュー|含ま|不可|不便/u;
+// A leftover that starts with a particle is a predicate attached to the condition just before it
+// ("東京は…", "東京じゃなくて", "東京の外で"). Its meaning cannot be judged without that condition,
+// and the model never sees it, so it is never released. Real fillers (あたりって, ってある, かな, ...) do not start this way.
+const ATTACHED=/^(?:は|が|を|じゃ|では|の?外)/u;
+export const blocksFragment=(f)=>NEGATION.test(f)||ATTACHED.test(f);
 export const schema={type:'object',additionalProperties:false,required:['verdict'],properties:{verdict:{type:'string',enum:['filler','condition']}}};
 export const prompt=[
  '検索窓に入力された日本語の文から、検索条件を取り除いた後に残った短い語句が渡されます。',
@@ -33,7 +38,7 @@ export function leftover(base){
  if(!reason.startsWith(PREFIX))return null;
  const fragment=reason.slice(PREFIX.length).trim();
  // Latin letters and digits are likely technology names or numbers: always a condition.
- if(!fragment||fragment.length>MAX_FRAGMENT||/[A-Za-z0-9０-９Ａ-Ｚａ-ｚ]/.test(fragment)||NEGATION.test(fragment))return null;
+ if(!fragment||fragment.length>MAX_FRAGMENT||/[A-Za-z0-9０-９Ａ-Ｚａ-ｚ]/.test(fragment)||blocksFragment(fragment))return null;
  return fragment;
 }
 function parse(output){

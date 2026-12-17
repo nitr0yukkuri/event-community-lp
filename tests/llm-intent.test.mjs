@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {interpret} from '../shared/search/intent.mjs';
-import {interpretWithLlm,leftover,schema,prompt} from '../shared/search/llm-intent.mjs';
+import {interpretWithLlm,leftover,schema,prompt,blocksFragment} from '../shared/search/llm-intent.mjs';
 
 const now=Date.parse('2026-12-14T00:00:00Z');
 const limiter=(success=true)=>({limit:async()=>({success})});
@@ -94,4 +94,16 @@ test('rate limiting, limiter failure and slow models fall back to rules',async()
  const slow=make(null);slow.env.AI.run=()=>new Promise(()=>{});
  const started=Date.now();const b=await interpretWithLlm(filler,slow.env,now);
  assert.equal(b.source,'rules');assert.ok(Date.now()-started<6000);
+});
+
+test('fresh avoidance wordings never reach the model, and real fillers still can',async()=>{
+ const wordings=['は遠慮したい','は勘弁','は無理','はパス','じゃなくて','ではなく','は対象外','はちょっと','は困る','はお断り','は控えたい','は無し','はやめて','の外で','は勘弁して','はノーサンキュー','は含まずに','は不可','は不便'];
+ for(const city of ['東京','大阪'])for(const w of wordings){
+  const q=`${city}${w}、PHPの勉強会`;
+  const {env,calls}=make({verdict:'filler'});
+  const r=await interpretWithLlm(q,env,now);
+  assert.notEqual(r.source,'llm',q);assert.equal(calls.length,0,q);assert.equal(r.status,'clarify',q);
+ }
+ const probe=JSON.parse((await import('node:fs')).readFileSync(new URL('../ml/datasets/leftover-probe-v0.1.json',import.meta.url),'utf8'));
+ for(const item of probe.items.filter(i=>i.expected==='filler'))assert.equal(blocksFragment(item.text),false,item.text);
 });
