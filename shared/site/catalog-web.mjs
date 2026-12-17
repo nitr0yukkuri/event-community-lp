@@ -3,6 +3,7 @@ import { intentQuery } from '../search/intent.mjs';
 import { interpretWithLlm } from '../search/llm-intent.mjs';
 import { jstDate } from '../search/contract.mjs';
 import { categoryContent, guidePath } from './editorial.mjs';
+import { categoryRoutes } from './routes.mjs';
 import { PREFECTURES, assertGeography, categoryLabels, validSlug } from '../catalog/domain.mjs';
 import { TAGS, AUDIENCES } from '../catalog/taxonomy.mjs';
 import { catalog } from '../catalog/repository.mjs';
@@ -118,14 +119,6 @@ const baseQuery = (url) =>
   new URLSearchParams(
     [...url.searchParams].filter(([k]) => !tracking(k)).sort(([a], [b]) => a.localeCompare(b)),
   );
-const categoryRoutes = {
-  '/conferences/': { category: 'conference' },
-  '/hackathons/': { category: 'hackathon' },
-  '/meetups/': { category: 'meetup' },
-  '/scholarships/': { support: true },
-  '/events/kansai/': { region: 'kansai' },
-  '/events/online/': { format: 'online' },
-};
 function listOptions(url, fixed = {}) {
   const p = baseQuery(url);
   if ([...p.keys()].some((k) => p.getAll(k).length !== 1)) return null;
