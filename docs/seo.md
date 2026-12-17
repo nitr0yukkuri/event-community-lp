@@ -52,3 +52,12 @@ The student support guide includes dated closed recruitment examples from SRE Ka
 The GEO probe now detects nonempty Disallow directives, missing/duplicate/foreign sitemap URLs, canonical mismatch and targeted noindex. Dynamic page checks are sampled, not exhaustive. No live probe or index measurement until canonical launch.
 
 Experimental scholarship report (/scholarships/report/) summarizes a single SQL snapshot of currently approved JP events and individual programs, with separate denominators, unknown counts and timestamp. No fake statistics, no national representativeness claim. SCHOLARSHIP_REPORT_ENABLED is off by default; page remains noindex and is not in sitemap until editorial/index review. Requires real published data before launch.
+
+## Built-page audit (2026-12-17, synthetic production build)
+`scripts/check-production-seo.mjs` now audits every built page: one `h1`, robots meta present, sitemap membership equals indexability, self-referential canonical, title 10–70 and description 40–160 characters, Twitter meta. This is a structural check only; it measures no ranking, indexing or AI citation. Four descriptions (about, ai-tools, first-conference, guides hub) were too short and are rewritten; guide pages gained `twitter:title/description`.
+
+Findings that need an owner decision (nothing here was changed):
+- The seven guide pages and `/ai-tools/` are `noindex` and absent from the sitemap even in production, by design and by test (`check-production-seo.mjs`, `tests/e2e/seo.spec.ts`). The homepage links to none of them, so with the current setup they are not discoverable by search or by AI crawlers either. If the guides are meant to bring search traffic (#11 #59), decide the editorial review, then add an opt-in indexing flag that updates the build sitemap, the runtime sitemap (`catalog-web.mjs`) and `GuideLayout`, and link the guide hub from the homepage footer.
+- The simplified homepage (#94 #129) has about 250 characters of body text and no FAQ; `faq` in `shared/site/seo.mjs` is unused. The e2e test pins that simplicity (`#faq` must not exist). Re-adding explanatory text is a design decision, not a defect.
+- Guides carry no visible update date or `Article` markup. Add a reviewed-on date only when an editor actually reviews the page.
+- Google Search Console / Bing ownership, real crawler reachability and the training-crawler policy remain launch gates (#10 #13); the public preview was still `noindex` when checked on 2026-12-17.
