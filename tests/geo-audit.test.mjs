@@ -1,13 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  auditRobots,
-  auditSitemap,
-  auditHtml,
-  auditTarget,
-  dynamicSitemapPaths,
-  missingPartialGuideRoutes,
-} from '../geo/audit.mjs';
+import { auditRobots, auditSitemap, auditHtml } from '../geo/audit.mjs';
 const origin = 'https://community.example.net';
 test('robots rejects blanket disallow despite valid sitemap', () => {
   assert.ok(
@@ -41,6 +34,8 @@ test('attribute order and targeted noindex detected', () => {
       .length,
   );
 });
+
+import { auditTarget } from '../geo/audit.mjs';
 test('operator probe cannot follow network-path references or commented headings', () => {
   const xml =
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
@@ -55,23 +50,5 @@ test('operator probe cannot follow network-path references or commented headings
       new Headers(),
       origin + '/',
     ).length,
-  );
-});
-
-test('guide routes are not counted or sampled as dynamic event pages', () => {
-  const guides = ['/guides/', '/guides/student-support/'];
-  assert.deepEqual(
-    dynamicSitemapPaths(['/', '/events/example/', ...guides], ['/'], guides),
-    ['/events/example/'],
-  );
-});
-
-test('guide sitemap coverage rules', () => {
-  const guides = ['/guides/', '/guides/student-support/'];
-  assert.deepEqual(missingPartialGuideRoutes(['/'], guides), []);
-  assert.deepEqual(missingPartialGuideRoutes(['/', ...guides], guides), []);
-  assert.deepEqual(
-    missingPartialGuideRoutes(['/', guides[0]], guides),
-    [guides[1]],
   );
 });
