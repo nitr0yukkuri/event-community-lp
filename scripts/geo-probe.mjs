@@ -1,6 +1,13 @@
 import { measurementOrigin } from '../geo/measure.mjs';
-import { staticRoutes } from '../shared/site/seo.mjs';
-import { auditRobots, auditSitemap, auditHtml, auditTarget } from '../geo/audit.mjs';
+import { staticRoutes, guideRoutes } from '../shared/site/seo.mjs';
+import {
+  auditRobots,
+  auditSitemap,
+  auditHtml,
+  auditTarget,
+  dynamicSitemapPaths,
+  missingPartialGuideRoutes,
+} from '../geo/audit.mjs';
 const origin = measurementOrigin(process.argv[2]);
 let failed = 0;
 async function get(path, limit = 2000000) {
@@ -36,6 +43,8 @@ function record(path, problems) {
   console.log(JSON.stringify({ path, pass: !problems.length, problems }));
 }
 let dynamic = [];
+let guideSitemapCount = null;
+let guideCoverage = 'unavailable';
 try {
   const r = await get('/robots.txt', 128000);
   record('/robots.txt', auditRobots(r.text, origin));
@@ -46,7 +55,17 @@ try {
   const r = await get('/sitemap.xml');
   const a = auditSitemap(r.text, origin, staticRoutes);
   record('/sitemap.xml', a.problems);
-  dynamic = a.paths.filter((p) => !staticRoutes.includes(p));
+  const listedGuides = a.paths.filter((path) => guideRoutes.includes(path));
+  const missingGuides = missingPartialGuideRoutes(a.paths, guideRoutes);
+  guideSitemapCount = listedGuides.length;
+  guideCoverage = missingGuides.length
+    ? 'partial'
+    : guideSitemapCount === 0
+      ? 'not-listed'
+      : 'complete';
+  if (missingGuides.length)
+    record('/sitemap.xml guide coverage', missingGuides.map((path) => 'missing: ' + path));
+  dynamic = dynamicSitemapPaths(a.paths, staticRoutes, guideRoutes);
 } catch (e) {
   record('/sitemap.xml', [e.message]);
 }
@@ -68,6 +87,9 @@ console.log(
   JSON.stringify({
     dynamicSitemapCount: dynamic.length,
     dynamicChecked: sampled.length,
+    guideSitemapCount,
+    guideRoutesAvailable: guideRoutes.length,
+    guideCoverage,
     note: 'HTTP audit only; verify actual bot logs, index status and revocation separately',
   }),
 );
