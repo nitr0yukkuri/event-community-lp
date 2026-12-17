@@ -1,7 +1,8 @@
 import {catalog} from '../../shared/catalog/repository.mjs';
 import {discovery} from '../../shared/discovery/candidates.mjs';
 import {InputError,validActorId} from '../../shared/catalog/domain.mjs';
-const headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"};
+import {NO_STORE_NOINDEX} from '../../shared/http/headers.mjs';
+const headers={...NO_STORE_NOINDEX,'Content-Security-Policy':"default-src 'none'"};
 const response=(value,status=200)=>Response.json(value,{status,headers});
 const plain=(status)=>new Response(null,{status,headers});
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);

@@ -4,8 +4,9 @@ import {createMcpHandler,McpServer,fromJsonSchema} from '@modelcontextprotocol/s
 import {catalog} from '../catalog/repository.mjs';
 import {siteConfig} from '../site/seo.mjs';
 import {InputError} from '../catalog/domain.mjs';
+import {NO_STORE_NOINDEX} from '../http/headers.mjs';
 import {tools,validateArgs,project,VERSION,LIMITATIONS} from './contract.mjs';
-const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
+const headers=NO_STORE_NOINDEX;
 const reply=(body,status=200,extra={})=>Response.json(body,{status,headers:{...headers,...extra}});
 const err=(id,code,message,status=200)=>reply({jsonrpc:'2.0',id,error:{code,message}},status);
 const plain=(status,extra={})=>new Response(null,{status,headers:{...headers,...extra}});
