@@ -28,6 +28,7 @@
   "vars": {
     "CATALOG_ENABLED": "false",
     "PUBLIC_INDEXABLE": "false",
+    "PUBLIC_GUIDES_INDEXABLE": "false",
     "NATURAL_SEARCH_ENABLED": "false",
     "LLM_INTENT_ENABLED": "false",
     "SCHOLARSHIP_REPORT_ENABLED": "false",

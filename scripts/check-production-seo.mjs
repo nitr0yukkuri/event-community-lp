@@ -6,7 +6,8 @@ assert.match(html, /name="robots" content="index, follow, max-image-preview:larg
 assert.match(html, /rel="canonical" href="https:\/\/community\.example\.net\//);
 assert.match(html, /application\/ld\+json/);
 assert.match(read('robots.txt'), /Sitemap: https:\/\/community\.example\.net\/sitemap\.xml/);
-assert.doesNotMatch(read('sitemap.xml'), /guides\/|ai-tools\//);
+assert.doesNotMatch(read('sitemap.xml'), /ai-tools\//);
+assert.match(html, /href="\/guides\/"[^>]*>イベントの探し方・参加ガイド/);
 assert.match(read('guides/find-tech-events/index.html'), /IT・技術イベントの探し方/);
 assert.match(read('404.html'), /noindex/);
 const png = readFileSync('dist/ogp.png');
@@ -18,12 +19,24 @@ console.log('Production configuration SEO assertions passed (synthetic build).')
 for (const slug of ['student-hackathons', 'kansai-events', 'discord-event-discovery']) {
   const p = 'guides/' + slug + '/';
   const h = read(p + 'index.html');
-  assert.ok(!read('sitemap.xml').includes(p));
-  assert.match(h, /noindex, follow/);
+  assert.ok(read('sitemap.xml').includes(p));
+  assert.match(h, /name="robots" content="index, follow, max-image-preview:large"/);
   assert.ok(h.includes('BreadcrumbList'));
   assert.ok(h.includes('https://community.example.net/' + p));
 }
 assert.ok(read('guides/index.html').includes('技術イベントの探し方・参加ガイド一覧'));
+for (const slug of [
+  'guides',
+  'find-tech-events',
+  'student-support',
+  'first-conference',
+  'student-hackathons',
+  'kansai-events',
+  'discord-event-discovery',
+]) {
+  const route = slug === 'guides' ? '/guides/' : '/guides/' + slug + '/';
+  assert.ok(read('sitemap.xml').includes('https://community.example.net' + route));
+}
 
 // Structural audit of every built page (synthetic production build). Guards against thin
 // metadata and sitemap/robots drift; it does not measure rankings or indexing.

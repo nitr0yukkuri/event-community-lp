@@ -7,7 +7,7 @@ import { categoryRoutes } from './routes.mjs';
 import { PREFECTURES, assertGeography, categoryLabels, validSlug } from '../catalog/domain.mjs';
 import { TAGS, AUDIENCES } from '../catalog/taxonomy.mjs';
 import { catalog } from '../catalog/repository.mjs';
-import { SITE_NAME, staticRoutes } from './seo.mjs';
+import { SITE_NAME, staticSitemapRoutes } from './seo.mjs';
 import { siteConfigForRequest } from './runtime-config.mjs';
 import { escapeHtml as esc, renderPage } from './html.mjs';
 const SITE = SITE_NAME;
@@ -727,7 +727,7 @@ export async function sitemapResponse(request, env, next) {
     const db = catalog(env.EVENTS_DB, { communityOnly: true }),
       rows = await db.sitemapRows(),
       upcoming = await db.list({ limit: 1 });
-    const routes = [...staticRoutes, ...(upcoming.length ? ['/events/'] : [])];
+    const routes = [...staticSitemapRoutes(c), ...(upcoming.length ? ['/events/'] : [])];
     for (const [path, fixed] of Object.entries(categoryRoutes)) {
       if (
         !(env.CATALOG_INDEX_CATEGORIES ?? '')

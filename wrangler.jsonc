@@ -41,6 +41,7 @@
   ],
   "vars": {
     "PUBLIC_INDEXABLE": "false",
+    "PUBLIC_GUIDES_INDEXABLE": "false",
     "SCHOLARSHIP_REPORT_ENABLED": "false",
     "CATALOG_ENABLED": "false",
     "NATURAL_SEARCH_ENABLED": "false",
