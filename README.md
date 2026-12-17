@@ -4,11 +4,13 @@
 
 技術イベント共有Discordコミュニティを起点に、カンファレンス・勉強会・ハッカソン・学生支援などの情報を見つけやすくするための個人開発プロジェクトです。
 
-[![Discord参加者数（概算・自動更新）](https://raw.githubusercontent.com/nitr0yukkuri/nitr0yukkuri/main/assets/discord-community.svg)](https://discord.gg/ZUzsuH3cuA)
+[![Discord参加者数（概算・自動更新）](https://raw.githubusercontent.com/nitr0yukkuri/nitr0yukkuri/main/assets/discord-community.svg)][discord-invite]
+
+[discord-invite]: https://discord.gg/ZUzsuH3cuA
 
 ## イベント共有鯖（技術イベント共有Discordサーバー）
 
-「イベント共有鯖」は、エンジニアや学生向けに、国内の技術イベント情報を共有するDiscordサーバーです。カンファレンス、勉強会、ハッカソン、学生支援などの情報を共有し、イベントを探したり、まずは投稿を読むだけでも参加できます。
+「イベント共有鯖」は、エンジニアや学生向けに、国内の技術イベント情報を共有するDiscordサーバーです。カンファレンス、勉強会、ハッカソン、学生支援などの情報を共有し、イベントを探したり、まずは投稿を読むだけでも参加できます。参加はこちら：[Discordサーバーに参加][discord-invite]。
 
 公開UIはコミュニティの紹介とDiscordで共有されたイベントに集中します。公式情報を確認・承認したもののみを掲載し、検索・AI連携・運用機能は裏側に分離します。
 
