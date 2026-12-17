@@ -1,6 +1,9 @@
 {
   "name": "event-community-lp",
   "private": true,
+  "engines": {
+    "node": "22.24.0"
+  },
   "type": "module",
   "scripts": {
     "dev": "astro dev",
