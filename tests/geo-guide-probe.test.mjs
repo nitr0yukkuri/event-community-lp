@@ -18,7 +18,10 @@ test('guide routes are excluded from dynamic sampling', () => {
 
 test('guide sitemap coverage may be disabled or complete', () => {
   assert.deepEqual(missingPartialGuideRoutes(['/'], guideRoutes), []);
-  assert.deepEqual(missingPartialGuideRoutes(['/', ...guideRoutes], guideRoutes), []);
+  assert.deepEqual(
+    missingPartialGuideRoutes(['/', ...guideRoutes], guideRoutes),
+    [],
+  );
 });
 
 test('partial guide sitemap coverage reports missing routes', () => {
