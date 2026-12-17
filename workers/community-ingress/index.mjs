@@ -1,6 +1,7 @@
 import {discovery,candidateUrl} from '../../shared/discovery/candidates.mjs';
 import {InputError} from '../../shared/catalog/domain.mjs';
-const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
+import {NO_STORE_NOINDEX} from '../../shared/http/headers.mjs';
+const headers=NO_STORE_NOINDEX;
 const reply=(status,value,extra={})=>Response.json(value,{status,headers:{...headers,...extra}});
 const snowflake=s=>typeof s==='string'&&/^\d{17,22}$/.test(s);
 const token=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{43,128}$/.test(s);
