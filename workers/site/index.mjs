@@ -9,16 +9,9 @@ import {
   scholarshipReportPage,
 } from '../../shared/site/catalog-web.mjs';
 import { feed } from '../../shared/site/catalog-feeds.mjs';
+import { categoryFilter } from '../../shared/site/routes.mjs';
 import { memberSnapshotResponse } from '../../shared/site/member-response.mjs';
 import { analyticsMarkup } from '../../shared/site/analytics.mjs';
-const categoryPaths = {
-  '/conferences': { category: 'conference' },
-  '/hackathons': { category: 'hackathon' },
-  '/meetups': { category: 'meetup' },
-  '/scholarships': { support: true },
-  '/events/kansai': { region: 'kansai' },
-  '/events/online': { format: 'online' },
-};
 function responseWithAnalyticsPolicy(response, { ga4, cloudflare }) {
   const policy = response.headers.get('Content-Security-Policy');
   if (!policy) return response;
@@ -109,8 +102,7 @@ export async function handleSite(request, env) {
   else if (path === '/events') response = await listPage(get, env);
   else if (path === '/events/ai') response = await naturalSearchPage(get, env);
   else if (path === '/scholarships/report') response = await scholarshipReportPage(get, env);
-  else if (Object.hasOwn(categoryPaths, path))
-    response = await listPage(get, env, categoryPaths[path]);
+  else if (categoryFilter(path)) response = await listPage(get, env, categoryFilter(path));
   else if (path.startsWith('/events/'))
     response = await detailPage(get, env, path.slice('/events/'.length));
   else if (path === '/events.xml' || path === '/events.ics')

@@ -1,7 +1,8 @@
 import { handleSite } from '../site/index.mjs';
+import { isCategoryPath } from '../../shared/site/routes.mjs';
 import { createReadMetrics } from './metrics.mjs';
 
-function routeName(path, method) {
+export function routeName(path, method) {
   const clean = path.replace(/\/+$/, '') || '/';
   if (path === '/events/ai' && method === 'POST') return 'natural_search';
   if (clean === '/api/members') return 'members';
@@ -11,17 +12,7 @@ function routeName(path, method) {
   if (clean === '/events/ai') return 'natural_search';
   if (clean === '/scholarships/report') return 'scholarship_report';
   if (clean === '/events') return 'list_html';
-  if (
-    [
-      '/conferences',
-      '/hackathons',
-      '/meetups',
-      '/scholarships',
-      '/events/kansai',
-      '/events/online',
-    ].includes(clean)
-  )
-    return 'category_list';
+  if (isCategoryPath(clean)) return 'category_list';
   if (clean === '/events.xml' || clean === '/events.ics') return 'feed';
   if (clean === '/sitemap.xml') return 'sitemap';
   if (clean.startsWith('/events/')) return 'detail_html';

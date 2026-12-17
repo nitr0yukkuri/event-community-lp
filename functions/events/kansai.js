@@ -1,2 +1,4 @@
 import { listPage } from '../../shared/site/catalog-web.mjs';
-export const onRequestGet = ({ request, env }) => listPage(request, env, { region: 'kansai' });
+import { categoryFilter } from '../../shared/site/routes.mjs';
+export const onRequestGet = ({ request, env }) =>
+  listPage(request, env, categoryFilter('/events/kansai/'));
