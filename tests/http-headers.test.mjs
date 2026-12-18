@@ -34,3 +34,22 @@ test('MCP, ingress and editor workers use the shared headers instead of private 
     );
   }
 });
+
+test('the Site Worker 404 and 405 responses are non-cacheable, non-indexable and not sniffable', async () => {
+  const { handleSite } = await import('../workers/site/index.mjs');
+  const env = { ASSETS: { fetch: async () => new Response('asset') } };
+  const notFound = await handleSite(new Request('https://x.example.net/api/nope'), env);
+  const post = await handleSite(
+    new Request('https://x.example.net/events/', { method: 'PUT' }),
+    env,
+  );
+  for (const [response, status] of [
+    [notFound, 404],
+    [post, 405],
+  ]) {
+    assert.equal(response.status, status);
+    for (const [name, value] of Object.entries(NO_STORE_NOINDEX))
+      assert.equal(response.headers.get(name), value, name);
+    assert.match(response.headers.get('content-type'), /^text\/plain/);
+  }
+});
