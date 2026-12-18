@@ -22,7 +22,9 @@ self.addEventListener('activate', (event) => {
     caches.keys().then(async (cacheNames) => {
       await Promise.all(
         cacheNames
-          .filter((cacheName) => cacheName.startsWith('event-community-pwa-') && cacheName !== CACHE_NAME)
+          .filter(
+            (cacheName) => cacheName.startsWith('event-community-pwa-') && cacheName !== CACHE_NAME,
+          )
           .map((cacheName) => caches.delete(cacheName)),
       );
       await self.clients.claim();
@@ -37,14 +39,43 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith((async () => {
+    event.respondWith(
+      (async () => {
+        try {
+          const response = await fetch(request);
+          const cacheControl = response.headers.get('cache-control') ?? '';
+          if (
+            response.ok &&
+            response.type === 'basic' &&
+            !url.search &&
+            !/\b(?:private|no-store)\b/i.test(cacheControl)
+          ) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone()).catch(() => {});
+          }
+          return response;
+        } catch {
+          return (
+            (await caches.match(request)) ||
+            (await caches.match('/')) ||
+            (await caches.match('/offline.html'))
+          );
+        }
+      })(),
+    );
+    return;
+  }
+
+  if (!['style', 'script', 'image', 'font'].includes(request.destination)) return;
+
+  event.respondWith(
+    (async () => {
       try {
         const response = await fetch(request);
         const cacheControl = response.headers.get('cache-control') ?? '';
         if (
           response.ok &&
           response.type === 'basic' &&
-          !url.search &&
           !/\b(?:private|no-store)\b/i.test(cacheControl)
         ) {
           const cache = await caches.open(CACHE_NAME);
@@ -52,23 +83,8 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       } catch {
-        return (await caches.match(request)) || (await caches.match('/')) || (await caches.match('/offline.html'));
+        return (await caches.match(request)) || Response.error();
       }
-    })());
-    return;
-  }
-
-  if (!['style', 'script', 'image', 'font'].includes(request.destination)) return;
-
-  event.respondWith((async () => {
-    const cached = await caches.match(request);
-    if (cached) return cached;
-
-    const response = await fetch(request);
-    if (response.ok && response.type === 'basic') {
-      const cache = await caches.open(CACHE_NAME);
-      await cache.put(request, response.clone()).catch(() => {});
-    }
-    return response;
-  })());
+    })(),
+  );
 });
