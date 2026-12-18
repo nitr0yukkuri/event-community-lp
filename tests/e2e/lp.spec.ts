@@ -5,7 +5,7 @@ test('community introduction and invitation work without JavaScript', async ({ b
   try {
     const page = await context.newPage();
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('みんなで見つける');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('学生エンジニア向け');
     await expect(page.getByRole('heading', { name: 'イベント情報' })).toBeVisible();
     if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
       await expect(page.getByRole('link', { name: 'すべてのイベントを見る' })).toHaveAttribute(

@@ -3,7 +3,7 @@ test('static source exposes search content and noindex by default', async ({ req
   const response = await request.get('/');
   expect(response.status()).toBe(200);
   const html = await response.text();
-  expect(html).toContain('技術イベント共有Discordコミュニティ');
+  expect(html).toContain('学生エンジニア向けテック系Discord｜イベント共有鯖');
   expect(html).toContain('学生スカラシップ');
   expect(html).toContain('name="robots" content="noindex, follow"');
   expect(html).toContain('og:site_name');
@@ -19,7 +19,7 @@ test('robots and sitemap are served with preview-safe defaults', async ({ reques
 });
 test('community homepage has two clear sections without developer content', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('みんなで見つける');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('学生エンジニア向け');
   await expect(page.getByRole('heading', { name: 'イベント情報' })).toBeVisible();
   await expect(page.locator('#faq,#renderer-label')).toHaveCount(0);
   await expect(page.locator('header a[href="/guides/"]')).toHaveCount(0);
