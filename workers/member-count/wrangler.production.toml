@@ -9,7 +9,7 @@ preview_urls = false
 crons = ["*/30 * * * *"]
 
 [vars]
-DISCORD_INVITE_CODE = "ZUzsuH3cuA"
+DISCORD_INVITE_CODE = "TTcu3YN24"
 
 [[kv_namespaces]]
 binding = "MEMBERS_KV"
