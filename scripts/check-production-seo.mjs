@@ -67,7 +67,7 @@ for (const file of walk('dist')) {
     route + ': sitemap membership must equal indexability',
   );
   if (route === '/404') continue;
-  const description = (h.match(/name="description" content="([^"]*)"/) || [])[1];
+  const description = (h.match(/name="description"\s+content="([^"]*)"/) || [])[1];
   assert.ok(
     description && description.length >= 40,
     route + ': description must be at least 40 characters',
