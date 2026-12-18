@@ -8,9 +8,9 @@ export function discordInviteUrl(code) {
     ? 'https://discord.gg/' + code
     : null;
 }
-export const TITLE = '技術イベント共有Discordコミュニティ | イベント共有鯖';
+export const TITLE = '学生エンジニア向けテック系Discord｜イベント共有鯖';
 export const DESCRIPTION =
-  'カンファレンス、ハッカソン、エンジニア向け勉強会・LT、学生スカラシップなどの技術イベント情報を共有するDiscordコミュニティ。興味のあるイベントを見つけるきっかけに。';
+  '学生エンジニア向けのテック系Discordコミュニティ。カンファレンス、勉強会・LT、ハッカソンなどの技術イベント情報を共有しています。';
 export function siteConfig(rawUrl, rawIndexable, inviteCode, rawGuidesIndexable) {
   let url = null;
   try {
