@@ -10,6 +10,7 @@ import {
 } from '../../shared/site/catalog-web.mjs';
 import { feed } from '../../shared/site/catalog-feeds.mjs';
 import { categoryFilter } from '../../shared/site/routes.mjs';
+import { NO_STORE_NOINDEX } from '../../shared/http/headers.mjs';
 import { memberSnapshotResponse } from '../../shared/site/member-response.mjs';
 import { analyticsMarkup } from '../../shared/site/analytics.mjs';
 function responseWithAnalyticsPolicy(response, { ga4, cloudflare }) {
@@ -78,7 +79,7 @@ function injectAnalytics(response, env) {
 const unavailable = (code = 404) =>
   new Response('Not found', {
     status: code,
-    headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+    headers: { ...NO_STORE_NOINDEX, 'Content-Type': 'text/plain; charset=utf-8' },
   });
 export async function handleSite(request, env) {
   const u = new URL(request.url),
