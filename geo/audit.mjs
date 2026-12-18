@@ -112,3 +112,16 @@ export function auditTarget(path, origin) {
     throw Error('invalid audit origin/path');
   return u;
 }
+
+// Guide routes are optional while guide indexing is gated. When a sitemap starts
+// publishing guides, require the whole allowlisted set; never sample guides as events.
+export function dynamicSitemapPaths(paths, staticPaths, guidePaths) {
+  const nonDynamicPaths = new Set([...staticPaths, ...guidePaths]);
+  return paths.filter((path) => !nonDynamicPaths.has(path));
+}
+
+export function missingPartialGuideRoutes(paths, guidePaths) {
+  const listed = new Set(paths);
+  if (!guidePaths.some((path) => listed.has(path))) return [];
+  return guidePaths.filter((path) => !listed.has(path));
+}

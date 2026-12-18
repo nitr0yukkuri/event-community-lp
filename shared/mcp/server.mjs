@@ -2,7 +2,7 @@ import { skillCatalog } from './skill-catalog.mjs';
 import { admitTool } from './budget.mjs';
 import { createMcpHandler, McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
 import { catalog } from '../catalog/repository.mjs';
-import { siteConfig } from '../site/seo.mjs';
+import { siteConfigFromEnv } from '../site/seo.mjs';
 import { InputError } from '../catalog/domain.mjs';
 import { NO_STORE_NOINDEX } from '../http/headers.mjs';
 import { tools, validateArgs, project, VERSION, LIMITATIONS } from './contract.mjs';
@@ -92,11 +92,7 @@ export async function executeTool(name, args, db, origin) {
 }
 export async function handleMcp(req, env) {
   const url = new URL(req.url);
-  const site = siteConfig(
-    env.PUBLIC_SITE_URL,
-    env.PUBLIC_INDEXABLE,
-    env.PUBLIC_DISCORD_INVITE_CODE,
-  );
+  const site = siteConfigFromEnv(env, { defaultInvite: false });
   if (
     env.MCP_ENABLED !== 'true' ||
     env.MCP_RELEASE_APPROVED !== 'true' ||

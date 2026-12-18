@@ -37,6 +37,25 @@ export function siteConfig(rawUrl, rawIndexable, inviteCode, rawGuidesIndexable)
     guidesIndexable: indexable && rawGuidesIndexable === 'true',
   };
 }
+// The only place that knows which variables configure indexing and the invitation. Build-time
+// pages pass `import.meta.env`, Workers pass their `env`; both resolve identically.
+// `defaultInvite: false` keeps a stricter gate for callers that must not fall back to the
+// built-in invitation (the MCP Worker).
+export function siteConfigFromEnv(env = {}, { defaultInvite = true } = {}) {
+  const inviteCode = defaultInvite
+    ? discordInviteCode(env.PUBLIC_DISCORD_INVITE_CODE)
+    : env.PUBLIC_DISCORD_INVITE_CODE;
+  return {
+    ...siteConfig(
+      env.PUBLIC_SITE_URL,
+      env.PUBLIC_INDEXABLE,
+      inviteCode,
+      env.PUBLIC_GUIDES_INDEXABLE,
+    ),
+    inviteCode,
+    invite: discordInviteUrl(inviteCode),
+  };
+}
 export function websiteSchema(url) {
   return {
     '@context': 'https://schema.org',

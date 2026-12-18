@@ -3,14 +3,14 @@
 ## Goal and intent
 Optimize for actual Discord participation, not impressions alone. Search volume/competition have not been measured. Initial hypotheses:
 - "技術イベント Discord", "エンジニア 勉強会 Discord", "技術イベント 情報共有": homepage / community membership.
-- "技術カンファレンス 学生支援", "学生 スカラシップ カンファレンス": curated guide with official links and application caveats (future).
-- "ハッカソン 学生 探し方", "IT 勉強会 探し方": evergreen discovery guides (future).
+- "技術カンファレンス 学生支援", "学生 スカラシップ カンファレンス": implemented guide routes with official links and application caveats; indexing is gated and demand is unmeasured.
+- "ハッカソン 学生 探し方", "IT 勉強会 探し方": implemented evergreen discovery guides; indexing is gated and demand is unmeasured.
 - "イベント共有鯖": branded homepage.
 Do not promise to rank or manufacture pages for every keyword. Build useful content only with verified official URLs, dates, original editorial notes and review dates. Do not copy private Discord messages. Clearly distinguish event organizers from this community. Expired listings should remain useful, be archived or removed with correct status; do not publish fake dates. Do not use Event markup on this generic community landing page.
 
 ## Technical SEO
-- Static Astro HTML contains brand, purpose, member snapshot date, categories, FAQ and invitation. Canvas is decorative. No essential text depends on WASM, WebGPU or API success.
-- Title, description, og:site_name, locale, favicon, canonical (configured origin), WebSite JSON-LD (production only). FAQ is plain semantic HTML, not a promise of FAQ rich results. Social raster image remains a follow-up.
+- Static Astro HTML contains the community introduction, Discord invitation and event section. The home page stays intentionally simple; no essential text depends on WASM, WebGPU or API success.
+- Title, description, og:site_name, locale, favicon, canonical (configured origin) and WebSite JSON-LD (production only) are implemented. The home page has no FAQ section. Social raster image remains a follow-up.
 - robots.txt allows crawling so noindex can be read; sitemap lists only canonical indexable production URLs. Unconfigured builds intentionally noindex. Production enablement must follow verified domain and invitation. Verify noindex headers on Wrangler preview and staging deployments.
 - 404 page prevents default SPA fallback; verify actual HTTP 404 on the Site Worker deployment. Redirect duplicate production origins to canonical URL; do not block CSS/JS/WASM from crawler.
 - Search console ownership, URL inspection, sitemap submission and index status checks after deploy. No index guarantee.
@@ -19,7 +19,7 @@ Do not promise to rank or manufacture pages for every keyword. Build useful cont
 Targets at real-user p75: LCP <=2.5s, INP <=200ms, CLS <=0.1. Lighthouse lab tests are not equivalent to field metrics. Keep GPU optional, initialize after window load/when visible (implemented; measure effect), limit DPR/count/FPS and reserve layout dimensions. Measure mobile and desktop with GPU enabled/disabled, cold/warm cache; track WASM transfer size, first render, main-thread long tasks and long sessions. Establish budgets from baseline, avoid fake scores.
 
 ## Growth and measurement
-After verifying the production property, use Search Console to review queries, impressions, clicks, CTR, indexed URLs and submit the canonical sitemap. GA4 records page views and the `discord_invite_click` event; that event counts link clicks, not actual Discord joins. Compare dated member snapshots separately. Link from portfolio, GitHub and relevant original articles. No purchased links, keyword stuffing or mass generated pages.
+After verifying the production property, use Search Console to review queries, impressions, clicks, CTR, indexed URLs and submit the canonical sitemap. When GA4 is explicitly configured and enabled, it records page views and `discord_invite_click`; the event counts link clicks, not actual Discord joins. Analytics IDs default to empty. Compare dated member snapshots separately. Link from portfolio, GitHub and relevant original articles. No purchased links, keyword stuffing or mass generated pages.
 
 ## Official references
 - https://developers.google.com/search/docs/fundamentals/seo-starter-guide
@@ -33,7 +33,7 @@ After verifying the production property, use Search Console to review queries, i
 - https://developers.cloudflare.com/pages/configuration/preview-deployments/
 
 ## Publisher expansion
-Static guides and server-rendered approved event pages provide indexable text, direct official source links, and conservative event schema. A deterministic 1200x630 PNG is generated at build and referenced via absolute canonical-origin OGP URLs when configured. Verify actual X/Discord preview in production. See docs/publisher.md and geo/README.md; the 30-question benchmark has no measurements until real deployment.
+Static guides and server-rendered approved event pages provide indexable text, direct official source links, and conservative event schema. A deterministic 1200x630 PNG is generated at build and referenced via absolute canonical-origin OGP URLs when configured. Verify actual X/Discord preview in production. See docs/publisher.md and geo/README.md. The controlled 30-question benchmark has no recorded results; Issue #134 is a small exploratory manual check, not a benchmark or traffic measurement.
 
 ## GEO editorial layer
 Six evergreen guides and a guide hub provide direct answers, comparison criteria and internal links. Guides are not current event listings and synthetic examples are labelled. The category-specific explanation block (`editorialSection` / `categoryContent`) is shown only on unfiltered category pages, not on filtered or paginated URLs, to avoid repeating the same text across near-duplicate pages. It was removed during the 2026-12-10 simplification and restored later. The catalog shows official source links; no internal field-evidence URLs or candidate data are exposed. BreadcrumbList describes visible guide navigation and event hierarchy; it is not an AI-ranking feature. Keep category indexing opt-in and do not seed fake records. Google official guide: https://developers.google.com/search/docs/fundamentals/ai-optimization-guide
@@ -47,13 +47,13 @@ Six evergreen guides and a guide hub provide direct answers, comparison criteria
 - Check Googlebot, Bingbot, OAI-SearchBot and PerplexityBot in Cloudflare AI Crawl Control, bot policies and WAF. Use verified bot signals or official published IP ranges, not user-agent-only security exemptions. Maintain rate limits and do not expose previews. https://developers.cloudflare.com/ai-crawl-control/features/manage-ai-crawlers/
 - Confirm canonical domain and redirects, noindex headers for preview and unpublished records, sitemap and real crawler HTTP responses. The operator diagnostic is not proof of indexing. No Cloudflare account settings have been changed.
 - Verify Google Search Console ownership and its generative AI inclusion/performance settings where available. Verify Bing Webmaster Tools ownership and AI Performance citations. https://blogs.bing.com/webmaster/2026/2/Introducing-AI-Performance-in-Bing-Webmaster-Tools-Public-Preview/
-- GEO experiment validation now separates model, region, language, search setting and experiment; exact-origin citations, repeated trial deduplication, question-level averaging and factual error evaluation. No measurements until launch.
+- The GEO evaluation design separates model, region, language, search setting and experiment, with exact-origin citations, repeated-trial deduplication, question-level averages and factual-error checks. Issue #134 records exploratory answers to two prompts; there is no repeated controlled baseline or traffic measurement.
 - Do not add llms.txt or special markup merely to claim AI optimization; prioritize useful publicly verified content and crawlability. No ranking or citation guarantee.
 
 ## First-hand and primary source editorial evidence
 The student support guide includes dated closed recruitment examples from SRE Kaigi and ABEMA, and an official CloudNative Days student LT record. They are editorial comparisons, not current open listings; no automatic D1 seeding or approval bypass. The organizer's published Qiita article and official session page are linked. After a verified canonical site is launched, the article author may add a relevant reference to the matching guide/catalog. No external article or profile edited and no backlink claimed. See docs/launch-distribution.md.
 
-The GEO probe now detects nonempty Disallow directives, missing/duplicate/foreign sitemap URLs, canonical mismatch and targeted noindex. Dynamic page checks are sampled, not exhaustive. No live probe or index measurement until canonical launch.
+The GEO probe detects nonempty Disallow directives, missing/duplicate/foreign sitemap URLs, canonical mismatch and targeted noindex. It excludes the allowlisted guide routes from its dynamic event-page sample and flags a partially published guide set; no guide routes is valid while indexing is gated. Dynamic page checks are sampled, not exhaustive. No live probe or index measurement until canonical launch.
 
 Experimental scholarship report (/scholarships/report/) summarizes a single SQL snapshot of currently approved JP events and individual programs, with separate denominators, unknown counts and timestamp. No fake statistics, no national representativeness claim. SCHOLARSHIP_REPORT_ENABLED is off by default; page remains noindex and is not in sitemap until editorial/index review. Requires real published data before launch.
 
