@@ -10,13 +10,16 @@ Do not promise to rank or manufacture pages for every keyword. Build useful cont
 
 ## Technical SEO
 - Static Astro HTML contains the community introduction, Discord invitation and event section. The home page stays intentionally simple; no essential text depends on WASM, WebGPU or API success.
-- Title, description, og:site_name, locale, favicon, canonical (configured origin) and WebSite JSON-LD (production only) are implemented. The home page has no FAQ section. Social raster image remains a follow-up.
+- Title, description, og:site_name, locale, favicon, canonical (configured origin), WebSite JSON-LD (production only) and a Japanese 1200×630 OGP image are implemented. The OGP source is `public/ogp-source.png`; the build copies it to `public/ogp.png`. The home page has no FAQ section.
 - robots.txt allows crawling so noindex can be read; sitemap lists only canonical indexable production URLs. Unconfigured builds intentionally noindex. Production enablement must follow verified domain and invitation. Verify noindex headers on Wrangler preview and staging deployments.
 - 404 page prevents default SPA fallback; verify actual HTTP 404 on the Site Worker deployment. Redirect duplicate production origins to canonical URL; do not block CSS/JS/WASM from crawler.
 - Search console ownership, URL inspection, sitemap submission and index status checks after deploy. No index guarantee.
 
 ## Performance
 Targets at real-user p75: LCP <=2.5s, INP <=200ms, CLS <=0.1. Lighthouse lab tests are not equivalent to field metrics. Keep GPU optional, initialize after window load/when visible (implemented; measure effect), limit DPR/count/FPS and reserve layout dimensions. Measure mobile and desktop with GPU enabled/disabled, cold/warm cache; track WASM transfer size, first render, main-thread long tasks and long sessions. Establish budgets from baseline, avoid fake scores.
+
+## PWA behavior
+The manifest, icons and service worker registration are included on the homepage, guides, 404 page and Worker-rendered catalog pages. The service worker caches a small static shell, updates eligible same-origin pages and assets network-first, and skips responses marked `private` or `no-store`. Catalog data remains online-only to avoid stale event and publication status. Uncached offline navigations show the dedicated offline page. Browser installation UI varies by platform; this site does not show a custom install button.
 
 ## Growth and measurement
 After verifying the production property, use Search Console to review queries, impressions, clicks, CTR, indexed URLs and submit the canonical sitemap. When GA4 is explicitly configured and enabled, it records page views and `discord_invite_click`; the event counts link clicks, not actual Discord joins. Analytics IDs default to empty. Compare dated member snapshots separately. Link from portfolio, GitHub and relevant original articles. No purchased links, keyword stuffing or mass generated pages.
@@ -57,8 +60,8 @@ The GEO probe detects nonempty Disallow directives, missing/duplicate/foreign si
 
 Experimental scholarship report (/scholarships/report/) summarizes a single SQL snapshot of currently approved JP events and individual programs, with separate denominators, unknown counts and timestamp. No fake statistics, no national representativeness claim. SCHOLARSHIP_REPORT_ENABLED is off by default; page remains noindex and is not in sitemap until editorial/index review. Requires real published data before launch.
 
-## Built-page audit (2026-12-17, synthetic production build)
-`scripts/check-production-seo.mjs` now audits every built page: one `h1`, robots meta present, sitemap membership equals indexability, self-referential canonical, title 10–70 and description 40–160 characters, Twitter meta. This is a structural check only; it measures no ranking, indexing or AI citation. Four descriptions (about, ai-tools, first-conference, guides hub) were too short and are rewritten; guide pages gained `twitter:title/description`.
+## Built-page audit (2026-12-18, synthetic production build)
+`scripts/check-production-seo.mjs` audits every built page: one `h1`, robots meta present, sitemap membership equals indexability, title 10–70 and description 40–160 characters. Indexable/site pages also require a self-referential canonical and Twitter meta; the noindex offline utility page is exempt from social metadata. This is a structural check only; it measures no ranking, indexing or AI citation.
 
 Remaining SEO work and launch gates:
 - The seven allowlisted guide pages remain `noindex` by default; `/ai-tools/` always remains `noindex`. To index guides, set `PUBLIC_GUIDES_INDEXABLE=true` only after an editor has checked every guide for accuracy, usefulness, source links, and stale claims. The flag is subordinate to `PUBLIC_INDEXABLE`, a verified HTTPS origin, and a valid invite. It updates `GuideLayout`, the static and runtime sitemaps, and the homepage footer link together. Preview/staging defaults and browser tests keep guides noindex. This makes discovery technically possible; it does not prove indexing, rankings, or AI citations.

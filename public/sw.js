@@ -57,8 +57,8 @@ self.addEventListener('fetch', (event) => {
         } catch {
           return (
             (await caches.match(request)) ||
-            (await caches.match('/')) ||
-            (await caches.match('/offline.html'))
+            (await caches.match('/offline.html')) ||
+            (await caches.match('/'))
           );
         }
       })(),

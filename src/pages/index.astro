@@ -20,6 +20,7 @@ const indexable = seo.indexable;
   <link rel="icon" href="/icons/tech-community-192.png" type="image/png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/icons/tech-community-192.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <script is:inline src="/pwa-register.js" defer></script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   {seo.url && <link rel="canonical" href={seo.url} />}
@@ -78,6 +79,5 @@ const indexable = seo.indexable;
 
   <footer class="site-footer"><span>イベント共有鯖</span><div>{seo.guidesIndexable && <a href="/guides/">イベントの探し方・参加ガイド</a>}<a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
   {catalogEnabled && <script>import '../scripts/catalog-preview';</script>}
-  <script>import '../scripts/pwa';</script>
 </body>
 </html>

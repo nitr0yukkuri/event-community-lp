@@ -45,7 +45,7 @@ export function renderPage({
     escapeHtml(description) +
     '"><meta name="robots" content="' +
     (index ? 'index, follow, max-image-preview:large' : 'noindex, follow') +
-    '"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/catalog.css">' +
+    '"><link rel="icon" href="/icons/tech-community-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/icons/tech-community-192.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#f7f7f5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script src="/pwa-register.js" defer></script><link rel="stylesheet" href="/catalog.css">' +
     (canonical
       ? '<link rel="canonical" href="' +
         escapeHtml(canonical) +

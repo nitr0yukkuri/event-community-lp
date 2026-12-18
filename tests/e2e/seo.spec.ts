@@ -40,3 +40,32 @@ test('editorial guides expose useful HTML without JavaScript and remain noindex 
     await c.close();
   }
 });
+
+test('homepage exposes its PWA manifest and registers the service worker', async ({ browser }) => {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+      'href',
+      '/manifest.webmanifest',
+    );
+    const manifest = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
+    expect(manifest.display).toBe('standalone');
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration('/');
+            return registration?.active?.scriptURL ?? '';
+          }),
+        { timeout: 10000 },
+      )
+      .toContain('/sw.js');
+    await expect
+      .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+      .toBe(true);
+  } finally {
+    await context.close();
+  }
+});
