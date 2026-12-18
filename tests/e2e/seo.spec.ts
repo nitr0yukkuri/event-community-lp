@@ -19,9 +19,7 @@ test('robots and sitemap are served with preview-safe defaults', async ({ reques
 });
 test('community homepage has two clear sections without developer content', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(
-    '学生エンジニア向け',
-  );
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('学生エンジニア向け');
   await expect(page.getByRole('heading', { name: 'イベント情報' })).toBeVisible();
   await expect(page.locator('#faq,#renderer-label')).toHaveCount(0);
   await expect(page.locator('header a[href="/guides/"]')).toHaveCount(0);
