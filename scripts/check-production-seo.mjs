@@ -76,11 +76,8 @@ for (const file of walk('dist')) {
   const title = (h.match(/<title>([^<]*)<\/title>/) || [])[1];
   assert.ok(title && title.length >= 10 && title.length <= 70, route + ': title length');
   if (route !== '/offline.html') {
-    assert.match(
-      h,
-      new RegExp(
-        'rel="canonical" href="https://community\\.example\\.net' + route.replace(/\//g, '\\/') + '"',
-      ),
+    assert.ok(
+      h.includes(`rel="canonical" href="https://community.example.net${route}"`),
       route + ': self canonical',
     );
     assert.match(h, /name="twitter:(card|title)"/, route + ': twitter meta');
