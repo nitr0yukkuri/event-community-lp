@@ -1,0 +1,46 @@
+name = "techsava-event-mcp-staging"
+main = "index.mjs"
+compatibility_date = "2026-12-09"
+workers_dev = true
+preview_urls = false
+
+[vars]
+MCP_ENABLED = "true"
+MCP_SKILLS_ENABLED = "false"
+MCP_SKILLS_LICENSE_APPROVED = "false"
+MCP_DAILY_TOOL_LIMIT = "50"
+MCP_RELEASE_APPROVED = "true"
+CATALOG_ENABLED = "true"
+PUBLIC_INDEXABLE = "true"
+PUBLIC_SITE_URL = "https://techsaba.pages.dev/"
+PUBLIC_DISCORD_INVITE_CODE = "ZUzsuH3cuA"
+MCP_PUBLIC_ORIGIN = "https://techsava-event-mcp-staging.nitr0yukkuri.workers.dev"
+MCP_ALLOWED_ORIGINS = ""
+
+[[d1_databases]]
+binding = "EVENTS_DB"
+database_name = "event-community-catalog-staging"
+database_id = "91c946ed-a3c3-414a-b682-9899d4a70f39"
+migrations_dir = "../../migrations"
+
+[[ratelimits]]
+name = "MCP_RATE_LIMIT"
+namespace_id = "73011"
+[ratelimits.simple]
+limit = 10
+period = 60
+
+[[ratelimits]]
+name = "MCP_CLIENT_LIMIT"
+namespace_id = "73012"
+[ratelimits.simple]
+limit = 5
+period = 60
+
+[[durable_objects.bindings]]
+name = "MCP_BUDGET"
+class_name = "McpBudget"
+[[migrations]]
+tag = "mcp-budget-v1"
+new_sqlite_classes = ["McpBudget"]
+
