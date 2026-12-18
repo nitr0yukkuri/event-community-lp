@@ -34,7 +34,7 @@ export function renderPage({
   const social = image
     ? '<meta property="og:image" content="' +
       image +
-      '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' +
+      '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="イベント共有鯖は、学生エンジニア向けに技術イベント情報を共有するDiscordコミュニティです。"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' +
       image +
       '">'
     : '';

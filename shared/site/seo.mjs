@@ -10,7 +10,7 @@ export function discordInviteUrl(code) {
 }
 export const TITLE = '学生エンジニア向けテック系Discord｜イベント共有鯖';
 export const DESCRIPTION =
-  '学生エンジニア向けのテック系Discordコミュニティ。カンファレンス、勉強会・LT、ハッカソン、学生スカラシップなど技術イベント情報を共有しています。';
+  'イベント共有鯖は、学生エンジニア向けに技術イベント情報を共有するDiscordコミュニティです。カンファレンス、勉強会・LT、ハッカソン、学生支援などを扱います。';
 export function siteConfig(rawUrl, rawIndexable, inviteCode, rawGuidesIndexable) {
   let url = null;
   try {

@@ -14,7 +14,7 @@ const extra=canonical?'<link rel="canonical" href="'+canonical+'"><meta property
 const image=site.url?new URL('/ogp.png',site.url).href:null;
 const attr=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const twitterText='<meta name="twitter:title" content="'+attr(metaTitle)+'"><meta name="twitter:description" content="'+attr(description)+'">';
-const social=image?'<meta property="og:image" content="'+image+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+image+'">':'';
+const social=image?'<meta property="og:image" content="'+image+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="イベント共有鯖は、学生エンジニア向けに技術イベント情報を共有するDiscordコミュニティです。"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+image+'">':'';
 const invite=discordInviteUrl(code);
 const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
 const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/student-hackathons/':'/hackathons/','/guides/kansai-events/':'/events/kansai/','/guides/first-conference/':'/conferences/'})[path]??'/events/';
