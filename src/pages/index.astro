@@ -17,7 +17,11 @@ const indexable = seo.indexable;
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content={DESCRIPTION} />
   <meta name="robots" content={indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/icons/tech-community-192.png" type="image/png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="/icons/tech-community-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   {seo.url && <link rel="canonical" href={seo.url} />}
   <meta property="og:title" content={TITLE} />
   <meta property="og:description" content={DESCRIPTION} />
@@ -25,7 +29,7 @@ const indexable = seo.indexable;
   <meta property="og:site_name" content={SITE_NAME} />
   <meta property="og:locale" content="ja_JP" />
   {seo.url && <meta property="og:url" content={seo.url} />}
-  {socialImage && <><meta property="og:image" content={socialImage} /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" /><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ" /><meta name="twitter:image" content={socialImage} /></>}
+  {socialImage && <><meta property="og:image" content={socialImage} /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" /><meta property="og:image:alt" content="イベント共有鯖は、学生エンジニア向けに技術イベント情報を共有するDiscordコミュニティです。" /><meta name="twitter:image" content={socialImage} /></>}
   <meta name="twitter:card" content={socialImage ? 'summary_large_image' : 'summary'} />
   <meta name="twitter:title" content={TITLE} />
   <meta name="twitter:description" content={DESCRIPTION} />
@@ -74,5 +78,6 @@ const indexable = seo.indexable;
 
   <footer class="site-footer"><span>イベント共有鯖</span><div>{seo.guidesIndexable && <a href="/guides/">イベントの探し方・参加ガイド</a>}<a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
   {catalogEnabled && <script>import '../scripts/catalog-preview';</script>}
+  <script>import '../scripts/pwa';</script>
 </body>
 </html>

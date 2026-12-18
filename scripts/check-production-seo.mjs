@@ -67,7 +67,7 @@ for (const file of walk('dist')) {
     route + ': sitemap membership must equal indexability',
   );
   if (route === '/404') continue;
-  const description = (h.match(/name="description" content="([^"]*)"/) || [])[1];
+  const description = (h.match(/name="description"\s+content="([^"]*)"/) || [])[1];
   assert.ok(
     description && description.length >= 40,
     route + ': description must be at least 40 characters',
@@ -75,14 +75,13 @@ for (const file of walk('dist')) {
   assert.ok(description.length <= 160, route + ': description must be at most 160 characters');
   const title = (h.match(/<title>([^<]*)<\/title>/) || [])[1];
   assert.ok(title && title.length >= 10 && title.length <= 70, route + ': title length');
-  assert.match(
-    h,
-    new RegExp(
-      'rel="canonical" href="https://community\\.example\\.net' + route.replace(/\//g, '\\/') + '"',
-    ),
-    route + ': self canonical',
-  );
-  assert.match(h, /name="twitter:(card|title)"/, route + ': twitter meta');
+  if (route !== '/offline.html') {
+    assert.ok(
+      h.includes(`rel="canonical" href="https://community.example.net${route}"`),
+      route + ': self canonical',
+    );
+    assert.match(h, /name="twitter:(card|title)"/, route + ': twitter meta');
+  }
 }
 for (const route of sitemapPaths)
   assert.ok(

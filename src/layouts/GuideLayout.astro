@@ -13,7 +13,7 @@ const extra=canonical?'<link rel="canonical" href="'+canonical+'"><meta property
 const image=site.url?new URL('/ogp.png',site.url).href:null;
 const attr=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const twitterText='<meta name="twitter:title" content="'+attr(metaTitle)+'"><meta name="twitter:description" content="'+attr(description)+'">';
-const social=image?'<meta property="og:image" content="'+image+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+image+'">':'';
+const social=image?'<meta property="og:image" content="'+image+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="イベント共有鯖は、学生エンジニア向けに技術イベント情報を共有するDiscordコミュニティです。"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+image+'">':'';
 const invite=site.invite;
 const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
 const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/student-hackathons/':'/hackathons/','/guides/kansai-events/':'/events/kansai/','/guides/first-conference/':'/conferences/'})[path]??'/events/';
@@ -26,7 +26,12 @@ const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/stud
   <title>{metaTitle}</title>
   <meta name="description" content={description}>
   <meta name="robots" content={indexable?'index, follow, max-image-preview:large':'noindex, follow'}>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/tech-community-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icons/tech-community-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#f7f7f5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/catalog.css">
   <meta property="og:title" content={metaTitle}>
   <meta property="og:description" content={description}>
@@ -46,5 +51,6 @@ const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/stud
   {invite && <a class="cta" href={invite} rel="noopener noreferrer">Discordコミュニティに参加する</a>}
   <p>イベントの最新情報と参加条件は、主催者の公式サイトで確認してください。</p>
 </footer>
+<script>import '../scripts/pwa';</script>
 </body>
 </html>
