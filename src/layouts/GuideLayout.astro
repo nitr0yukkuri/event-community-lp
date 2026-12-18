@@ -1,11 +1,10 @@
 ---
-import { SITE_NAME, siteConfig, discordInviteCode, discordInviteUrl, isGuideIndexable } from '../../shared/site/seo.mjs';
+import { SITE_NAME, siteConfigFromEnv, isGuideIndexable } from '../../shared/site/seo.mjs';
 import {guides,guidePath,breadcrumbSchema} from '../../shared/site/editorial.mjs';
 import SiteAnalytics from '../components/SiteAnalytics.astro';
 const { title, description, path } = Astro.props;
 const crumbs=[{name:SITE_NAME,path:'/'},...(path.startsWith('/guides/')&&path!=='/guides/'?[{name:'ガイド一覧',path:'/guides/'}]:[]),{name:title,path}];
-const code = discordInviteCode(import.meta.env.PUBLIC_DISCORD_INVITE_CODE);
-const site=siteConfig(import.meta.env.PUBLIC_SITE_URL,import.meta.env.PUBLIC_INDEXABLE,code,import.meta.env.PUBLIC_GUIDES_INDEXABLE);
+const site=siteConfigFromEnv(import.meta.env);
 const canonical=site.url?new URL(path,site.url).href:null;
 const indexable=site.indexable&&(path==='/about/'||isGuideIndexable(site,path));
 const breadcrumb=indexable?JSON.stringify(breadcrumbSchema(site.url,crumbs)).replace(/</g,'\\u003c'):null;
@@ -15,7 +14,7 @@ const image=site.url?new URL('/ogp.png',site.url).href:null;
 const attr=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const twitterText='<meta name="twitter:title" content="'+attr(metaTitle)+'"><meta name="twitter:description" content="'+attr(description)+'">';
 const social=image?'<meta property="og:image" content="'+image+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Event Share 技術イベント共有コミュニティ"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+image+'">':'';
-const invite=discordInviteUrl(code);
+const invite=site.invite;
 const catalogEnabled=import.meta.env.PUBLIC_CATALOG_ENABLED==='true';
 const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/student-hackathons/':'/hackathons/','/guides/kansai-events/':'/events/kansai/','/guides/first-conference/':'/conferences/'})[path]??'/events/';
 ---
