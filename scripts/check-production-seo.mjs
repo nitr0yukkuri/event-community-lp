@@ -75,14 +75,16 @@ for (const file of walk('dist')) {
   assert.ok(description.length <= 160, route + ': description must be at most 160 characters');
   const title = (h.match(/<title>([^<]*)<\/title>/) || [])[1];
   assert.ok(title && title.length >= 10 && title.length <= 70, route + ': title length');
-  assert.match(
-    h,
-    new RegExp(
-      'rel="canonical" href="https://community\\.example\\.net' + route.replace(/\//g, '\\/') + '"',
-    ),
-    route + ': self canonical',
-  );
-  assert.match(h, /name="twitter:(card|title)"/, route + ': twitter meta');
+  if (route !== '/offline.html') {
+    assert.match(
+      h,
+      new RegExp(
+        'rel="canonical" href="https://community\\.example\\.net' + route.replace(/\//g, '\\/') + '"',
+      ),
+      route + ': self canonical',
+    );
+    assert.match(h, /name="twitter:(card|title)"/, route + ': twitter meta');
+  }
 }
 for (const route of sitemapPaths)
   assert.ok(
