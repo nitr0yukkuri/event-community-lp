@@ -1,6 +1,11 @@
-// Dependency-free deterministic PNG, original 5x7 typography. No remote assets.
+// Prefer the checked-in social card; otherwise draw a dependency-free fallback PNG.
 import { deflateSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+if (existsSync('public/ogp-source.png')) {
+  copyFileSync('public/ogp-source.png', 'public/ogp.png');
+  console.log('OGP PNG copied from source asset');
+  process.exit(0);
+}
 const W = 1200,
   H = 630,
   bg = [23, 23, 23],
