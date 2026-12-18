@@ -1,5 +1,5 @@
 export const SITE_NAME = 'イベント共有鯖';
-export const DEFAULT_DISCORD_INVITE_CODE = 'ZUzsuH3cuA';
+export const DEFAULT_DISCORD_INVITE_CODE = 'TTcu3YN24';
 export function discordInviteCode(configured) {
   return configured ?? DEFAULT_DISCORD_INVITE_CODE;
 }

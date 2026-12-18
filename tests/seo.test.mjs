@@ -14,7 +14,7 @@ import {
 } from '../shared/site/seo.mjs';
 
 test('the public invitation defaults to the community link and can be overridden or disabled', () => {
-  assert.equal(discordInviteUrl(discordInviteCode(undefined)), 'https://discord.gg/ZUzsuH3cuA');
+  assert.equal(discordInviteUrl(discordInviteCode(undefined)), 'https://discord.gg/TTcu3YN24');
   assert.equal(
     discordInviteUrl(discordInviteCode('another-invite')),
     'https://discord.gg/another-invite',
