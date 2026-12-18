@@ -147,10 +147,10 @@ function previewResponse(v, e) {
     embeds: chunks.map((description) => ({ description })),
   };
 }
-export async function execute(command, i, db, env = {}, request = fetch) {
+export async function execute(command, i, db, env = {}, request = fetch, capabilities = []) {
   const c = catalog(db),
     opts = command.opts,
-    ctx = { operationId: i.id, actorId: i.member.user.id };
+    ctx = { operationId: i.id, actorId: i.member.user.id, capabilities };
   switch (command.name) {
     case 'add':
     case 'edit': {
@@ -330,11 +330,13 @@ export async function handle(request, env, ctx, upstream = fetch) {
   }
   if (typeof i.token !== 'string' || !i.token || i.token.length > 512)
     return json(ephemeral('操作情報が不正です。'));
+  // Capabilities are derived only after the request and operator have been authorized.
+  const capabilities = command.name === 'approve' ? ['catalog:approve'] : [];
   ctx.waitUntil(
     (async () => {
       let message;
       try {
-        message = await execute(command, i, env.EVENTS_DB, env, upstream);
+        message = await execute(command, i, env.EVENTS_DB, env, upstream, capabilities);
       } catch (e) {
         message =
           e instanceof InputError ? e.message : '処理に失敗しました。管理者に確認してください。';
