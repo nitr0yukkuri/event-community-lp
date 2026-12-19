@@ -171,4 +171,3 @@ test('built site never shows unapproved sample events, even with the old preview
   await expect(page.locator('.provisional-item')).toHaveCount(0);
   await expect(page.getByText('手動で確認した仮掲載です', { exact: false })).toHaveCount(0);
 });
-
