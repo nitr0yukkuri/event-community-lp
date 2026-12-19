@@ -16,19 +16,14 @@ const registrations: Record<string, string> = {
   closed: '募集終了・受付対象外',
   unknown: '募集状況未確認',
 };
-const jstDateTime = new Intl.DateTimeFormat('ja-JP', {
+const jstDate = new Intl.DateTimeFormat('ja-JP', {
+  dateStyle: 'long',
   timeZone: 'Asia/Tokyo',
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
 });
 const formatEventDate = (value: unknown) => {
   if (typeof value !== 'string') return '日程未確認';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '日程未確認' : jstDateTime.format(date);
+  return Number.isNaN(date.getTime()) ? '日程未確認' : jstDate.format(date);
 };
 
 if (target && status) {
@@ -102,11 +97,12 @@ if (target && status) {
         nodes.push(row);
       }
       target.replaceChildren(...nodes);
-      status.textContent = nodes.length ? '' : '公開済みの共有イベントはまだありません。';
+      status.textContent = nodes.length
+        ? `公開中のイベントを${nodes.length}件表示しています。`
+        : '公開済みの共有イベントはまだありません。';
     } catch {
       status.textContent = 'イベントを取得できませんでした。一覧から確認してください。';
     }
   };
   void load();
 }
-

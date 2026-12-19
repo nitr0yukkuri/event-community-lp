@@ -647,4 +647,3 @@ try {
     await rm(persist, { recursive: true, force: true });
   }
 }
-
