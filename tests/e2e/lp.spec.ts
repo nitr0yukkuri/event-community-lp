@@ -74,6 +74,7 @@ test('shared event preview renders safe links and preserves important status', a
         latest: [
           {
             slug: 'event-12345678-1234-1234-1234-123456789abc',
+            url: 'https://events.example.net/confirmed/',
             name: '<script>event</script>',
             start: '2027-01-20T10:00+09:00',
             category: 'meetup',
@@ -83,27 +84,46 @@ test('shared event preview renders safe links and preserves important status', a
           },
           {
             slug: 'event-12345678-1234-1234-1234-123456789abd',
+            url: 'https://events.example.net/stale/',
             name: '確認が古いイベント',
             start: '2027-01-21T10:00+09:00',
             stale: true,
           },
-          { slug: 'https://evil.example/', name: 'invalid event' },
+          {
+            slug: 'event-12345678-1234-1234-1234-123456789abe',
+            url: 'javascript:alert(1)',
+            name: 'unsafe URL',
+          },
         ],
       },
     }),
   );
   await page.goto('/');
   const link = page.getByRole('link', { name: /<script>event<\/script>/ });
-  await expect(link).toHaveAttribute('href', '/events/event-12345678-1234-1234-1234-123456789abc/');
-  await expect(link).toContainText('2027年1月20日 10:00');
-  await expect(link).toContainText('オンライン');
-  await expect(link).toContainText('学生支援あり');
-  await expect(link).toContainText('公式情報を再確認');
-  await expect(page.getByRole('link', { name: /確認が古いイベント/ })).toContainText(
-    '公式情報の確認から時間が経過',
+  const row = page.locator('.event-row').filter({ has: link });
+  await expect(link).toHaveAttribute('href', 'https://events.example.net/confirmed/');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(row).toContainText('2027年1月20日');
+  await expect(row).not.toContainText('10:00');
+  await expect(row).toContainText('オンライン');
+  await expect(row).toContainText('学生支援あり');
+  await expect(row).toContainText('公式情報を再確認');
+  await expect(row.getByRole('link', { name: '掲載情報' })).toHaveAttribute(
+    'href',
+    '/events/event-12345678-1234-1234-1234-123456789abc/',
+  );
+  const staleRow = page.locator('.event-row').filter({ hasText: '確認が古いイベント' });
+  await expect(staleRow).toContainText('公式情報の確認から時間が経過');
+  await expect(staleRow.getByRole('link', { name: '確認が古いイベント' })).toHaveAttribute(
+    'href',
+    'https://events.example.net/stale/',
+  );
+  await expect(page.locator('#latest-status')).toContainText(
+    '公開中のイベントを2件表示しています。',
   );
   await expect(page.locator('#latest-events script')).toHaveCount(0);
-  await expect(page.locator('#latest-events')).not.toContainText('invalid event');
+  await expect(page.locator('#latest-events')).not.toContainText('unsafe URL');
+  await expect(page.locator('#latest-events a[href^="javascript:"]')).toHaveCount(0);
 });
 
 test('shared event empty and failed states remain explicit', async ({ page }) => {

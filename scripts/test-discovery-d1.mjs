@@ -351,23 +351,53 @@ try {
   );
   // Exercise the deployed Site Worker route path, not only direct handler calls, on the same
   // disposable state. No remote binding or account credentials are used.
-  await markShared(url + '/visible');
-  const visible = await c.add(
-    { ...event, name: 'Visible integration event', url: url + '/visible' },
-    context(),
+  const publishFixture = async (input) => {
+    await markShared(input.url);
+    const created = await c.add(input, context());
+    const reviewContext = context();
+    const snapshot = (await c.preview(created.slug)).event;
+    const evidence = Object.fromEntries(
+      evidenceKeys(snapshot).map((key) => [
+        key,
+        { url: snapshot.url, checked_at: snapshot.source_checked_at },
+      ]),
+    );
+    await c.confirmReview(created.slug, 1, snapshot, reviewContext, evidence);
+    await c.action('approve', created.slug, 1, reviewContext);
+    return created;
+  };
+  const visible = await publishFixture({
+    ...event,
+    name: 'Visible integration event',
+    url: url + '/visible',
+  });
+  const visibleSoon = await publishFixture({
+    ...event,
+    name: 'Sooner integration event',
+    url: url + '/visible-sooner',
+    start: '2090-01-10T10:00+09:00',
+    end: '2090-01-10T18:00+09:00',
+  });
+  const visibleMiddle = await publishFixture({
+    ...event,
+    name: 'Middle integration event',
+    url: url + '/visible-middle',
+    start: '2090-01-30T10:00+09:00',
+    end: '2090-01-30T18:00+09:00',
+  });
+  const visibleLater = await publishFixture({
+    ...event,
+    name: 'Later integration event',
+    url: url + '/visible-later',
+    start: '2090-02-10T10:00+09:00',
+    end: '2090-02-10T18:00+09:00',
+  });
+  const mcpEvents = await executeTool('search_events', {}, db, 'https://community.example.net/');
+  assert.deepEqual(
+    mcpEvents.structuredContent.events.map((x) => x.slug),
+    [visibleSoon.slug, visible.slug, visibleMiddle.slug, visibleLater.slug],
   );
-  const vctx = context(),
-    v = (await c.preview(visible.slug)).event;
-  await c.confirmReview(
-    visible.slug,
-    1,
-    v,
-    vctx,
-    Object.fromEntries(
-      evidenceKeys(v).map((k) => [k, { url: v.url, checked_at: v.source_checked_at }]),
-    ),
-  );
-  await c.action('approve', visible.slug, 1, vctx);
+  assert.equal(mcpEvents.structuredContent.events[0].official_url, url + '/visible-sooner');
   const editorToken = 'test_'.padEnd(43, 'a'),
     editorEnv = {
       EVENTS_DB: db,
@@ -479,9 +509,17 @@ try {
     assert.ok(response, 'Site Worker did not become ready');
     assert.equal(response.status, 200);
     const summary = await response.json();
-    assert.equal(summary.counts.total, 1);
-    assert.equal(summary.latest[0].slug, visible.slug);
-    assert.equal((await fetch(origin + '/')).status, 200);
+    assert.equal(summary.counts.total, 4);
+    assert.deepEqual(
+      summary.latest.map((x) => x.slug),
+      [visibleSoon.slug, visible.slug, visibleMiddle.slug],
+    );
+    const home = await fetch(origin + '/');
+    assert.equal(home.status, 200);
+    const homeHtml = await home.text();
+    assert.match(homeHtml, /id="latest-events"/);
+    assert.match(homeHtml, /id="latest-status"/);
+    assert.match(homeHtml, /Discordに参加する/);
     const preview = await fetch(origin + '/events/ai/', {
       method: 'POST',
       headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -585,7 +623,11 @@ try {
     const search = () => rpc('tools/call', { name: 'search_events', arguments: { tag: 'go' } });
     for (let i = 0; i < 2; i++) {
       const hit = await search();
-      assert.equal(hit.result.structuredContent.events[0].slug, visible.slug);
+      assert.deepEqual(
+        hit.result.structuredContent.events.map((x) => x.slug),
+        [visibleSoon.slug, visible.slug, visibleMiddle.slug, visibleLater.slug],
+      );
+      assert.equal(hit.result.structuredContent.events[0].official_url, url + '/visible-sooner');
     }
     const exhausted = await search();
     assert.equal(exhausted.result.isError, true);
