@@ -686,7 +686,7 @@ export function catalog(db, { communityOnly = false } = {}) {
       ).first();
       return {
         counts: row,
-        latest: await this.list({ when: 'upcoming', sort: 'new', limit: 6, now }),
+        latest: await this.list({ when: 'upcoming', sort: 'date', limit: 3, now }),
       };
     },
     // Snapshot aggregates only; never treat an unreviewed or unknown value as no.
@@ -714,3 +714,4 @@ export function catalog(db, { communityOnly = false } = {}) {
     },
   };
 }
+

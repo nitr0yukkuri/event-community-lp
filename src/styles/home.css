@@ -56,11 +56,15 @@ a:focus-visible { outline: 3px solid #555; outline-offset: 4px; }
 .pending-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; }
 .event-content { padding: 18px 0; }
 .event-status:empty { display: none; }
-.event-row { display: flex; flex-direction: column; align-items: start; gap: 5px; padding: 18px 0; border-bottom: 1px solid #e5e5e2; text-decoration: none; }
+.event-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid #e5e5e2; }
 .event-row:last-child { border-bottom: 0; }
+.event-main { min-width: 0; }
+.event-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .event-name { font-size: 16px; line-height: 1.6; font-weight: 700; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 4px; }
-.event-row:hover .event-name { color: #595959; }
+.event-name:hover, .event-details:hover { color: #595959; }
+.event-official-label { color: #595959; font-size: 12px; white-space: nowrap; }
 .event-meta { color: #595959; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.event-details { display: inline-flex; align-items: center; min-height: 44px; color: #444; font-size: 13px; font-weight: 650; text-underline-offset: 4px; white-space: nowrap; }
 .site-footer { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding-block: 24px 34px; border-top: 1px solid #dededb; color: #595959; font-size: 13px; }
 .site-footer div { display: flex; flex-wrap: wrap; gap: 22px; }
 .site-footer a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
@@ -71,8 +75,11 @@ a:focus-visible { outline: 3px solid #555; outline-offset: 4px; }
   .desktop-break { display: none; }
   .events { padding: 35px 0 55px; }
   .section-heading { align-items: start; flex-direction: column; gap: 16px; }
+  .event-row { grid-template-columns: 1fr; gap: 2px; }
+  .event-details { justify-self: start; }
   .site-footer { align-items: start; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; }
 }
+
