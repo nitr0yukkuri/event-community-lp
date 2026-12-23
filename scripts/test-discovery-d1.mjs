@@ -247,6 +247,8 @@ try {
   );
   assert.match(publisherReply, /承認済み版を公開しました/);
   assert.ok(await c.get(publisherDraft.slug));
+  await c.action('unpublish', publisherDraft.slug, publisherDraft.version, context());
+  assert.equal(await c.get(publisherDraft.slug), null);
   const mcpEnv = {
     ...env,
     MCP_ENABLED: 'true',
