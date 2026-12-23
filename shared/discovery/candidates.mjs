@@ -167,11 +167,12 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       );
     },
     // Connpass API targets are limited to explicitly shared official event URLs.
-    async sharedConnpassEventIds() {
+    async sharedConnpassEventIds(page = 0) {
+      if (!Number.isSafeInteger(page) || page < 0) throw new InputError('invalid Connpass target page');
       const rows = (
         await q(
           d,
-          "SELECT canonical_url FROM community_shared_urls WHERE canonical_url LIKE 'https://connpass.com/event/%' OR canonical_url LIKE 'https://%.connpass.com/event/%' ORDER BY first_shared_at DESC,canonical_url LIMIT 1000",
+          "SELECT canonical_url FROM community_shared_urls WHERE canonical_url LIKE 'https://connpass.com/event/%' OR canonical_url LIKE 'https://%.connpass.com/event/%' ORDER BY first_shared_at DESC,canonical_url LIMIT 10000",
         ).all()
       ).results ?? [];
       const ids = [];
@@ -190,9 +191,11 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           continue;
         seen.add(id);
         ids.push(id);
-        if (ids.length === 100) break;
       }
-      return ids;
+      if (!ids.length) return [];
+      const pageCount = Math.ceil(ids.length / 100);
+      const offset = (page % pageCount) * 100;
+      return ids.slice(offset, offset + 100);
     },
     async importReviewCandidates(items) {
       if (!enabled) throw new InputError('discovery disabled');
