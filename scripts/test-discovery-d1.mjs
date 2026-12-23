@@ -15,6 +15,7 @@ import { evidenceKeys } from '../shared/catalog/review.mjs';
 import { catalog } from '../shared/catalog/repository.mjs';
 import { handleEditor } from '../workers/editor/index.mjs';
 import { handleMcp, executeTool } from '../shared/mcp/server.mjs';
+import { execute as executePublisher } from '../workers/publisher/index.mjs';
 import { listPage, detailPage, listApi, sitemapResponse } from '../shared/site/catalog-web.mjs';
 const persist = await mkdtemp(join(tmpdir(), 'event-catalog-d1-'));
 const configPath = resolve('workers/discovery/wrangler.example.toml');
@@ -196,6 +197,55 @@ try {
       PUBLIC_DISCORD_INVITE_CODE: 'test-invite',
     };
   const limiter = { limit: async () => ({ success: true }) };
+  const publisherUrl = url + '/publisher-approval';
+  await markShared(publisherUrl);
+  const publisherDraft = await c.add(
+    {
+      ...event,
+      name: 'Publisher approval integration',
+      url: publisherUrl,
+      source_checked_at: new Date().toISOString(),
+    },
+    context(),
+  );
+  const publisherReview = context();
+  const publisherSnapshot = (await c.preview(publisherDraft.slug)).event;
+  const publisherEvidence = Object.fromEntries(
+    evidenceKeys(publisherSnapshot).map((key) => [
+      key,
+      { url: publisherSnapshot.url, checked_at: publisherSnapshot.source_checked_at },
+    ]),
+  );
+  await c.confirmReview(
+    publisherDraft.slug,
+    publisherDraft.version,
+    publisherSnapshot,
+    publisherReview,
+    publisherEvidence,
+  );
+  const publisherCommand = {
+    name: 'approve',
+    opts: { id: publisherDraft.slug, version: publisherDraft.version },
+  };
+  const publisherInteraction = () => {
+    const operation = context().operationId;
+    return { id: operation, member: { user: { id: actorId } } };
+  };
+  await assert.rejects(
+    executePublisher(publisherCommand, publisherInteraction(), db, env, fetch, []),
+    /操作権限がありません/,
+  );
+  assert.equal(await c.get(publisherDraft.slug), null);
+  const publisherReply = await executePublisher(
+    publisherCommand,
+    publisherInteraction(),
+    db,
+    env,
+    fetch,
+    ['catalog:approve'],
+  );
+  assert.match(publisherReply, /承認済み版を公開しました/);
+  assert.ok(await c.get(publisherDraft.slug));
   const mcpEnv = {
     ...env,
     MCP_ENABLED: 'true',
