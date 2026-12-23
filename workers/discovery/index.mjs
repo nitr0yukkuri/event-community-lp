@@ -14,9 +14,7 @@ export async function tick(env, request = fetch, { connpassDue = true } = {}) {
 
   const outcomes = [];
   if (connpassEnabled) {
-    const status = connpassDue
-      ? (await pollConnpass(service, env, { request })).status
-      : 'not_due';
+    const status = connpassDue ? (await pollConnpass(service, env, { request })).status : 'not_due';
     outcomes.push(`connpass_${status}`);
   } else {
     outcomes.push('connpass_disabled');
@@ -35,8 +33,7 @@ export default {
   },
   scheduled(event, env, ctx) {
     const scheduledAt = Number(event.scheduledTime);
-    const connpassDue =
-      Number.isFinite(scheduledAt) && new Date(scheduledAt).getUTCMinutes() === 0;
+    const connpassDue = Number.isFinite(scheduledAt) && new Date(scheduledAt).getUTCMinutes() === 0;
     ctx.waitUntil(
       tick(env, fetch, { connpassDue })
         .then((r) => console.log('discovery_tick', r.status))
