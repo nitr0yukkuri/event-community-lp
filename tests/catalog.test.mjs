@@ -2667,38 +2667,36 @@ test('Connpass imports are private review items with a shared daily provider quo
       requiresReview: true,
     };
 
-    assert.deepEqual(
-      await service.importReviewCandidates([{ url, candidate }]),
-      { imported: 1 },
-    );
+    assert.deepEqual(await service.importReviewCandidates([{ url, candidate }]), { imported: 1 });
     const [review] = await service.review();
     assert.equal(review.canonical_url, url);
     assert.equal(JSON.parse(review.result_json).requiresReview, true);
     const item = sqlite
       .prepare(
-        "SELECT item_index,state,item_json FROM discovery_items WHERE candidate_id=? AND generation=?",
+        'SELECT item_index,state,item_json FROM discovery_items WHERE candidate_id=? AND generation=?',
       )
       .get(review.id, review.version);
     assert.equal(item.item_index, 0);
     assert.equal(item.state, 'REVIEW');
     assert.equal(JSON.parse(item.item_json).fields.name, 'Go Meetup');
-    assert.deepEqual(
-      await service.importReviewCandidates([{ url, candidate }]),
-      { imported: 0 },
-    );
+    assert.deepEqual(await service.importReviewCandidates([{ url, candidate }]), { imported: 0 });
 
     assert.equal(
-      (await service.reserveProviderRequest('connpass', {
-        intervalMs: 60 * 60 * 1000,
-        dailyLimit: 24,
-      })).reserved,
+      (
+        await service.reserveProviderRequest('connpass', {
+          intervalMs: 60 * 60 * 1000,
+          dailyLimit: 24,
+        })
+      ).reserved,
       true,
     );
     assert.equal(
-      (await service.reserveProviderRequest('connpass', {
-        intervalMs: 60 * 60 * 1000,
-        dailyLimit: 24,
-      })).reason,
+      (
+        await service.reserveProviderRequest('connpass', {
+          intervalMs: 60 * 60 * 1000,
+          dailyLimit: 24,
+        })
+      ).reason,
       'interval',
     );
     for (let i = 1; i < 24; i++) {
@@ -2714,10 +2712,12 @@ test('Connpass imports are private review items with a shared daily provider quo
       );
     }
     assert.equal(
-      (await service.reserveProviderRequest('connpass', {
-        intervalMs: 60 * 60 * 1000,
-        dailyLimit: 24,
-      })).reason,
+      (
+        await service.reserveProviderRequest('connpass', {
+          intervalMs: 60 * 60 * 1000,
+          dailyLimit: 24,
+        })
+      ).reason,
       'daily_limit',
     );
   } finally {
