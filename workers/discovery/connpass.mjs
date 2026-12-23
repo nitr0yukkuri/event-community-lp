@@ -102,9 +102,14 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     return { status: 'target_lookup_failed' };
   }
   if (!Array.isArray(sharedEventIds)) return { status: 'target_lookup_failed' };
-  const eventIds = [...new Set(sharedEventIds.filter((id) => /^\\d{1,16}$/.test(id)))]
-    .slice(0, 100)
-    .join(',');
+  const validIds = sharedEventIds.filter(
+    (id) =>
+      typeof id === 'string' &&
+      id.length > 0 &&
+      id.length <= 16 &&
+      [...id].every((char) => char >= '0' && char <= '9'),
+  );
+  const eventIds = [...new Set(validIds)].slice(0, 100).join(',');
   if (!eventIds) return { status: 'no_shared_urls' };
 
   try {
