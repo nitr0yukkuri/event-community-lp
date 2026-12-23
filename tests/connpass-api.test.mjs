@@ -61,6 +61,7 @@ test('Connpass request keeps the key in a header and returns bounded event data'
   assert.equal(calls, 1);
   assert.equal(response.events[0].title, 'Go Meetup');
   assert.equal(response.resultsAvailable, 1);
+  assert.equal(response.resultsReturned, 1);
 });
 
 test('Connpass 429 is returned without an in-request retry', async () => {
@@ -82,10 +83,11 @@ test('Connpass 429 is returned without an in-request retry', async () => {
   assert.equal(calls, 1);
 });
 
-test('scheduled poll stores only public fields as review candidates', async () => {
+test('scheduled poll requests only shared Connpass event IDs and stores review candidates', async () => {
   const saved = [];
   let reservations = 0;
   const service = {
+    sharedConnpassEventIds: async () => ['123'],
     reserveProviderRequest: async () => {
       reservations++;
       return { reserved: true };
@@ -101,13 +103,13 @@ test('scheduled poll stores only public fields as review candidates', async () =
     {
       CONNPASS_API_ENABLED: 'true',
       CONNPASS_API_KEY: 'test-only-key',
-      CONNPASS_KEYWORD: 'Go',
-      CONNPASS_EVENT_IDS: '',
     },
     {
       clock: () => Date.UTC(2026, 11, 23),
-      request: async () =>
-        new Response(
+      request: async (url) => {
+        assert.equal(url.searchParams.get('event_id'), '123');
+        assert.equal(url.searchParams.has('keyword'), false);
+        return new Response(
           JSON.stringify({
             events: [
               {
@@ -119,15 +121,21 @@ test('scheduled poll stores only public fields as review candidates', async () =
                 owner_nickname: 'not-retained',
                 accepted: 123,
               },
+              {
+                event_url: 'https://go-meetup.connpass.com/event/456/',
+                title: 'Not a shared event',
+              },
             ],
-            results_available: 1,
-            results_returned: 1,
+            results_available: 2,
+            results_returned: 2,
           }),
           { headers: { 'Content-Type': 'application/json' } },
-        ),
+        );
+      },
     },
   );
   assert.equal(result.status, 'imported');
+  assert.equal(result.skipped, 1);
   assert.equal(reservations, 1);
   assert.equal(saved.length, 1);
   assert.equal(saved[0].candidate.fields.name, 'Go Meetup');
@@ -137,11 +145,12 @@ test('scheduled poll stores only public fields as review candidates', async () =
   assert.equal(JSON.stringify(saved).includes('accepted'), false);
 });
 
-test('disabled or unscoped scheduled poll sends no request', async () => {
+test('disabled or empty shared URL poll sends no request and reserves no quota', async () => {
   const service = {
-    reserveProviderRequest: async () => assert.fail('unscoped poll must not reserve'),
-    importReviewCandidates: async () => assert.fail('unscoped poll must not import'),
-    deferProviderRequest: async () => assert.fail('unscoped poll must not defer'),
+    sharedConnpassEventIds: async () => [],
+    reserveProviderRequest: async () => assert.fail('empty target must not reserve'),
+    importReviewCandidates: async () => assert.fail('empty target must not import'),
+    deferProviderRequest: async () => assert.fail('empty target must not defer'),
   };
   assert.equal((await pollConnpass(service, { CONNPASS_API_ENABLED: 'false' })).status, 'disabled');
   assert.equal(
@@ -149,10 +158,8 @@ test('disabled or unscoped scheduled poll sends no request', async () => {
       await pollConnpass(service, {
         CONNPASS_API_ENABLED: 'true',
         CONNPASS_API_KEY: 'test-only-key',
-        CONNPASS_KEYWORD: '',
-        CONNPASS_EVENT_IDS: '',
       })
     ).status,
-    'unconfigured',
+    'no_shared_urls',
   );
 });
