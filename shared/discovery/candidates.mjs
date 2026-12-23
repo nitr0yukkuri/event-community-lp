@@ -168,8 +168,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
     },
     async importReviewCandidates(items) {
       if (!enabled) throw new InputError('discovery disabled');
-      if (!Array.isArray(items) || items.length > 100)
-        throw new InputError('invalid source items');
+      if (!Array.isArray(items) || items.length > 100) throw new InputError('invalid source items');
       const now = clock(),
         at = iso(now),
         expires = iso(now + TTL),
