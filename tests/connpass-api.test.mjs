@@ -2,10 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ConnpassApiError,
+  canonicalConnpassEventUrl,
   connpassSearchUrl,
   fetchConnpassEvents,
 } from '../shared/sources/connpass-api.mjs';
 import { pollConnpass } from '../workers/discovery/connpass.mjs';
+
+test('Connpass API event URLs accept official group subdomains only', () => {
+  assert.equal(
+    canonicalConnpassEventUrl('https://go-meetup.connpass.com/event/123'),
+    'https://go-meetup.connpass.com/event/123/',
+  );
+  assert.equal(canonicalConnpassEventUrl('https://example.com/event/123/'), null);
+  assert.throws(
+    () => canonicalConnpassEventUrl('https://go-meetup.connpass.com/profile/123/'),
+    (error) => error.code === 'invalid_event_url',
+  );
+});
 
 test('Connpass search requires one bounded keyword or event ID list', () => {
   const keyword = connpassSearchUrl({ keyword: 'Go & Rust' });
@@ -95,7 +108,7 @@ test('scheduled poll stores only public fields as review candidates', async () =
           JSON.stringify({
             events: [
               {
-                event_url: 'https://connpass.com/event/123/',
+                event_url: 'https://go-meetup.connpass.com/event/123/',
                 title: 'Go Meetup',
                 started_at: '2027-01-20T19:00:00+09:00',
                 place: 'Osaka',

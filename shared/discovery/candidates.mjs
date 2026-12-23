@@ -7,6 +7,7 @@ import {
 } from '../catalog/domain.mjs';
 import { requireCapability } from '../catalog/review.mjs';
 import { allowedSource } from '../sources/official.mjs';
+import { canonicalConnpassEventUrl } from '../sources/connpass-api.mjs';
 const MAX_ATTEMPTS = 3,
   TTL = 7 * 86400000,
   LEASE = 120000;
@@ -35,6 +36,10 @@ export function candidateUrl(raw, policy) {
   for (const key of [...u.searchParams.keys()])
     if (/^utm_/i.test(key) || ['gclid', 'fbclid'].includes(key.toLowerCase()))
       u.searchParams.delete(key);
+  // Connpass API event links may use a group's official subdomain. They are
+  // accepted as candidate identities, while the extractor still blocks HTML fetches.
+  const connpassUrl = canonicalConnpassEventUrl(u.href);
+  if (connpassUrl) return connpassUrl;
   // Source policy also rejects arbitrary query parameters and non-approved paths.
   return allowedSource(u.href, policy);
 }
@@ -166,8 +171,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       for (const raw of items) {
         const url = candidateUrl(raw?.url, policy),
           item = raw?.candidate;
-        const parsed = new URL(url);
-        if (parsed.origin !== 'https://connpass.com' || !/^\/event\/\d+\/?$/.test(parsed.pathname))
+        if (canonicalConnpassEventUrl(url) !== url)
           throw new InputError('invalid Connpass event URL');
         if (
           !item ||

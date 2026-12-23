@@ -1,11 +1,11 @@
 import { classifyOfficial } from '../../shared/catalog/taxonomy.mjs';
 import {
   ConnpassApiError,
+  canonicalConnpassEventUrl,
   connpassSearchUrl,
   fetchConnpassEvents,
 } from '../../shared/sources/connpass-api.mjs';
 
-const ORIGIN = 'https://connpass.com';
 const POLL_INTERVAL = 60 * 60 * 1000;
 const DAILY_LIMIT = 24;
 const RETRY_PAUSE = 24 * 60 * 60 * 1000;
@@ -14,17 +14,7 @@ const bounded = (value, max) =>
 
 function eventUrl(value) {
   try {
-    const url = new URL(value);
-    if (
-      url.protocol !== 'https:' ||
-      url.origin !== ORIGIN ||
-      url.search ||
-      url.hash ||
-      !/^\/event\/\d+\/?$/.test(url.pathname)
-    )
-      return null;
-    if (!url.pathname.endsWith('/')) url.pathname += '/';
-    return url.href;
+    return canonicalConnpassEventUrl(value);
   } catch {
     return null;
   }

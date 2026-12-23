@@ -2660,7 +2660,7 @@ test('Connpass imports are private review items with a shared daily provider quo
     ]);
     let now = Date.UTC(2026, 11, 23);
     const service = discovery(db, { policy, enabled: true, clock: () => now });
-    const url = 'https://connpass.com/event/123/';
+    const url = 'https://go-meetup.connpass.com/event/123/';
     const candidate = {
       fields: { name: 'Go Meetup', start: '2027-01-20T19:00+09:00' },
       provenance: { url, method: 'connpass-api-v2', checked_at: new Date(now).toISOString() },
