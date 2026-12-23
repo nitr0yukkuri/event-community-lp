@@ -2726,7 +2726,6 @@ test('Connpass imports are private review items with a shared daily provider quo
   }
 });
 
-
 test('Connpass import state prevents repeated targets and allows undecided reviews to retry after expiry', async () => {
   const { db, sqlite } = database({ syntheticShared: false });
   try {
