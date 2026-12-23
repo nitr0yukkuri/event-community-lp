@@ -20,7 +20,7 @@ export function canonicalConnpassEventUrl(value) {
   const host = url.hostname.toLowerCase();
   if (
     host !== 'connpass.com' &&
-    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+connpass\\.com$/.test(host)
+    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+connpass\.com$/.test(host)
   )
     return null;
   if (
