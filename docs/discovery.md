@@ -1,6 +1,6 @@
 # コミュニティ共有からイベント候補を作る
 
-この文書は、2026-12-13 UTC 時点の main のコードを基準に、実装・ローカル検証・実運用を区別する。実サービスの有効化状況や掲載許諾は、コードやテストだけでは判断できない。共有対象の許諾は未取得であり、通知・許諾、対象チャンネルと保存方針の確認前に本番で受信しない。[共有境界と事前手順](community-sharing.md)、[編集者の運用](editor.md)、[本番監査](production-audit-2026-12.md) も参照する。
+この文書は、2026-12-23 UTC 時点の main のコードと staging 設定を基準に、実装・ローカル検証・実運用を区別する。実サービスの有効化状況や掲載許諾は、コードやテストだけでは判断できない。共有対象の許諾は未取得であり、通知・許諾、対象チャンネルと保存方針の確認前に本番で受信しない。[共有境界と事前手順](community-sharing.md)、[編集者の運用](editor.md)、[本番監査](production-audit-2026-12.md) も参照する。
 
 ## 構成と公開境界
 
@@ -27,7 +27,7 @@
 
 `SOURCE_RULES` の登録は取得や掲載の許可そのものではない。取得前に提供元の利用条件、頻度、掲載権限、robots 等を個別確認する。認証付き URL・任意リダイレクト・非公開ページを取得しない。初期設定は空である。
 
-- [connpass 利用規約](https://connpass.com/term/)は提供 API 以外のクロール等を禁止しているため、汎用取得は `connpass.com` とそのサブドメインを拒否する。[公式 API](https://help.connpass.com/api/) は申請・キーが必要で、APIポーラーのコードはあるが、キーと検索対象が未設定のため無効。
+- [connpass 利用規約](https://connpass.com/term/)は提供 API 以外のクロール等を禁止しているため、汎用取得は `connpass.com` とそのサブドメインを拒否する。[公式 API](https://help.connpass.com/api/) は申請・キーが必要。個人・コミュニティ向けキーは申請承認済みで、staging Worker の secret に保存している。APIポーラーは既存共有URLだけを対象にし、共有URLが0件の間はリクエストしない。
 - [Doorkeeper 公式 API](https://www.doorkeeper.jp/developer/api) はトークン認証を要求し、利用規約に公式イベントページへのリンクや競合サービス等の条件がある。本プロダクトへの適用可否は未確認で、API は未接続。
 - [TECH PLAY API の公式発表](https://techplay-x.jp/news/20260805) は主催者グループ向け無料 API を案内している。他者が主催するイベントの取得範囲・利用条件は未確認で、API は未接続。
 
@@ -47,10 +47,11 @@ Cloudflare Queues は耐久処理の候補だが、受信 Worker に届く前の
 
 ## Connpass API 定期取得 (2026-12-23)
 
-2026-12-21の運営返信は、申請したイベント共有鯖の情報サイト用途（サーバー定期取得、事前保存、運営者が公式情報を確認・承認したイベントのみ掲載）を承知したと明記している。利用者の検索・入力・ボタンに応じたAPI呼び出しは対象外で、利用者または取得対象の拡大は事前相談が必要。APIキー受取リンクやキーの値はこの文書・Issue・リポジトリへ保存しない。
+2026-12-21のconnpassサポートから、申請したイベント共有鯖の情報サイト用途（サーバー定期取得、事前保存、運営者が公式情報を確認・承認したイベントのみ掲載）が承認された。利用者の検索・入力・ボタン操作に応じたAPI呼び出しは行わず、利用者または取得対象を広げる場合は事前に相談する。APIキー受取リンク・キーの値はこの文書、Issue、リポジトリ、ログに保存しない。
 
-実装は workers/discovery のCronからのみイベント検索を実行する。実行には `DISCOVERY_ENABLED=true` と `CONNPASS_API_ENABLED=true` の両方が必要。CONNPASS_KEYWORD または CONNPASS_EVENT_IDS の一方が空でない場合に限り実行し、両方空なら何も取得しない。結果は各イベントURLをcanonical URLとする REVIEW 候補としてD1に保存する。イベントURLは connpass.com または公式グループサブドメイン上の `/event/{id}` のみに限定し、編集画面でも同じURLを保持する。この例外はAPI由来の非公開候補取込・承認にだけ適用し、Discord共有受付や汎用取得の SOURCE_RULES は広げない。既存のprivate Editor Worker/CLI/UIの candidates → promote workflowで確認でき、promotionも未公開のREVIEW版を作るだけである。項目別の公式確認と別の承認を通過するまで公開されない。
+Discovery WorkerのConnpass APIポーラーは CONNPASS_API_ENABLED=true で動き、汎用HTML Discoveryの DISCOVERY_ENABLED とは独立する。D1の community_shared_urls から、connpass.comまたは公式グループサブドメインの /event/{id} URLだけを抽出する。キーワード検索や環境変数の固定イベントIDは使わない。共有URLが0件なら、クォータを予約せず、APIにも接続しない。API応答も要求したイベントIDと一致するURLだけを確認待ち候補へ保存する。候補は private REVIEW 状態で、公開には既存の編集者確認・項目別の公式確認・承認が必要。Connpass HTML取得や自動公開は行わない。
 
-フリープランの公式ガイドは、2026-11-04以降、12秒に1回・1日100回を上限とし、エラー後に連続再試行しないよう案内する。実装は同じD1で1時間に1回、UTC日あたり24回に制限する。1回で最大100件を要求し、残件がある場合も自動ページングしない。results_available が返却件数を超える場合、または上限100件に達した場合は、ログ上の状態を partial とし、対象を絞る。stagingとproductionの別D1やD1外の同じAPIキー利用とはクォータを共有できないため、同一キーのCron Workerは1環境だけ有効にする。
+D1の共有Connpass URLは新しい共有時刻順で最大10,000件を読み、重複イベントIDを除いて最大100件ずつ対象にする。1時間ごとに対象バッチを巡回し、同じD1上で1時間に1回・UTC日あたり24回を上限にする。1回のAPI要求は最大100件で自動ページングしない。応答件数が100件または results_available が返却件数を超える場合は partial として記録する。これは同一キーを使う他環境や別アプリからの呼び出しとは上限を共有しないため、Connpass APIを有効にするWorkerはstagingの1環境だけにする。
 
-APIキーは Worker secret CONNPASS_API_KEY にのみ設定する。exampleとstagingの Wrangler 設定はDiscovery/Connpassとも無効で、検索条件も空にする。staging設定は専用の `event-community-discovery-staging` Workerと既存の `event-community-catalog-staging` D1を指定するが、現時点でWorkerへのデプロイ・D1マイグレーション適用・secret登録は行っていない。デプロイ前にAPI v2の実際の検索パラメーター・応答フィールド・X-API-Keyヘッダーを[公式リファレンス](https://connpass.com/about/api/v2/)と照合し、申請範囲内の検索対象を設定する。Connpass HTMLの取得は既存のsource guardとDiscovery前段の両方で拒否する。
+stagingには専用の event-community-discovery-staging Worker、event-community-catalog-staging D1、migration 0017、Connpass APIキー secret を設定する。stagingはConnpassポーラーのみ有効にし、汎用Discoveryと workers.dev は無効にする。設定確認時点では staging・本番カタログ双方の community_shared_urls にConnpass URLが0件で、実APIリクエストは発生していない。共有URLが入ると、次のcron以降に対象IDのみを取得する。
+
