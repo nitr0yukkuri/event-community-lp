@@ -110,8 +110,7 @@ export async function fetchConnpassEvents({
   eventIds = '',
   request = fetch,
 } = {}) {
-  if (typeof apiKey !== 'string' || !apiKey.trim())
-    throw new ConnpassApiError('missing_key');
+  if (typeof apiKey !== 'string' || !apiKey.trim()) throw new ConnpassApiError('missing_key');
   const url = connpassSearchUrl({ keyword, eventIds });
 
   let response;
