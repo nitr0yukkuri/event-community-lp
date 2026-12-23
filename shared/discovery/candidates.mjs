@@ -175,7 +175,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         (
           await q(
             d,
-            "SELECT s.canonical_url FROM community_shared_urls s WHERE (s.canonical_url LIKE 'https://connpass.com/event/%' OR s.canonical_url LIKE 'https://%.connpass.com/event/%') AND NOT EXISTS(SELECT 1 FROM connpass_import_state i WHERE i.event_id=substr(s.canonical_url,instr(s.canonical_url,'/event/')+7,length(s.canonical_url)-instr(s.canonical_url,'/event/')-7)) ORDER BY s.first_shared_at DESC,s.canonical_url LIMIT 10000",
+            "SELECT s.canonical_url FROM community_shared_urls s WHERE (s.canonical_url LIKE 'https://connpass.com/event/%' OR s.canonical_url LIKE 'https://%.connpass.com/event/%') AND NOT EXISTS(SELECT 1 FROM connpass_import_state i WHERE i.event_id=substr(s.canonical_url,instr(s.canonical_url,'/event/')+7,length(rtrim(s.canonical_url,'/'))-instr(s.canonical_url,'/event/')-6)) ORDER BY s.first_shared_at DESC,s.canonical_url LIMIT 10000",
           ).all()
         ).results ?? [];
       const ids = [];
