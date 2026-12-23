@@ -204,7 +204,8 @@ try {
       ...event,
       name: 'Publisher approval integration',
       url: publisherUrl,
-      source_checked_at: new Date().toISOString(),
+      source_checked_at:
+        new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) + '+09:00',
     },
     context(),
   );
