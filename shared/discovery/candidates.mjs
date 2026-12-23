@@ -607,4 +607,3 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
     },
   };
 }
-
