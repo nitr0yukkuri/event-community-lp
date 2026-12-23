@@ -97,7 +97,7 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
 
   let sharedEventIds;
   try {
-    sharedEventIds = await service.sharedConnpassEventIds();
+    sharedEventIds = await service.sharedConnpassEventIds(Math.floor(clock() / POLL_INTERVAL));
   } catch {
     return { status: 'target_lookup_failed' };
   }
