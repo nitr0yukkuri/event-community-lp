@@ -11,6 +11,14 @@ const DAILY_LIMIT = 24;
 const RETRY_PAUSE = 24 * 60 * 60 * 1000;
 const bounded = (value, max) =>
   typeof value === 'string' && value.trim().length ? value.trim().slice(0, max) : null;
+const timestamp = (value) => {
+  const raw = bounded(value, 80);
+  return raw &&
+    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,9})?)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(raw) &&
+    Number.isFinite(Date.parse(raw))
+    ? raw
+    : null;
+};
 
 function eventUrl(value) {
   try {
@@ -29,9 +37,12 @@ function toCandidate(event, checkedAt) {
   const name = bounded(event.title, 300);
   if (!url || !name) return null;
 
-  const start = bounded(event.started_at, 80);
-  const end = bounded(event.ended_at, 80);
-  const venue = bounded(event.place, 300) ?? bounded(event.address, 300);
+  const start = timestamp(event.started_at);
+  let end = timestamp(event.ended_at);
+  if (start && end && Date.parse(end) < Date.parse(start)) end = null;
+  const place = bounded(event.place, 300);
+  const address = bounded(event.address, 300);
+  const venue = place ?? address;
   const organizer = bounded(event.series?.title, 200);
   const summary = bounded(event.catch, 500) ?? '';
   const missing = [
@@ -64,7 +75,7 @@ function toCandidate(event, checkedAt) {
   const field_sources = { name: fieldSource(url, 'title') };
   if (start) field_sources.start = fieldSource(url, 'started_at');
   if (end) field_sources.end = fieldSource(url, 'ended_at');
-  if (venue) field_sources.venue_name = fieldSource(url, event.place ? 'place' : 'address');
+  if (venue) field_sources.venue_name = fieldSource(url, place ? 'place' : 'address');
   if (organizer) field_sources.organizer = fieldSource(url, 'series.title');
 
   return {

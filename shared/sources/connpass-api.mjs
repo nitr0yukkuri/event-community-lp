@@ -18,14 +18,20 @@ export function canonicalConnpassEventUrl(value) {
     return null;
   }
   const host = url.hostname.toLowerCase();
-  if (host !== 'connpass.com' && !host.endsWith('.connpass.com')) return null;
+  if (
+    host !== 'connpass.com' &&
+    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+connpass\\.com$/.test(host)
+  )
+    return null;
   if (
     url.protocol !== 'https:' ||
     url.username ||
     url.password ||
     url.port ||
     url.search ||
+    url.href.includes('?') ||
     url.hash ||
+    url.href.includes('#') ||
     !/^\/event\/\d+\/?$/.test(url.pathname)
   )
     throw new ConnpassApiError('invalid_event_url');
