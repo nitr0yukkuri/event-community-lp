@@ -28,7 +28,10 @@ test('Connpass search requires one bounded keyword or event ID list', () => {
   assert.equal(keyword.searchParams.get('count'), '100');
   const ids = connpassSearchUrl({ eventIds: '123,456' });
   assert.equal(ids.searchParams.get('event_id'), '123,456');
-  assert.throws(() => connpassSearchUrl(), (error) => error.code === 'invalid_target');
+  assert.throws(
+    () => connpassSearchUrl(),
+    (error) => error.code === 'invalid_target',
+  );
   assert.throws(
     () => connpassSearchUrl({ keyword: 'Go', eventIds: '123' }),
     (error) => error.code === 'invalid_target',
@@ -140,10 +143,7 @@ test('disabled or unscoped scheduled poll sends no request', async () => {
     importReviewCandidates: async () => assert.fail('unscoped poll must not import'),
     deferProviderRequest: async () => assert.fail('unscoped poll must not defer'),
   };
-  assert.equal(
-    (await pollConnpass(service, { CONNPASS_API_ENABLED: 'false' })).status,
-    'disabled',
-  );
+  assert.equal((await pollConnpass(service, { CONNPASS_API_ENABLED: 'false' })).status, 'disabled');
   assert.equal(
     (
       await pollConnpass(service, {
