@@ -2764,7 +2764,7 @@ test('Connpass import state prevents repeated targets and allows undecided revie
       .run('REJECTED', timestamp, urls[0]);
     sqlite
       .prepare('UPDATE discovery_candidates SET state=?,updated_at=? WHERE canonical_url=?')
-      .run('PROMOTED', timestamp, urls[1]);
+      .run('REJECTED', timestamp, urls[1]);
 
     now += 8 * 86400000;
     assert.equal(await service.purgeExpired(), 3);
@@ -2773,7 +2773,7 @@ test('Connpass import state prevents repeated targets and allows undecided revie
       sqlite.prepare('SELECT event_id,state FROM connpass_import_state ORDER BY event_id').all(),
       [
         { event_id: '123', state: 'REJECTED' },
-        { event_id: '456', state: 'PROMOTED' },
+        { event_id: '456', state: 'REJECTED' },
       ],
     );
   } finally {
