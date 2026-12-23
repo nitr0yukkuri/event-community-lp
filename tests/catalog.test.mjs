@@ -2770,7 +2770,10 @@ test('Connpass import state prevents repeated targets and allows undecided revie
     assert.equal(await service.purgeExpired(), 3);
     assert.deepEqual(await service.sharedConnpassEventIds(), ['789']);
     assert.deepEqual(
-      sqlite.prepare('SELECT event_id,state FROM connpass_import_state ORDER BY event_id').all(),
+      sqlite
+        .prepare('SELECT event_id,state FROM connpass_import_state ORDER BY event_id')
+        .all()
+        .map(({ event_id, state }) => ({ event_id, state })),
       [
         { event_id: '123', state: 'REJECTED' },
         { event_id: '456', state: 'REJECTED' },
