@@ -184,8 +184,10 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           continue;
         }
         if (!url) continue;
-        const id = new URL(url).pathname.match(/^\\/event\\/(\\d+)\\/$/)?.[1];
-        if (!id || !/^\\d{1,16}$/.test(id) || seen.has(id)) continue;
+        const parts = new URL(url).pathname.split('/');
+        const id = parts.length === 4 && parts[1] === 'event' && parts[3] === '' ? parts[2] : null;
+        if (!id || id.length > 16 || [...id].some((char) => char < '0' || char > '9') || seen.has(id))
+          continue;
         seen.add(id);
         ids.push(id);
         if (ids.length === 100) break;
