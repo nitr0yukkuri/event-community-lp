@@ -34,7 +34,18 @@ function toCandidate(event, checkedAt) {
   const venue = bounded(event.place, 300) ?? bounded(event.address, 300);
   const organizer = bounded(event.series?.title, 200);
   const summary = bounded(event.catch, 500) ?? '';
-  const missing = ['カテゴリ確認', '開催形式', '申込期限', '参加費', '学生支援', '公開範囲'];
+  const missing = [
+    'カテゴリ確認',
+    '開催形式',
+    '申込状況',
+    '開催状況',
+    '申込期限',
+    '参加費',
+    '学生支援',
+    '公開範囲',
+    '対象',
+    '懇親会',
+  ];
   if (!start) missing.push('開始日時');
   if (!end) missing.push('終了日時');
   if (!venue) missing.push('会場');
@@ -119,7 +130,8 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     };
   }
   const partial =
-    response.resultsAvailable !== null && response.resultsAvailable > response.resultsReturned;
+    response.events.length === 100 ||
+    (response.resultsAvailable !== null && response.resultsAvailable > response.events.length);
   return {
     status: partial ? 'partial' : 'imported',
     imported: saved.imported,

@@ -143,9 +143,10 @@ export async function fetchConnpassEvents({
 
   return {
     events: data.events,
-    resultsAvailable: Number.isSafeInteger(data.results_available) ? data.results_available : null,
-    resultsReturned: Number.isSafeInteger(data.results_returned)
-      ? data.results_returned
-      : data.events.length,
+    resultsAvailable:
+      Number.isSafeInteger(data.results_available) && data.results_available >= data.events.length
+        ? data.results_available
+        : null,
+    resultsReturned: data.events.length,
   };
 }

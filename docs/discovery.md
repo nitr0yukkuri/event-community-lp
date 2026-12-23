@@ -50,8 +50,8 @@ Cloudflare Queues は耐久処理の候補だが、受信 Worker に届く前の
 
 2026-12-21の運営返信は、申請したイベント共有鯖の情報サイト用途（サーバー定期取得、事前保存、運営者が公式情報を確認・承認したイベントのみ掲載）を承知したと明記している。利用者の検索・入力・ボタンに応じたAPI呼び出しは対象外で、利用者または取得対象の拡大は事前相談が必要。APIキー受取リンクやキーの値はこの文書・Issue・リポジトリへ保存しない。
 
-実装は workers/discovery のCronからのみイベント検索を実行する。CONNPASS_KEYWORD または CONNPASS_EVENT_IDS の一方が空でない場合に限り実行し、両方空なら何も取得しない。結果は各イベントURLをcanonical URLとする REVIEW 候補としてD1に保存する。イベントURLは connpass.com または公式グループサブドメイン上の `/event/{id}` のみに限定し、編集画面でも同じURLを保持する。既存のprivate Editor Worker/CLI/UIの candidates → promote workflowで確認でき、promotionも未公開のREVIEW版を作るだけである。項目別の公式確認と別の承認を通過するまで公開されない。
+実装は workers/discovery のCronからのみイベント検索を実行する。CONNPASS_KEYWORD または CONNPASS_EVENT_IDS の一方が空でない場合に限り実行し、両方空なら何も取得しない。結果は各イベントURLをcanonical URLとする REVIEW 候補としてD1に保存する。イベントURLは connpass.com または公式グループサブドメイン上の `/event/{id}` のみに限定し、編集画面でも同じURLを保持する。この例外はAPI由来の非公開候補取込・承認にだけ適用し、Discord共有受付や汎用取得の SOURCE_RULES は広げない。既存のprivate Editor Worker/CLI/UIの candidates → promote workflowで確認でき、promotionも未公開のREVIEW版を作るだけである。項目別の公式確認と別の承認を通過するまで公開されない。
 
-フリープランの公式ガイドは、2026-11-04以降、12秒に1回・1日100回を上限とし、エラー後に連続再試行しないよう案内する。実装は同じD1で1時間に1回、UTC日あたり24回に制限する。1回で最大100件を要求し、残件がある場合も自動ページングしない。results_available が返却件数を超える場合、ログ上の状態を partial とし、対象を絞る。stagingとproductionの別D1やD1外の同じAPIキー利用とはクォータを共有できないため、同一キーのCron Workerは1環境だけ有効にする。
+フリープランの公式ガイドは、2026-11-04以降、12秒に1回・1日100回を上限とし、エラー後に連続再試行しないよう案内する。実装は同じD1で1時間に1回、UTC日あたり24回に制限する。1回で最大100件を要求し、残件がある場合も自動ページングしない。results_available が返却件数を超える場合、または上限100件に達した場合は、ログ上の状態を partial とし、対象を絞る。stagingとproductionの別D1やD1外の同じAPIキー利用とはクォータを共有できないため、同一キーのCron Workerは1環境だけ有効にする。
 
 APIキーは Worker secret CONNPASS_API_KEY にのみ設定する。wrangler.example.toml ではDiscovery/Connpassとも無効、対象条件も空にする。stagingでmigration 0017を適用し、API v2の実際の検索パラメーター・応答フィールド・X-API-Keyヘッダーが公式リファレンスと一致することを確認してから、申請に含まれる対象条件を設定して有効化する。Connpass HTMLの取得は既存のsource guardとDiscovery前段の両方で拒否する。
