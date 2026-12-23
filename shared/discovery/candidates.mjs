@@ -168,8 +168,9 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
     },
     // Connpass API targets are limited to explicitly shared official event URLs.
     async sharedConnpassEventIds(page = 0) {
-      if (!Number.isSafeInteger(page) || page < 0)
+      if (!Number.isSafeInteger(page) || page < 0) {
         throw new InputError('invalid Connpass target page');
+      }
       const rows = (
         await q(
           d,
@@ -193,8 +194,9 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           id.length > 16 ||
           [...id].some((char) => char < '0' || char > '9') ||
           seen.has(id)
-        )
+        ) {
           continue;
+        }
         seen.add(id);
         ids.push(id);
       }
