@@ -53,4 +53,4 @@ Cloudflare Queues は耐久処理の候補だが、受信 Worker に届く前の
 
 フリープランの公式ガイドは、2026-11-04以降、12秒に1回・1日100回を上限とし、エラー後に連続再試行しないよう案内する。実装は同じD1で1時間に1回、UTC日あたり24回に制限する。1回で最大100件を要求し、残件がある場合も自動ページングしない。results_available が返却件数を超える場合、または上限100件に達した場合は、ログ上の状態を partial とし、対象を絞る。stagingとproductionの別D1やD1外の同じAPIキー利用とはクォータを共有できないため、同一キーのCron Workerは1環境だけ有効にする。
 
-APIキーは Worker secret CONNPASS_API_KEY にのみ設定する。wrangler.example.toml ではDiscovery/Connpassとも無効、対象条件も空にする。stagingでmigration 0017を適用し、API v2の実際の検索パラメーター・応答フィールド・X-API-Keyヘッダーが公式リファレンスと一致することを確認してから、申請に含まれる対象条件を設定して有効化する。Connpass HTMLの取得は既存のsource guardとDiscovery前段の両方で拒否する。
+APIキーは Worker secret CONNPASS_API_KEY にのみ設定する。exampleとstagingの Wrangler 設定はDiscovery/Connpassとも無効で、検索条件も空にする。staging設定は専用の `event-community-discovery-staging` Workerと既存の `event-community-catalog-staging` D1を指定するが、現時点でWorkerへのデプロイ・D1マイグレーション適用・secret登録は行っていない。デプロイ前にAPI v2の実際の検索パラメーター・応答フィールド・X-API-Keyヘッダーを[公式リファレンス](https://connpass.com/about/api/v2/)と照合し、申請範囲内の検索対象を設定する。Connpass HTMLの取得は既存のsource guardとDiscovery前段の両方で拒否する。
