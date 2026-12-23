@@ -155,6 +155,61 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         ).first(),
       );
     },
+    async importReviewCandidates(items) {
+      if (!enabled) throw new InputError('discovery disabled');
+      if (!Array.isArray(items) || items.length > 100)
+        throw new InputError('invalid source items');
+      const now = clock(),
+        at = iso(now),
+        expires = iso(now + TTL),
+        rows = [];
+      for (const raw of items) {
+        const url = candidateUrl(raw?.url, policy),
+          item = raw?.candidate;
+        const parsed = new URL(url);
+        if (parsed.origin !== 'https://connpass.com' || !/^\/event\/\d+\/?$/.test(parsed.pathname))
+          throw new InputError('invalid Connpass event URL');
+        if (
+          !item ||
+          typeof item !== 'object' ||
+          item.requiresReview !== true ||
+          !item.fields ||
+          typeof item.fields.name !== 'string' ||
+          !item.provenance ||
+          item.provenance.url !== url
+        )
+          throw new InputError('invalid source candidate');
+        const resultJson = JSON.stringify({
+          candidates: [item],
+          ambiguous: false,
+          requiresReview: true,
+        });
+        if (resultJson.length > 24000) throw new InputError('candidate result too large');
+        rows.push({ id: crypto.randomUUID(), url, resultJson });
+      }
+      if (!rows.length) return { imported: 0 };
+
+      const payload = JSON.stringify(rows);
+      const inserted = await q(
+        d,
+        [
+          'WITH incoming AS (',
+          "SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.url') AS canonical_url,json_extract(value,'$.resultJson') AS result_json,CAST(key AS INTEGER) AS ordinal FROM json_each(?)",
+          '), ranked AS (',
+          'SELECT id,canonical_url,result_json,ROW_NUMBER() OVER (ORDER BY ordinal) AS position FROM incoming',
+          '), capacity AS (',
+          'SELECT max(0,1000-count(*)) AS available FROM discovery_candidates',
+          ')',
+          "INSERT INTO discovery_candidates(id,canonical_url,state,detected_at,updated_at,expires_at,available_at,result_json) SELECT ranked.id,ranked.canonical_url,'REVIEW',?,?,?,?,ranked.result_json FROM ranked CROSS JOIN capacity WHERE ranked.position<=capacity.available ON CONFLICT(canonical_url) DO NOTHING RETURNING id",
+        ].join(' '),
+        payload,
+        at,
+        at,
+        expires,
+        at,
+      ).all();
+      return { imported: inserted.results?.length ?? 0 };
+    },
     async fail(job, code, retryable = false, retryAfterMs = 0) {
       const now = clock(),
         at = iso(now),
@@ -378,6 +433,60 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         finalize(d, id, version, at),
       ]);
       return (result[0]?.meta?.changes ?? 0) > 0;
+    },
+    async reserveProviderRequest(provider, { intervalMs = 60 * 60 * 1000, dailyLimit = 24 } = {}) {
+      if (
+        typeof provider !== 'string' ||
+        !/^[a-z][a-z0-9-]{0,31}$/.test(provider) ||
+        !Number.isSafeInteger(intervalMs) ||
+        intervalMs < 1000 ||
+        !Number.isSafeInteger(dailyLimit) ||
+        dailyLimit < 1 ||
+        dailyLimit > 100
+      )
+        throw new InputError('invalid provider quota');
+      const now = clock(),
+        at = iso(now),
+        day = at.slice(0, 10);
+      const reserved = await q(
+        d,
+        'INSERT INTO discovery_provider_limits(provider,next_at,day,requests) VALUES(?,?,?,1) ON CONFLICT(provider) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_provider_limits.day=excluded.day THEN discovery_provider_limits.requests+1 ELSE 1 END WHERE discovery_provider_limits.next_at<=? AND (discovery_provider_limits.day<>excluded.day OR discovery_provider_limits.requests<?) RETURNING provider,next_at,day,requests',
+        provider,
+        iso(now + intervalMs),
+        day,
+        at,
+        dailyLimit,
+      ).first();
+      if (reserved)
+        return { reserved: true, nextAt: reserved.next_at, requests: reserved.requests };
+
+      const row = await q(
+        d,
+        'SELECT next_at,day,requests FROM discovery_provider_limits WHERE provider=?',
+        provider,
+      ).first();
+      const daily = !!row && row.day === day && row.requests >= dailyLimit;
+      const tomorrow = new Date(
+        Date.UTC(
+          new Date(now).getUTCFullYear(),
+          new Date(now).getUTCMonth(),
+          new Date(now).getUTCDate() + 1,
+        ),
+      ).toISOString();
+      return {
+        reserved: false,
+        reason: daily ? 'daily_limit' : 'interval',
+        nextAt: daily ? tomorrow : (row?.next_at ?? iso(now + intervalMs)),
+      };
+    },
+    async deferProviderRequest(provider, delay) {
+      if (!Number.isFinite(delay) || delay <= 0) return;
+      await q(
+        d,
+        'UPDATE discovery_provider_limits SET next_at=max(next_at,?) WHERE provider=?',
+        iso(clock() + Math.min(delay, 86400000)),
+        provider,
+      ).run();
     },
     async reserveHost(job) {
       const now = clock(),

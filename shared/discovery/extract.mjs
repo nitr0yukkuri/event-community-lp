@@ -8,6 +8,11 @@ export async function processOne(
 ) {
   const job = await service.claim();
   if (!job) return { status: 'idle' };
+  const host = new URL(job.canonical_url).hostname.toLowerCase().replace(/\.+$/, '');
+  if (host === 'connpass.com' || host.endsWith('.connpass.com')) {
+    const changed = await service.fail(job, 'unsupported');
+    return { status: changed ? 'failed' : 'stale' };
+  }
   if (!(await service.reserveHost(job))) return { status: 'deferred' };
   let fetched;
   try {

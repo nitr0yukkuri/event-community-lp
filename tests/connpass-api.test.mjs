@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ConnpassApiError,
+  connpassSearchUrl,
+  fetchConnpassEvents,
+} from '../shared/sources/connpass-api.mjs';
+import { pollConnpass } from '../workers/discovery/connpass.mjs';
+
+test('Connpass search requires one bounded keyword or event ID list', () => {
+  const keyword = connpassSearchUrl({ keyword: 'Go & Rust' });
+  assert.equal(keyword.origin, 'https://connpass.com');
+  assert.equal(keyword.pathname, '/api/v2/events/');
+  assert.equal(keyword.searchParams.get('keyword'), 'Go & Rust');
+  assert.equal(keyword.searchParams.get('count'), '100');
+  const ids = connpassSearchUrl({ eventIds: '123,456' });
+  assert.equal(ids.searchParams.get('event_id'), '123,456');
+  assert.throws(() => connpassSearchUrl(), (error) => error.code === 'invalid_target');
+  assert.throws(
+    () => connpassSearchUrl({ keyword: 'Go', eventIds: '123' }),
+    (error) => error.code === 'invalid_target',
+  );
+});
+
+test('Connpass request keeps the key in a header and returns bounded event data', async () => {
+  let calls = 0;
+  const response = await fetchConnpassEvents({
+    apiKey: 'test-only-key',
+    keyword: 'Go',
+    request: async (url, init) => {
+      calls++;
+      assert.equal(url.href, 'https://connpass.com/api/v2/events/?keyword=Go&start=1&count=100');
+      assert.equal(init.headers['X-API-Key'], 'test-only-key');
+      assert.equal(init.redirect, 'error');
+      return new Response(
+        JSON.stringify({
+          events: [{ event_url: 'https://connpass.com/event/123/', title: 'Go Meetup' }],
+          results_available: 1,
+          results_returned: 1,
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(response.events[0].title, 'Go Meetup');
+  assert.equal(response.resultsAvailable, 1);
+});
+
+test('Connpass 429 is returned without an in-request retry', async () => {
+  let calls = 0;
+  await assert.rejects(
+    fetchConnpassEvents({
+      apiKey: 'test-only-key',
+      eventIds: '123',
+      request: async () => {
+        calls++;
+        return new Response('', { status: 429, headers: { 'Retry-After': '120' } });
+      },
+    }),
+    (error) =>
+      error instanceof ConnpassApiError &&
+      error.code === 'rate_limited' &&
+      error.retryAfterMs === 120000,
+  );
+  assert.equal(calls, 1);
+});
+
+test('scheduled poll stores only public fields as review candidates', async () => {
+  const saved = [];
+  let reservations = 0;
+  const service = {
+    reserveProviderRequest: async () => {
+      reservations++;
+      return { reserved: true };
+    },
+    importReviewCandidates: async (items) => {
+      saved.push(...items);
+      return { imported: items.length };
+    },
+    deferProviderRequest: async () => assert.fail('unexpected provider defer'),
+  };
+  const result = await pollConnpass(
+    service,
+    {
+      CONNPASS_API_ENABLED: 'true',
+      CONNPASS_API_KEY: 'test-only-key',
+      CONNPASS_KEYWORD: 'Go',
+      CONNPASS_EVENT_IDS: '',
+    },
+    {
+      clock: () => Date.UTC(2026, 11, 23),
+      request: async () =>
+        new Response(
+          JSON.stringify({
+            events: [
+              {
+                event_url: 'https://connpass.com/event/123/',
+                title: 'Go Meetup',
+                started_at: '2027-01-20T19:00:00+09:00',
+                place: 'Osaka',
+                catch: 'A public event summary',
+                owner_nickname: 'not-retained',
+                accepted: 123,
+              },
+            ],
+            results_available: 1,
+            results_returned: 1,
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        ),
+    },
+  );
+  assert.equal(result.status, 'imported');
+  assert.equal(reservations, 1);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].candidate.fields.name, 'Go Meetup');
+  assert.equal(saved[0].candidate.fields.venue_name, 'Osaka');
+  assert.equal(saved[0].candidate.requiresReview, true);
+  assert.equal(JSON.stringify(saved).includes('not-retained'), false);
+  assert.equal(JSON.stringify(saved).includes('accepted'), false);
+});
+
+test('disabled or unscoped scheduled poll sends no request', async () => {
+  const service = {
+    reserveProviderRequest: async () => assert.fail('unscoped poll must not reserve'),
+    importReviewCandidates: async () => assert.fail('unscoped poll must not import'),
+    deferProviderRequest: async () => assert.fail('unscoped poll must not defer'),
+  };
+  assert.equal((await pollConnpass(service, { CONNPASS_API_ENABLED: 'false' })).status, 'disabled');
+  assert.equal(
+    (
+      await pollConnpass(service, {
+        CONNPASS_API_ENABLED: 'true',
+        CONNPASS_API_KEY: 'test-only-key',
+        CONNPASS_KEYWORD: '',
+        CONNPASS_EVENT_IDS: '',
+      })
+    ).status,
+    'unconfigured',
+  );
+});

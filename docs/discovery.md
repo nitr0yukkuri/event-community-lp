@@ -27,7 +27,7 @@
 
 `SOURCE_RULES` の登録は取得や掲載の許可そのものではない。取得前に提供元の利用条件、頻度、掲載権限、robots 等を個別確認する。認証付き URL・任意リダイレクト・非公開ページを取得しない。初期設定は空である。
 
-- [connpass 利用規約](https://connpass.com/term/)は提供 API 以外のクロール等を禁止しているため、汎用取得は `connpass.com` とそのサブドメインを拒否する。[公式 API](https://help.connpass.com/api/) は申請・キーが必要で、現行コードには接続されていない。
+- [connpass 利用規約](https://connpass.com/term/)は提供 API 以外のクロール等を禁止しているため、汎用取得は `connpass.com` とそのサブドメインを拒否する。[公式 API](https://help.connpass.com/api/) は申請・キーが必要で、APIポーラーのコードはあるが、キーと検索対象が未設定のため無効。
 - [Doorkeeper 公式 API](https://www.doorkeeper.jp/developer/api) はトークン認証を要求し、利用規約に公式イベントページへのリンクや競合サービス等の条件がある。本プロダクトへの適用可否は未確認で、API は未接続。
 - [TECH PLAY API の公式発表](https://techplay-x.jp/news/20260805) は主催者グループ向け無料 API を案内している。他者が主催するイベントの取得範囲・利用条件は未確認で、API は未接続。
 
@@ -44,3 +44,14 @@ Editor Worker は独立 origin、専用 token、明示的な actor ID と rate l
 現行の Bot 連携案は有界なメモリ内キューを使い、キュー満杯・再起動・通信障害等で共有を失い得る。受信前の欠落と、受信後に D1 の候補処理が失敗することは別の問題。URL を再共有するか、許可済みの手動審査経路で対応する。過去投稿の自動バックフィルは行わない。
 
 Cloudflare Queues は耐久処理の候補だが、受信 Worker に届く前の投稿を自動的に復元するものではない。公式の[料金](https://developers.cloudflare.com/queues/platform/pricing/)では Workers Free に1日10,000操作、保存期間24時間が含まれ、通常1メッセージにつき書込・読取・削除の各操作、再試行にも追加操作が必要。既定は[少なくとも1回の配送](https://developers.cloudflare.com/queues/reference/delivery-guarantees/)であり、重複を前提とする。期限切れや送信前の欠落は別途対処が必要。アカウント全体の利用量、保持する識別子、再送・DLQ・停止手順、許諾を確認するまで追加・有効化しない。無料枠内に収まると未測定のまま断定しない。
+
+
+## Connpass API 定期取得 (2026-12-23)
+
+2026-12-21の運営返信は、申請したイベント共有鯖の情報サイト用途（サーバー定期取得、事前保存、運営者が公式情報を確認・承認したイベントのみ掲載）を承知したと明記している。利用者の検索・入力・ボタンに応じたAPI呼び出しは対象外で、利用者または取得対象の拡大は事前相談が必要。APIキー受取リンクやキーの値はこの文書・Issue・リポジトリへ保存しない。
+
+実装は workers/discovery のCronからのみイベント検索を実行する。CONNPASS_KEYWORD または CONNPASS_EVENT_IDS の一方が空でない場合に限り実行し、両方空なら何も取得しない。結果は各イベントURLをcanonical URLとする REVIEW 候補としてD1に保存する。既存のprivate Editor Worker/CLI/UIの candidates → promote workflowで確認でき、promotionも未公開のREVIEW版を作るだけである。項目別の公式確認と別の承認を通過するまで公開されない。
+
+フリープランの公式ガイドは、2026-11-04以降、12秒に1回・1日100回を上限とし、エラー後に連続再試行しないよう案内する。実装は同じD1で1時間に1回、UTC日あたり24回に制限する。1回で最大100件を要求し、残件がある場合も自動ページングしない。results_available が返却件数を超える場合、ログ上の状態を partial とし、対象を絞る。stagingとproductionの別D1やD1外の同じAPIキー利用とはクォータを共有できないため、同一キーのCron Workerは1環境だけ有効にする。
+
+APIキーは Worker secret CONNPASS_API_KEY にのみ設定する。wrangler.example.toml ではDiscovery/Connpassとも無効、対象条件も空にする。stagingでmigration 0017を適用し、API v2の実際の検索パラメーター・応答フィールド・X-API-Keyヘッダーが公式リファレンスと一致することを確認してから、申請に含まれる対象条件を設定して有効化する。Connpass HTMLの取得は既存のsource guardとDiscovery前段の両方で拒否する。
