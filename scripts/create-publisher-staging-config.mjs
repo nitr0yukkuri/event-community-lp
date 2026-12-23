@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 
-const snowflake = /^\\d{17,22}$/;
+const snowflake = /^\d{17,22}$/;
 function requireSnowflake(name, value) {
   if (!snowflake.test(value ?? '')) throw new Error(`Invalid or missing ${name}.`);
   return value;
