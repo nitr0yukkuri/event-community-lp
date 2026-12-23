@@ -205,8 +205,12 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         [
           'WITH incoming AS (',
           "SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.url') AS canonical_url,json_extract(value,'$.resultJson') AS result_json,CAST(key AS INTEGER) AS ordinal FROM json_each(?)",
+          '), unique_incoming AS (',
+          'SELECT id,canonical_url,result_json,ordinal FROM (SELECT id,canonical_url,result_json,ordinal,ROW_NUMBER() OVER (PARTITION BY canonical_url ORDER BY ordinal) AS duplicate_rank FROM incoming) WHERE duplicate_rank=1',
+          '), eligible AS (',
+          'SELECT id,canonical_url,result_json,ordinal FROM unique_incoming WHERE NOT EXISTS(SELECT 1 FROM discovery_candidates existing WHERE existing.canonical_url=unique_incoming.canonical_url)',
           '), ranked AS (',
-          'SELECT id,canonical_url,result_json,ROW_NUMBER() OVER (ORDER BY ordinal) AS position FROM incoming',
+          'SELECT id,canonical_url,result_json,ROW_NUMBER() OVER (ORDER BY ordinal) AS position FROM eligible',
           '), capacity AS (',
           'SELECT max(0,1000-count(*)) AS available FROM discovery_candidates',
           ')',
