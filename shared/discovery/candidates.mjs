@@ -166,6 +166,32 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         ).first(),
       );
     },
+    // Connpass API targets are limited to explicitly shared official event URLs.
+    async sharedConnpassEventIds() {
+      const rows = (
+        await q(
+          d,
+          "SELECT canonical_url FROM community_shared_urls WHERE canonical_url LIKE 'https://connpass.com/event/%' OR canonical_url LIKE 'https://%.connpass.com/event/%' ORDER BY first_shared_at DESC,canonical_url LIMIT 1000",
+        ).all()
+      ).results ?? [];
+      const ids = [];
+      const seen = new Set();
+      for (const row of rows) {
+        let url;
+        try {
+          url = canonicalConnpassEventUrl(row.canonical_url);
+        } catch {
+          continue;
+        }
+        if (!url) continue;
+        const id = new URL(url).pathname.match(/^\\/event\\/(\\d+)\\/$/)?.[1];
+        if (!id || !/^\\d{1,16}$/.test(id) || seen.has(id)) continue;
+        seen.add(id);
+        ids.push(id);
+        if (ids.length === 100) break;
+      }
+      return ids;
+    },
     async importReviewCandidates(items) {
       if (!enabled) throw new InputError('discovery disabled');
       if (!Array.isArray(items) || items.length > 100) throw new InputError('invalid source items');
