@@ -40,6 +40,7 @@ const schema = [
   '0014_community_shared_urls.sql',
   '0015_community_canonical_identity.sql',
   '0016_community_shared_url_lookup.sql',
+  '0017_connpass_review_ingest.sql',
 ]
   .map((name) => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
   .join('\n');
@@ -2645,6 +2646,80 @@ test('LLM-assisted natural search discloses what is sent and keeps conditions ru
     const rules = await (await naturalSearchPage(post('大阪でGoの勉強会'), env)).text();
     assert.equal(sent.length, 1);
     assert.match(rules, /元の入力は外部AIへ送信しません/);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('Connpass imports are private review items with a shared daily provider quota', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    const policy = JSON.stringify([{ origin: 'https://connpass.com', pathPrefix: '/event' }]);
+    let now = Date.UTC(2026, 11, 23);
+    const service = discovery(db, { policy, enabled: true, clock: () => now });
+    const url = 'https://go-meetup.connpass.com/event/123/';
+    const candidate = {
+      fields: { name: 'Go Meetup', start: '2027-01-20T19:00+09:00' },
+      provenance: { url, method: 'connpass-api-v2', checked_at: new Date(now).toISOString() },
+      field_sources: {
+        name: { url, method: 'connpass-api-v2', field: 'title' },
+      },
+      requiresReview: true,
+    };
+
+    assert.deepEqual(await service.importReviewCandidates([{ url, candidate }]), { imported: 1 });
+    const [review] = await service.review();
+    assert.equal(review.canonical_url, url);
+    assert.equal(JSON.parse(review.result_json).requiresReview, true);
+    const item = sqlite
+      .prepare(
+        'SELECT item_index,state,item_json FROM discovery_items WHERE candidate_id=? AND generation=?',
+      )
+      .get(review.id, review.version);
+    assert.equal(item.item_index, 0);
+    assert.equal(item.state, 'REVIEW');
+    assert.equal(JSON.parse(item.item_json).fields.name, 'Go Meetup');
+    assert.deepEqual(await service.importReviewCandidates([{ url, candidate }]), { imported: 0 });
+
+    assert.equal(
+      (
+        await service.reserveProviderRequest('connpass', {
+          intervalMs: 60 * 60 * 1000,
+          dailyLimit: 24,
+        })
+      ).reserved,
+      true,
+    );
+    assert.equal(
+      (
+        await service.reserveProviderRequest('connpass', {
+          intervalMs: 60 * 60 * 1000,
+          dailyLimit: 24,
+        })
+      ).reason,
+      'interval',
+    );
+    for (let i = 1; i < 24; i++) {
+      now += 60 * 60 * 1000;
+      assert.equal(
+        (
+          await service.reserveProviderRequest('connpass', {
+            intervalMs: 60 * 60 * 1000,
+            dailyLimit: 24,
+          })
+        ).reserved,
+        true,
+      );
+    }
+    assert.equal(
+      (
+        await service.reserveProviderRequest('connpass', {
+          intervalMs: 60 * 60 * 1000,
+          dailyLimit: 24,
+        })
+      ).reason,
+      'daily_limit',
+    );
   } finally {
     sqlite.close();
   }

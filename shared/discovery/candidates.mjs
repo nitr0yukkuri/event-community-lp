@@ -7,6 +7,7 @@ import {
 } from '../catalog/domain.mjs';
 import { requireCapability } from '../catalog/review.mjs';
 import { allowedSource } from '../sources/official.mjs';
+import { canonicalConnpassEventUrl } from '../sources/connpass-api.mjs';
 const MAX_ATTEMPTS = 3,
   TTL = 7 * 86400000,
   LEASE = 120000;
@@ -29,14 +30,24 @@ const finalize = (d, id, version, at) =>
     id,
     version,
   );
-export function candidateUrl(raw, policy) {
+function normalizedCandidateUrl(raw) {
   const u = new URL(officialUrl(raw));
   u.hash = '';
   for (const key of [...u.searchParams.keys()])
     if (/^utm_/i.test(key) || ['gclid', 'fbclid'].includes(key.toLowerCase()))
       u.searchParams.delete(key);
-  // Source policy also rejects arbitrary query parameters and non-approved paths.
-  return allowedSource(u.href, policy);
+  return u.href;
+}
+export function candidateUrl(raw, policy) {
+  // Public shares and generic enqueues must pass the configured exact-origin policy.
+  return allowedSource(normalizedCandidateUrl(raw), policy);
+}
+function reviewCandidateUrl(raw, policy) {
+  const url = normalizedCandidateUrl(raw);
+  // The API adapter may use official Connpass group subdomains. This exception
+  // is private to API review import/promotion; it does not widen share ingestion.
+  const connpassUrl = canonicalConnpassEventUrl(url);
+  return connpassUrl ?? allowedSource(url, policy);
 }
 export function discovery(db, { policy, enabled = false, clock = Date.now } = {}) {
   const d = dbSession(db);
@@ -155,6 +166,63 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         ).first(),
       );
     },
+    async importReviewCandidates(items) {
+      if (!enabled) throw new InputError('discovery disabled');
+      if (!Array.isArray(items) || items.length > 100) throw new InputError('invalid source items');
+      const now = clock(),
+        at = iso(now),
+        expires = iso(now + TTL),
+        rows = [];
+      for (const raw of items) {
+        const url = reviewCandidateUrl(raw?.url, policy),
+          item = raw?.candidate;
+        if (canonicalConnpassEventUrl(url) !== url)
+          throw new InputError('invalid Connpass event URL');
+        if (
+          !item ||
+          typeof item !== 'object' ||
+          item.requiresReview !== true ||
+          !item.fields ||
+          typeof item.fields.name !== 'string' ||
+          !item.provenance ||
+          item.provenance.url !== url
+        )
+          throw new InputError('invalid source candidate');
+        const resultJson = JSON.stringify({
+          candidates: [item],
+          ambiguous: false,
+          requiresReview: true,
+        });
+        if (resultJson.length > 24000) throw new InputError('candidate result too large');
+        rows.push({ id: crypto.randomUUID(), url, resultJson });
+      }
+      if (!rows.length) return { imported: 0 };
+
+      const payload = JSON.stringify(rows);
+      const inserted = await q(
+        d,
+        [
+          'WITH incoming AS (',
+          "SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.url') AS canonical_url,json_extract(value,'$.resultJson') AS result_json,CAST(key AS INTEGER) AS ordinal FROM json_each(?)",
+          '), unique_incoming AS (',
+          'SELECT id,canonical_url,result_json,ordinal FROM (SELECT id,canonical_url,result_json,ordinal,ROW_NUMBER() OVER (PARTITION BY canonical_url ORDER BY ordinal) AS duplicate_rank FROM incoming) WHERE duplicate_rank=1',
+          '), eligible AS (',
+          'SELECT id,canonical_url,result_json,ordinal FROM unique_incoming WHERE NOT EXISTS(SELECT 1 FROM discovery_candidates existing WHERE existing.canonical_url=unique_incoming.canonical_url)',
+          '), ranked AS (',
+          'SELECT id,canonical_url,result_json,ROW_NUMBER() OVER (ORDER BY ordinal) AS position FROM eligible',
+          '), capacity AS (',
+          'SELECT max(0,1000-count(*)) AS available FROM discovery_candidates',
+          ')',
+          "INSERT INTO discovery_candidates(id,canonical_url,state,detected_at,updated_at,expires_at,available_at,result_json) SELECT ranked.id,ranked.canonical_url,'REVIEW',?,?,?,?,ranked.result_json FROM ranked CROSS JOIN capacity WHERE ranked.position<=capacity.available ON CONFLICT(canonical_url) DO NOTHING RETURNING id",
+        ].join(' '),
+        payload,
+        at,
+        at,
+        expires,
+        at,
+      ).all();
+      return { imported: inserted.results?.length ?? 0 };
+    },
     async fail(job, code, retryable = false, retryAfterMs = 0) {
       const now = clock(),
         at = iso(now),
@@ -268,7 +336,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         existing.item_state !== 'REVIEW'
       )
         throw new InputError('candidate is not current');
-      if (candidateUrl(e.url, policy) !== existing.canonical_url || !e.source_checked_at)
+      if (reviewCandidateUrl(e.url, policy) !== existing.canonical_url || !e.source_checked_at)
         throw new InputError('reviewed official URL and confirmation time required');
       const at = iso(clock()),
         eventId = crypto.randomUUID(),
@@ -378,6 +446,60 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         finalize(d, id, version, at),
       ]);
       return (result[0]?.meta?.changes ?? 0) > 0;
+    },
+    async reserveProviderRequest(provider, { intervalMs = 60 * 60 * 1000, dailyLimit = 24 } = {}) {
+      if (
+        typeof provider !== 'string' ||
+        !/^[a-z][a-z0-9-]{0,31}$/.test(provider) ||
+        !Number.isSafeInteger(intervalMs) ||
+        intervalMs < 1000 ||
+        !Number.isSafeInteger(dailyLimit) ||
+        dailyLimit < 1 ||
+        dailyLimit > 100
+      )
+        throw new InputError('invalid provider quota');
+      const now = clock(),
+        at = iso(now),
+        day = at.slice(0, 10);
+      const reserved = await q(
+        d,
+        'INSERT INTO discovery_provider_limits(provider,next_at,day,requests) VALUES(?,?,?,1) ON CONFLICT(provider) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_provider_limits.day=excluded.day THEN discovery_provider_limits.requests+1 ELSE 1 END WHERE discovery_provider_limits.next_at<=? AND (discovery_provider_limits.day<>excluded.day OR discovery_provider_limits.requests<?) RETURNING provider,next_at,day,requests',
+        provider,
+        iso(now + intervalMs),
+        day,
+        at,
+        dailyLimit,
+      ).first();
+      if (reserved)
+        return { reserved: true, nextAt: reserved.next_at, requests: reserved.requests };
+
+      const row = await q(
+        d,
+        'SELECT next_at,day,requests FROM discovery_provider_limits WHERE provider=?',
+        provider,
+      ).first();
+      const daily = !!row && row.day === day && row.requests >= dailyLimit;
+      const tomorrow = new Date(
+        Date.UTC(
+          new Date(now).getUTCFullYear(),
+          new Date(now).getUTCMonth(),
+          new Date(now).getUTCDate() + 1,
+        ),
+      ).toISOString();
+      return {
+        reserved: false,
+        reason: daily ? 'daily_limit' : 'interval',
+        nextAt: daily ? tomorrow : (row?.next_at ?? iso(now + intervalMs)),
+      };
+    },
+    async deferProviderRequest(provider, delay) {
+      if (!Number.isFinite(delay) || delay <= 0) return;
+      await q(
+        d,
+        'UPDATE discovery_provider_limits SET next_at=max(next_at,?) WHERE provider=?',
+        iso(clock() + Math.min(delay, 86400000)),
+        provider,
+      ).run();
     },
     async reserveHost(job) {
       const now = clock(),

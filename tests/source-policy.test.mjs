@@ -55,7 +55,7 @@ test('discovery records unsupported without retrying or issuing a request', asyn
       throw Error('unexpected network');
     },
   });
-  assert.equal(result.status, 'retry_or_failed');
+  assert.equal(result.status, 'failed');
   assert.equal(requests, 0);
   assert.equal(failures.length, 1);
   assert.equal(failures[0][1], 'unsupported');

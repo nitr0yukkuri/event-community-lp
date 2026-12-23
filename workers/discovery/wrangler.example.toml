@@ -6,6 +6,9 @@ preview_urls = false
 [vars]
 DISCOVERY_ENABLED = "false"
 SOURCE_RULES = "[]"
+CONNPASS_API_ENABLED = "false"
+CONNPASS_KEYWORD = ""
+CONNPASS_EVENT_IDS = ""
 [triggers]
 crons = ["*/10 * * * *"]
 [[d1_databases]]
