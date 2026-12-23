@@ -4,16 +4,16 @@ import {
   validateEvent,
   identityKey,
   validActorId,
-} from '../catalog/domain.mjs';
-import { requireCapability } from '../catalog/review.mjs';
-import { allowedSource } from '../sources/official.mjs';
-import { canonicalConnpassEventUrl } from '../sources/connpass-api.mjs';
+} from "../catalog/domain.mjs";
+import { requireCapability } from "../catalog/review.mjs";
+import { allowedSource } from "../sources/official.mjs";
+import { canonicalConnpassEventUrl } from "../sources/connpass-api.mjs";
 const MAX_ATTEMPTS = 3,
   TTL = 7 * 86400000,
   LEASE = 120000;
 const iso = (n) => new Date(n).toISOString();
 const dbSession = (db) =>
-  typeof db?.withSession === 'function' ? db.withSession('first-primary') : db;
+  typeof db?.withSession === "function" ? db.withSession("first-primary") : db;
 const q = (d, sql, ...args) => d.prepare(sql).bind(...args);
 const finalize = (d, id, version, at) =>
   q(
@@ -32,9 +32,9 @@ const finalize = (d, id, version, at) =>
   );
 function normalizedCandidateUrl(raw) {
   const u = new URL(officialUrl(raw));
-  u.hash = '';
+  u.hash = "";
   for (const key of [...u.searchParams.keys()])
-    if (/^utm_/i.test(key) || ['gclid', 'fbclid'].includes(key.toLowerCase()))
+    if (/^utm_/i.test(key) || ["gclid", "fbclid"].includes(key.toLowerCase()))
       u.searchParams.delete(key);
   return u.href;
 }
@@ -49,19 +49,22 @@ function reviewCandidateUrl(raw, policy) {
   const connpassUrl = canonicalConnpassEventUrl(url);
   return connpassUrl ?? allowedSource(url, policy);
 }
-export function discovery(db, { policy, enabled = false, clock = Date.now } = {}) {
+export function discovery(
+  db,
+  { policy, enabled = false, clock = Date.now } = {},
+) {
   const d = dbSession(db);
   return {
     // Internal service contract only. Caller must establish consent/authorization.
     async enqueue(raw, { refreshTerminal = false, retryFailed = false } = {}) {
-      if (!enabled) throw new InputError('discovery disabled');
+      if (!enabled) throw new InputError("discovery disabled");
       const url = candidateUrl(raw, policy),
         now = clock(),
         at = iso(now),
         id = crypto.randomUUID();
       await q(
         d,
-        'DELETE FROM discovery_candidates WHERE canonical_url=? AND expires_at<=?',
+        "DELETE FROM discovery_candidates WHERE canonical_url=? AND expires_at<=?",
         url,
         at,
       ).run();
@@ -77,18 +80,20 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       ).run();
       const row = await q(
         d,
-        'SELECT id,state,version FROM discovery_candidates WHERE canonical_url=?',
+        "SELECT id,state,version FROM discovery_candidates WHERE canonical_url=?",
         url,
       ).first();
-      if (!row) throw new InputError('candidate capacity exceeded');
+      if (!row) throw new InputError("candidate capacity exceeded");
       if (
         row.id !== id &&
-        (refreshTerminal || (retryFailed && row.state === 'FAILED')) &&
-        (await this.refresh(row.id, row.version, { failedOnly: !refreshTerminal }))
+        (refreshTerminal || (retryFailed && row.state === "FAILED")) &&
+        (await this.refresh(row.id, row.version, {
+          failedOnly: !refreshTerminal,
+        }))
       )
         return {
           id: row.id,
-          state: 'DETECTED',
+          state: "DETECTED",
           version: row.version + 1,
           created: false,
           refreshed: true,
@@ -97,7 +102,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
     },
     // Explicit refresh is rate-limited and never overwrites an active review.
     async refresh(id, version, { failedOnly = false } = {}) {
-      if (!enabled) throw new InputError('discovery disabled');
+      if (!enabled) throw new InputError("discovery disabled");
       const now = clock(),
         at = iso(now);
       return Boolean(
@@ -105,7 +110,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           d,
           "UPDATE discovery_candidates SET state='DETECTED',version=version+1,attempts=0,available_at=?,updated_at=?,expires_at=?,error_code=NULL,result_json=NULL,promoted_event_id=NULL WHERE id=? AND version=? AND state IN (" +
             (failedOnly ? "'FAILED'" : "'FAILED','REJECTED','PROMOTED'") +
-            ') AND updated_at<=? RETURNING id',
+            ") AND updated_at<=? RETURNING id",
           at,
           at,
           iso(now + TTL),
@@ -147,11 +152,11 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         !Array.isArray(result?.candidates) ||
         result.candidates.length < 1 ||
         result.candidates.length > 10 ||
-        result.candidates.some((x) => !x || typeof x !== 'object')
+        result.candidates.some((x) => !x || typeof x !== "object")
       )
-        throw new InputError('invalid candidate items');
-      if (typeof body !== 'string' || body.length > 24000)
-        throw new InputError('candidate result too large');
+        throw new InputError("invalid candidate items");
+      if (typeof body !== "string" || body.length > 24000)
+        throw new InputError("candidate result too large");
       return Boolean(
         await q(
           d,
@@ -169,14 +174,15 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
     // Connpass API targets are limited to explicitly shared official event URLs.
     async sharedConnpassEventIds(page = 0) {
       if (!Number.isSafeInteger(page) || page < 0) {
-        throw new InputError('invalid Connpass target page');
+        throw new InputError("invalid Connpass target page");
       }
-      const rows = (
-        await q(
-          d,
-          "SELECT canonical_url FROM community_shared_urls WHERE canonical_url LIKE 'https://connpass.com/event/%' OR canonical_url LIKE 'https://%.connpass.com/event/%' ORDER BY first_shared_at DESC,canonical_url LIMIT 10000",
-        ).all()
-      ).results ?? [];
+      const rows =
+        (
+          await q(
+            d,
+            "SELECT canonical_url FROM community_shared_urls WHERE canonical_url LIKE 'https://connpass.com/event/%' OR canonical_url LIKE 'https://%.connpass.com/event/%' ORDER BY first_shared_at DESC,canonical_url LIMIT 10000",
+          ).all()
+        ).results ?? [];
       const ids = [];
       const seen = new Set();
       for (const row of rows) {
@@ -187,12 +193,15 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           continue;
         }
         if (!url) continue;
-        const parts = new URL(url).pathname.split('/');
-        const id = parts.length === 4 && parts[1] === 'event' && parts[3] === '' ? parts[2] : null;
+        const parts = new URL(url).pathname.split("/");
+        const id =
+          parts.length === 4 && parts[1] === "event" && parts[3] === ""
+            ? parts[2]
+            : null;
         if (
           !id ||
           id.length > 16 ||
-          [...id].some((char) => char < '0' || char > '9') ||
+          [...id].some((char) => char < "0" || char > "9") ||
           seen.has(id)
         ) {
           continue;
@@ -206,8 +215,9 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       return ids.slice(offset, offset + 100);
     },
     async importReviewCandidates(items) {
-      if (!enabled) throw new InputError('discovery disabled');
-      if (!Array.isArray(items) || items.length > 100) throw new InputError('invalid source items');
+      if (!enabled) throw new InputError("discovery disabled");
+      if (!Array.isArray(items) || items.length > 100)
+        throw new InputError("invalid source items");
       const now = clock(),
         at = iso(now),
         expires = iso(now + TTL),
@@ -216,23 +226,24 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         const url = reviewCandidateUrl(raw?.url, policy),
           item = raw?.candidate;
         if (canonicalConnpassEventUrl(url) !== url)
-          throw new InputError('invalid Connpass event URL');
+          throw new InputError("invalid Connpass event URL");
         if (
           !item ||
-          typeof item !== 'object' ||
+          typeof item !== "object" ||
           item.requiresReview !== true ||
           !item.fields ||
-          typeof item.fields.name !== 'string' ||
+          typeof item.fields.name !== "string" ||
           !item.provenance ||
           item.provenance.url !== url
         )
-          throw new InputError('invalid source candidate');
+          throw new InputError("invalid source candidate");
         const resultJson = JSON.stringify({
           candidates: [item],
           ambiguous: false,
           requiresReview: true,
         });
-        if (resultJson.length > 24000) throw new InputError('candidate result too large');
+        if (resultJson.length > 24000)
+          throw new InputError("candidate result too large");
         rows.push({ id: crypto.randomUUID(), url, resultJson });
       }
       if (!rows.length) return { imported: 0 };
@@ -241,19 +252,19 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       const inserted = await q(
         d,
         [
-          'WITH incoming AS (',
+          "WITH incoming AS (",
           "SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.url') AS canonical_url,json_extract(value,'$.resultJson') AS result_json,CAST(key AS INTEGER) AS ordinal FROM json_each(?)",
-          '), unique_incoming AS (',
-          'SELECT id,canonical_url,result_json,ordinal FROM (SELECT id,canonical_url,result_json,ordinal,ROW_NUMBER() OVER (PARTITION BY canonical_url ORDER BY ordinal) AS duplicate_rank FROM incoming) WHERE duplicate_rank=1',
-          '), eligible AS (',
-          'SELECT id,canonical_url,result_json,ordinal FROM unique_incoming WHERE NOT EXISTS(SELECT 1 FROM discovery_candidates existing WHERE existing.canonical_url=unique_incoming.canonical_url)',
-          '), ranked AS (',
-          'SELECT id,canonical_url,result_json,ROW_NUMBER() OVER (ORDER BY ordinal) AS position FROM eligible',
-          '), capacity AS (',
-          'SELECT max(0,1000-count(*)) AS available FROM discovery_candidates',
-          ')',
+          "), unique_incoming AS (",
+          "SELECT id,canonical_url,result_json,ordinal FROM (SELECT id,canonical_url,result_json,ordinal,ROW_NUMBER() OVER (PARTITION BY canonical_url ORDER BY ordinal) AS duplicate_rank FROM incoming) WHERE duplicate_rank=1",
+          "), eligible AS (",
+          "SELECT id,canonical_url,result_json,ordinal FROM unique_incoming WHERE NOT EXISTS(SELECT 1 FROM discovery_candidates existing WHERE existing.canonical_url=unique_incoming.canonical_url)",
+          "), ranked AS (",
+          "SELECT id,canonical_url,result_json,ROW_NUMBER() OVER (ORDER BY ordinal) AS position FROM eligible",
+          "), capacity AS (",
+          "SELECT max(0,1000-count(*)) AS available FROM discovery_candidates",
+          ")",
           "INSERT INTO discovery_candidates(id,canonical_url,state,detected_at,updated_at,expires_at,available_at,result_json) SELECT ranked.id,ranked.canonical_url,'REVIEW',?,?,?,?,ranked.result_json FROM ranked CROSS JOIN capacity WHERE ranked.position<=capacity.available ON CONFLICT(canonical_url) DO NOTHING RETURNING id",
-        ].join(' '),
+        ].join(" "),
         payload,
         at,
         at,
@@ -267,25 +278,25 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         at = iso(now),
         retry = retryable && job.attempts < MAX_ATTEMPTS;
       const reason = [
-        'unavailable',
-        'no_event',
-        'ambiguous',
-        'invalid_source',
-        'attempt_limit',
-        'rate_limited',
-        'not_found',
-        'forbidden',
-        'unsupported',
-        'too_large',
-        'result_too_large',
+        "unavailable",
+        "no_event",
+        "ambiguous",
+        "invalid_source",
+        "attempt_limit",
+        "rate_limited",
+        "not_found",
+        "forbidden",
+        "unsupported",
+        "too_large",
+        "result_too_large",
       ].includes(code)
         ? code
-        : 'unavailable';
+        : "unavailable";
       return Boolean(
         await q(
           d,
           "UPDATE discovery_candidates SET state=?,error_code=?,available_at=?,lease_id=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND lease_id=? AND state='PROCESSING' AND lease_until>? AND expires_at>? RETURNING id",
-          retry ? 'DETECTED' : 'FAILED',
+          retry ? "DETECTED" : "FAILED",
           reason,
           iso(
             now +
@@ -305,7 +316,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
     },
     async review(limit = 20) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50)
-        throw new InputError('invalid limit');
+        throw new InputError("invalid limit");
       return (
         (
           await q(
@@ -322,37 +333,41 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
     async promote(id, version, input, ctx) {
       const count = await q(
         d,
-        'SELECT count(*) AS n FROM discovery_items WHERE candidate_id=? AND generation=?',
+        "SELECT count(*) AS n FROM discovery_items WHERE candidate_id=? AND generation=?",
         id,
         version,
       ).first();
-      if (count.n > 1) throw new InputError('select an individual event candidate');
+      if (count.n > 1)
+        throw new InputError("select an individual event candidate");
       return this.promoteItem(id, version, 0, input, ctx);
     },
     async promoteItem(id, version, itemIndex, input, ctx) {
       if (!Number.isSafeInteger(itemIndex) || itemIndex < 0 || itemIndex >= 10)
-        throw new InputError('invalid candidate item');
-      if (!enabled) throw new InputError('discovery disabled');
+        throw new InputError("invalid candidate item");
+      if (!enabled) throw new InputError("discovery disabled");
       if (!validActorId(ctx?.operationId) || !validActorId(ctx?.actorId))
-        throw new InputError('invalid reviewer context');
-      requireCapability(ctx, 'catalog:review');
+        throw new InputError("invalid reviewer context");
+      requireCapability(ctx, "catalog:review");
       const existing = await q(
         d,
-        'SELECT c.state,c.version,c.canonical_url,c.promoted_event_id,i.item_json,i.state AS item_state,e.slug FROM discovery_candidates c LEFT JOIN events e ON e.id=c.promoted_event_id LEFT JOIN discovery_items i ON i.candidate_id=c.id AND i.generation=c.version AND i.item_index=? WHERE c.id=?',
+        "SELECT c.state,c.version,c.canonical_url,c.promoted_event_id,i.item_json,i.state AS item_state,e.slug FROM discovery_candidates c LEFT JOIN events e ON e.id=c.promoted_event_id LEFT JOIN discovery_items i ON i.candidate_id=c.id AND i.generation=c.version AND i.item_index=? WHERE c.id=?",
         itemIndex,
         id,
       ).first();
       const e = validateEvent(input);
       const digest = Array.from(
         new Uint8Array(
-          await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(e))),
+          await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(JSON.stringify(e)),
+          ),
         ),
-        (x) => x.toString(16).padStart(2, '0'),
-      ).join('');
+        (x) => x.toString(16).padStart(2, "0"),
+      ).join("");
       const replay = async () => {
         const receipt = await q(
           d,
-          'SELECT p.candidate_id,p.candidate_version,p.item_index,p.actor_id,p.input_hash,e.slug FROM discovery_promotions p JOIN events e ON e.id=p.event_id WHERE p.operation_id=?',
+          "SELECT p.candidate_id,p.candidate_version,p.item_index,p.actor_id,p.input_hash,e.slug FROM discovery_promotions p JOIN events e ON e.id=p.event_id WHERE p.operation_id=?",
           ctx.operationId,
         ).first();
         if (!receipt) return null;
@@ -363,30 +378,35 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           receipt.actor_id !== ctx.actorId ||
           receipt.input_hash !== digest
         )
-          throw new InputError('操作IDが別の変換に使用されています');
+          throw new InputError("操作IDが別の変換に使用されています");
         return { slug: receipt.slug, replayed: true };
       };
       const prior = await replay();
       if (prior) return prior;
       if (
         !existing ||
-        existing.state !== 'REVIEW' ||
+        existing.state !== "REVIEW" ||
         existing.version !== version ||
-        existing.item_state !== 'REVIEW'
+        existing.item_state !== "REVIEW"
       )
-        throw new InputError('candidate is not current');
-      if (reviewCandidateUrl(e.url, policy) !== existing.canonical_url || !e.source_checked_at)
-        throw new InputError('reviewed official URL and confirmation time required');
+        throw new InputError("candidate is not current");
+      if (
+        reviewCandidateUrl(e.url, policy) !== existing.canonical_url ||
+        !e.source_checked_at
+      )
+        throw new InputError(
+          "reviewed official URL and confirmation time required",
+        );
       const at = iso(clock()),
         eventId = crypto.randomUUID(),
-        slug = 'event-' + eventId;
+        slug = "event-" + eventId;
       const guard =
         "id=? AND version=? AND state='REVIEW' AND expires_at>? AND EXISTS(SELECT 1 FROM discovery_items i WHERE i.candidate_id=discovery_candidates.id AND i.generation=discovery_candidates.version AND i.item_index=? AND i.state='REVIEW')";
       try {
         await d.batch([
           q(
             d,
-            'INSERT INTO events(id,slug,updated_at) SELECT ?,?,? FROM discovery_candidates WHERE ' +
+            "INSERT INTO events(id,slug,updated_at) SELECT ?,?,? FROM discovery_candidates WHERE " +
               guard,
             eventId,
             slug,
@@ -398,7 +418,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           ),
           q(
             d,
-            'INSERT INTO event_revisions(event_id,version,payload,identity_key,category,start_at,deadline_at,support_status,created_at,operation_id,actor_id) SELECT id,1,?,?,?,?,?,?,?,?,? FROM events WHERE id=?',
+            "INSERT INTO event_revisions(event_id,version,payload,identity_key,category,start_at,deadline_at,support_status,created_at,operation_id,actor_id) SELECT id,1,?,?,?,?,?,?,?,?,? FROM events WHERE id=?",
             JSON.stringify(e),
             identityKey(e),
             e.category,
@@ -412,7 +432,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           ),
           q(
             d,
-            'INSERT INTO discovery_promotions(operation_id,candidate_id,candidate_version,actor_id,input_hash,item_index,created_at,event_id) SELECT ?,?,?,?,?,?,?,id FROM events WHERE id=?',
+            "INSERT INTO discovery_promotions(operation_id,candidate_id,candidate_version,actor_id,input_hash,item_index,created_at,event_id) SELECT ?,?,?,?,?,?,?,id FROM events WHERE id=?",
             ctx.operationId,
             id,
             version,
@@ -424,11 +444,11 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           ),
           q(
             d,
-            'INSERT INTO revision_evidence(event_id,version,source_url,checked_at,method,extraction_json) SELECT id,1,?,?,?,? FROM events WHERE id=?',
+            "INSERT INTO revision_evidence(event_id,version,source_url,checked_at,method,extraction_json) SELECT id,1,?,?,?,? FROM events WHERE id=?",
             existing.canonical_url,
             e.source_checked_at,
-            'reviewed-discovery',
-            existing.item_json ?? '{}',
+            "reviewed-discovery",
+            existing.item_json ?? "{}",
             eventId,
           ),
           q(
@@ -446,11 +466,13 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         const saved = await replay();
         if (saved) return saved;
         if (/identity conflict|UNIQUE constraint failed/i.test(String(err)))
-          throw new InputError('existing event or operation conflict; review manually');
+          throw new InputError(
+            "existing event or operation conflict; review manually",
+          );
         throw err;
       }
       const saved = await replay();
-      if (!saved) throw new InputError('candidate changed or expired');
+      if (!saved) throw new InputError("candidate changed or expired");
       return { ...saved, replayed: false };
     },
     async rejectItem(id, version, itemIndex) {
@@ -486,9 +508,12 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       ]);
       return (result[0]?.meta?.changes ?? 0) > 0;
     },
-    async reserveProviderRequest(provider, { intervalMs = 60 * 60 * 1000, dailyLimit = 24 } = {}) {
+    async reserveProviderRequest(
+      provider,
+      { intervalMs = 60 * 60 * 1000, dailyLimit = 24 } = {},
+    ) {
       if (
-        typeof provider !== 'string' ||
+        typeof provider !== "string" ||
         !/^[a-z][a-z0-9-]{0,31}$/.test(provider) ||
         !Number.isSafeInteger(intervalMs) ||
         intervalMs < 1000 ||
@@ -496,13 +521,13 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         dailyLimit < 1 ||
         dailyLimit > 100
       )
-        throw new InputError('invalid provider quota');
+        throw new InputError("invalid provider quota");
       const now = clock(),
         at = iso(now),
         day = at.slice(0, 10);
       const reserved = await q(
         d,
-        'INSERT INTO discovery_provider_limits(provider,next_at,day,requests) VALUES(?,?,?,1) ON CONFLICT(provider) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_provider_limits.day=excluded.day THEN discovery_provider_limits.requests+1 ELSE 1 END WHERE discovery_provider_limits.next_at<=? AND (discovery_provider_limits.day<>excluded.day OR discovery_provider_limits.requests<?) RETURNING provider,next_at,day,requests',
+        "INSERT INTO discovery_provider_limits(provider,next_at,day,requests) VALUES(?,?,?,1) ON CONFLICT(provider) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_provider_limits.day=excluded.day THEN discovery_provider_limits.requests+1 ELSE 1 END WHERE discovery_provider_limits.next_at<=? AND (discovery_provider_limits.day<>excluded.day OR discovery_provider_limits.requests<?) RETURNING provider,next_at,day,requests",
         provider,
         iso(now + intervalMs),
         day,
@@ -510,11 +535,15 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         dailyLimit,
       ).first();
       if (reserved)
-        return { reserved: true, nextAt: reserved.next_at, requests: reserved.requests };
+        return {
+          reserved: true,
+          nextAt: reserved.next_at,
+          requests: reserved.requests,
+        };
 
       const row = await q(
         d,
-        'SELECT next_at,day,requests FROM discovery_provider_limits WHERE provider=?',
+        "SELECT next_at,day,requests FROM discovery_provider_limits WHERE provider=?",
         provider,
       ).first();
       const daily = !!row && row.day === day && row.requests >= dailyLimit;
@@ -527,7 +556,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       ).toISOString();
       return {
         reserved: false,
-        reason: daily ? 'daily_limit' : 'interval',
+        reason: daily ? "daily_limit" : "interval",
         nextAt: daily ? tomorrow : (row?.next_at ?? iso(now + intervalMs)),
       };
     },
@@ -535,7 +564,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       if (!Number.isFinite(delay) || delay <= 0) return;
       await q(
         d,
-        'UPDATE discovery_provider_limits SET next_at=max(next_at,?) WHERE provider=?',
+        "UPDATE discovery_provider_limits SET next_at=max(next_at,?) WHERE provider=?",
         iso(clock() + Math.min(delay, 86400000)),
         provider,
       ).run();
@@ -547,7 +576,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         day = at.slice(0, 10);
       const reserved = await q(
         d,
-        'INSERT INTO discovery_host_limits(origin,next_at,day,requests) VALUES(?,?,?,1) ON CONFLICT(origin) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_host_limits.day=excluded.day THEN discovery_host_limits.requests+1 ELSE 1 END WHERE discovery_host_limits.next_at<=? AND (discovery_host_limits.day<>excluded.day OR discovery_host_limits.requests<24) RETURNING origin',
+        "INSERT INTO discovery_host_limits(origin,next_at,day,requests) VALUES(?,?,?,1) ON CONFLICT(origin) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_host_limits.day=excluded.day THEN discovery_host_limits.requests+1 ELSE 1 END WHERE discovery_host_limits.next_at<=? AND (discovery_host_limits.day<>excluded.day OR discovery_host_limits.requests<24) RETURNING origin",
         origin,
         iso(now + 60000),
         day,
@@ -556,12 +585,15 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       if (reserved) return true;
       const row = await q(
         d,
-        'SELECT next_at,day,requests FROM discovery_host_limits WHERE origin=?',
+        "SELECT next_at,day,requests FROM discovery_host_limits WHERE origin=?",
         origin,
       ).first();
       const available =
         row.day === day && row.requests >= 24
-          ? Math.max(Date.parse(row.next_at), Date.parse(day + 'T00:00:00Z') + 86400000)
+          ? Math.max(
+              Date.parse(row.next_at),
+              Date.parse(day + "T00:00:00Z") + 86400000,
+            )
           : Date.parse(row.next_at);
       await q(
         d,
@@ -580,29 +612,34 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       if (!Number.isFinite(delay) || delay <= 0) return;
       await q(
         d,
-        'UPDATE discovery_host_limits SET next_at=max(next_at,?) WHERE origin=?',
+        "UPDATE discovery_host_limits SET next_at=max(next_at,?) WHERE origin=?",
         iso(clock() + Math.min(delay, 86400000)),
         new URL(job.canonical_url).origin,
       ).run();
     },
     async purgeExpired() {
-      await q(d, 'DELETE FROM revision_reviews WHERE expires_at<=?', iso(clock())).run();
       await q(
         d,
-        'DELETE FROM discovery_promotions WHERE operation_id IN (SELECT operation_id FROM discovery_promotions WHERE created_at<? ORDER BY created_at LIMIT 100)',
+        "DELETE FROM revision_reviews WHERE expires_at<=?",
+        iso(clock()),
+      ).run();
+      await q(
+        d,
+        "DELETE FROM discovery_promotions WHERE operation_id IN (SELECT operation_id FROM discovery_promotions WHERE created_at<? ORDER BY created_at LIMIT 100)",
         iso(clock() - 30 * 86400000),
       ).run();
       await q(
         d,
-        'DELETE FROM discovery_host_limits WHERE next_at<?',
+        "DELETE FROM discovery_host_limits WHERE next_at<?",
         iso(clock() - 7 * 86400000),
       ).run();
       const result = await q(
         d,
-        'DELETE FROM discovery_candidates WHERE id IN (SELECT id FROM discovery_candidates WHERE expires_at<=? ORDER BY expires_at LIMIT 100)',
+        "DELETE FROM discovery_candidates WHERE id IN (SELECT id FROM discovery_candidates WHERE expires_at<=? ORDER BY expires_at LIMIT 100)",
         iso(clock()),
       ).run();
       return result.meta?.changes ?? 0;
     },
   };
 }
+
