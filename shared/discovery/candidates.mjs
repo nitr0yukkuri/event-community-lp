@@ -187,7 +187,12 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         if (!url) continue;
         const parts = new URL(url).pathname.split('/');
         const id = parts.length === 4 && parts[1] === 'event' && parts[3] === '' ? parts[2] : null;
-        if (!id || id.length > 16 || [...id].some((char) => char < '0' || char > '9') || seen.has(id))
+        if (
+          !id ||
+          id.length > 16 ||
+          [...id].some((char) => char < '0' || char > '9') ||
+          seen.has(id)
+        )
           continue;
         seen.add(id);
         ids.push(id);
