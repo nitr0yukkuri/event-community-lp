@@ -140,7 +140,10 @@ test('disabled or unscoped scheduled poll sends no request', async () => {
     importReviewCandidates: async () => assert.fail('unscoped poll must not import'),
     deferProviderRequest: async () => assert.fail('unscoped poll must not defer'),
   };
-  assert.equal((await pollConnpass(service, { CONNPASS_API_ENABLED: 'false' })).status, 'disabled');
+  assert.equal(
+    (await pollConnpass(service, { CONNPASS_API_ENABLED: 'false' })).status,
+    'disabled',
+  );
   assert.equal(
     (
       await pollConnpass(service, {
