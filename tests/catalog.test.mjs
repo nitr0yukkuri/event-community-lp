@@ -2651,13 +2651,10 @@ test('LLM-assisted natural search discloses what is sent and keeps conditions ru
   }
 });
 
-
 test('Connpass imports are private review items with a shared daily provider quota', async () => {
   const { db, sqlite } = database({ syntheticShared: false });
   try {
-    const policy = JSON.stringify([
-      { origin: 'https://connpass.com', pathPrefix: '/event' },
-    ]);
+    const policy = JSON.stringify([{ origin: 'https://connpass.com', pathPrefix: '/event' }]);
     let now = Date.UTC(2026, 11, 23);
     const service = discovery(db, { policy, enabled: true, clock: () => now });
     const url = 'https://go-meetup.connpass.com/event/123/';
