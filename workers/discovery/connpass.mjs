@@ -93,15 +93,16 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     response = await fetchConnpassEvents({ apiKey, keyword, eventIds, request });
   } catch (error) {
     const code = error instanceof ConnpassApiError ? error.code : 'unavailable';
-    if (
-      ['rate_limited', 'unauthorized', 'request_rejected', 'invalid_response', 'response_too_large'].includes(
-        code,
-      )
-    )
-      await service.deferProviderRequest(
-        'connpass',
-        Math.max(RETRY_PAUSE, error?.retryAfterMs ?? 0),
-      );
+    const longPause = [
+      'rate_limited',
+      'unauthorized',
+      'request_rejected',
+      'invalid_response',
+      'response_too_large',
+    ].includes(code);
+    const retryAfterMs = Math.max(0, Number(error?.retryAfterMs) || 0);
+    const deferMs = Math.max(retryAfterMs, longPause ? RETRY_PAUSE : 0);
+    if (deferMs > 0) await service.deferProviderRequest('connpass', deferMs);
     return { status: code };
   }
 
