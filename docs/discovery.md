@@ -45,12 +45,11 @@ Editor Worker は独立 origin、専用 token、明示的な actor ID と rate l
 
 Cloudflare Queues は耐久処理の候補だが、受信 Worker に届く前の投稿を自動的に復元するものではない。公式の[料金](https://developers.cloudflare.com/queues/platform/pricing/)では Workers Free に1日10,000操作、保存期間24時間が含まれ、通常1メッセージにつき書込・読取・削除の各操作、再試行にも追加操作が必要。既定は[少なくとも1回の配送](https://developers.cloudflare.com/queues/reference/delivery-guarantees/)であり、重複を前提とする。期限切れや送信前の欠落は別途対処が必要。アカウント全体の利用量、保持する識別子、再送・DLQ・停止手順、許諾を確認するまで追加・有効化しない。無料枠内に収まると未測定のまま断定しない。
 
-
 ## Connpass API 定期取得 (2026-12-23)
 
 2026-12-21の運営返信は、申請したイベント共有鯖の情報サイト用途（サーバー定期取得、事前保存、運営者が公式情報を確認・承認したイベントのみ掲載）を承知したと明記している。利用者の検索・入力・ボタンに応じたAPI呼び出しは対象外で、利用者または取得対象の拡大は事前相談が必要。APIキー受取リンクやキーの値はこの文書・Issue・リポジトリへ保存しない。
 
-実装は workers/discovery のCronからのみイベント検索を実行する。CONNPASS_KEYWORD または CONNPASS_EVENT_IDS の一方が空でない場合に限り実行し、両方空なら何も取得しない。結果は各イベントURLをcanonical URLとする REVIEW 候補としてD1に保存する。イベントURLは connpass.com または公式グループサブドメイン上の `/event/{id}` のみに限定し、編集画面でも同じURLを保持する。この例外はAPI由来の非公開候補取込・承認にだけ適用し、Discord共有受付や汎用取得の SOURCE_RULES は広げない。既存のprivate Editor Worker/CLI/UIの candidates → promote workflowで確認でき、promotionも未公開のREVIEW版を作るだけである。項目別の公式確認と別の承認を通過するまで公開されない。
+実装は workers/discovery のCronからのみイベント検索を実行する。実行には `DISCOVERY_ENABLED=true` と `CONNPASS_API_ENABLED=true` の両方が必要。CONNPASS_KEYWORD または CONNPASS_EVENT_IDS の一方が空でない場合に限り実行し、両方空なら何も取得しない。結果は各イベントURLをcanonical URLとする REVIEW 候補としてD1に保存する。イベントURLは connpass.com または公式グループサブドメイン上の `/event/{id}` のみに限定し、編集画面でも同じURLを保持する。この例外はAPI由来の非公開候補取込・承認にだけ適用し、Discord共有受付や汎用取得の SOURCE_RULES は広げない。既存のprivate Editor Worker/CLI/UIの candidates → promote workflowで確認でき、promotionも未公開のREVIEW版を作るだけである。項目別の公式確認と別の承認を通過するまで公開されない。
 
 フリープランの公式ガイドは、2026-11-04以降、12秒に1回・1日100回を上限とし、エラー後に連続再試行しないよう案内する。実装は同じD1で1時間に1回、UTC日あたり24回に制限する。1回で最大100件を要求し、残件がある場合も自動ページングしない。results_available が返却件数を超える場合、または上限100件に達した場合は、ログ上の状態を partial とし、対象を絞る。stagingとproductionの別D1やD1外の同じAPIキー利用とはクォータを共有できないため、同一キーのCron Workerは1環境だけ有効にする。
 
