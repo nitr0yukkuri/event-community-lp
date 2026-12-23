@@ -12,12 +12,15 @@ export async function tick(env, request = fetch, { connpassDue = true } = {}) {
   await service.purgeExpired();
   if (!discoveryEnabled && !connpassEnabled) return { status: 'disabled' };
 
-  const connpass = connpassEnabled
-    ? connpassDue
-      ? await pollConnpass(service, env, { request })
-      : { status: 'not_due' }
-    : { status: 'disabled' };
-  const outcomes = [`connpass_${connpass.status}`];
+  const outcomes = [];
+  if (connpassEnabled) {
+    const status = connpassDue
+      ? (await pollConnpass(service, env, { request })).status
+      : 'not_due';
+    outcomes.push(`connpass_${status}`);
+  } else {
+    outcomes.push('connpass_disabled');
+  }
   if (!discoveryEnabled) return { status: outcomes.join(',') };
   for (let i = 0; i < 3; i++) {
     const result = await processOne(service, { policy: env.SOURCE_RULES, request });
