@@ -58,7 +58,7 @@
 
 **本番公開の前提:** Cloudflare設定、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。カタログ・自然言語検索・インデックス登録・共有受信は無効が既定です。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
 
-Connpass APIのサーバー側定期取得アダプターを追加しました。既定は無効で、キーと対象検索条件は空です。取得結果は専用Editorの確認待ち候補に保存し、自動公開しません。利用上限と有効化条件は[Discovery設計](docs/discovery.md#connpass-api-定期取得-2026-12-23)を参照してください。
+Connpass APIはサーバー側cronだけで使い、既存のcommunity_shared_urlsにあるイベントIDだけを取得します。共有Connpass URLがない間はAPIリクエストを送りません。結果は専用Editorの確認待ち候補として保存し、自動公開しません。上限とstaging構成は[Discovery設計](docs/discovery.md#connpass-api-定期取得-2026-12-23)を参照してください。
 
 ## Architecture
 

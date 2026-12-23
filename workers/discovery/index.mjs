@@ -2,13 +2,19 @@ import { discovery } from '../../shared/discovery/candidates.mjs';
 import { processOne } from '../../shared/discovery/extract.mjs';
 import { pollConnpass } from './connpass.mjs';
 export async function tick(env, request = fetch) {
-  const enabled = env.DISCOVERY_ENABLED === 'true';
+  const discoveryEnabled = env.DISCOVERY_ENABLED === 'true';
+  const connpassEnabled = env.CONNPASS_API_ENABLED === 'true';
   if (!env.EVENTS_DB) return { status: 'unconfigured' };
-  const service = discovery(env.EVENTS_DB, { enabled, policy: env.SOURCE_RULES });
+  const service = discovery(env.EVENTS_DB, {
+    enabled: discoveryEnabled || connpassEnabled,
+    policy: env.SOURCE_RULES,
+  });
   await service.purgeExpired();
-  if (!enabled) return { status: 'disabled' };
+  if (!discoveryEnabled && !connpassEnabled) return { status: 'disabled' };
+
   const connpass = await pollConnpass(service, env, { request });
   const outcomes = [`connpass_${connpass.status}`];
+  if (!discoveryEnabled) return { status: outcomes.join(',') };
   for (let i = 0; i < 3; i++) {
     const result = await processOne(service, { policy: env.SOURCE_RULES, request });
     outcomes.push(result.status);
