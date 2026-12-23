@@ -25,12 +25,6 @@ jobs:
           node-version-file: '.nvmrc'
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
-      - name: Print exact formatting diff (temporary)
-        run: |
-          for file in shared/discovery/candidates.mjs shared/sources/connpass-api.mjs tests/catalog.test.mjs tests/connpass-api.test.mjs; do
-            echo "--- $file"
-            diff -u "$file" <(npx prettier "$file") || true
-          done
       - run: npm run format:check
       - run: npm test
       - run: npm run classify:report
