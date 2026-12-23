@@ -7,9 +7,7 @@ preview_urls = false
 [vars]
 DISCOVERY_ENABLED = "false"
 SOURCE_RULES = "[]"
-CONNPASS_API_ENABLED = "false"
-CONNPASS_KEYWORD = ""
-CONNPASS_EVENT_IDS = ""
+CONNPASS_API_ENABLED = "true"
 
 [triggers]
 crons = ["*/10 * * * *"]
