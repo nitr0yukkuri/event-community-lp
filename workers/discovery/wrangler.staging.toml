@@ -1,0 +1,21 @@
+name = "event-community-discovery-staging"
+main = "index.mjs"
+compatibility_date = "2026-12-09"
+workers_dev = false
+preview_urls = false
+
+[vars]
+DISCOVERY_ENABLED = "false"
+SOURCE_RULES = "[]"
+CONNPASS_API_ENABLED = "false"
+CONNPASS_KEYWORD = ""
+CONNPASS_EVENT_IDS = ""
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[[d1_databases]]
+binding = "EVENTS_DB"
+database_name = "event-community-catalog-staging"
+database_id = "91c946ed-a3c3-414a-b682-9899d4a70f39"
+migrations_dir = "../../migrations"
