@@ -93,12 +93,22 @@ function toCandidate(event, checkedAt) {
 export async function pollConnpass(service, env, { request = fetch, clock = Date.now } = {}) {
   if (env.CONNPASS_API_ENABLED !== 'true') return { status: 'disabled' };
   const apiKey = typeof env.CONNPASS_API_KEY === 'string' ? env.CONNPASS_API_KEY.trim() : '';
-  const keyword = typeof env.CONNPASS_KEYWORD === 'string' ? env.CONNPASS_KEYWORD.trim() : '';
-  const eventIds = typeof env.CONNPASS_EVENT_IDS === 'string' ? env.CONNPASS_EVENT_IDS.trim() : '';
-  if (!apiKey || (!keyword && !eventIds)) return { status: 'unconfigured' };
+  if (!apiKey) return { status: 'unconfigured' };
+
+  let sharedEventIds;
+  try {
+    sharedEventIds = await service.sharedConnpassEventIds();
+  } catch {
+    return { status: 'target_lookup_failed' };
+  }
+  if (!Array.isArray(sharedEventIds)) return { status: 'target_lookup_failed' };
+  const eventIds = [...new Set(sharedEventIds.filter((id) => /^\\d{1,16}$/.test(id)))]
+    .slice(0, 100)
+    .join(',');
+  if (!eventIds) return { status: 'no_shared_urls' };
 
   try {
-    connpassSearchUrl({ keyword, eventIds });
+    connpassSearchUrl({ eventIds });
   } catch (error) {
     return { status: error instanceof ConnpassApiError ? error.code : 'invalid_target' };
   }
@@ -111,7 +121,7 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
 
   let response;
   try {
-    response = await fetchConnpassEvents({ apiKey, keyword, eventIds, request });
+    response = await fetchConnpassEvents({ apiKey, eventIds, request });
   } catch (error) {
     const code = error instanceof ConnpassApiError ? error.code : 'unavailable';
     const longPause = [
@@ -127,8 +137,17 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     return { status: code };
   }
 
+  const requestedIds = new Set(eventIds.split(','));
   const checkedAt = new Date(clock()).toISOString();
-  const items = response.events.map((event) => toCandidate(event, checkedAt)).filter(Boolean);
+  const items = response.events
+    .filter((event) => {
+      const url = eventUrl(event.event_url);
+      if (!url) return false;
+      const id = new URL(url).pathname.split('/')[2];
+      return requestedIds.has(id);
+    })
+    .map((event) => toCandidate(event, checkedAt))
+    .filter(Boolean);
   let saved;
   try {
     saved = await service.importReviewCandidates(items);
