@@ -2,6 +2,14 @@ const ENDPOINT = 'https://connpass.com/api/v2/events/';
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_EVENTS = 100;
 
+export class ConnpassApiError extends Error {
+  constructor(code, { retryAfterMs = 0 } = {}) {
+    super(code);
+    this.code = code;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
 export function canonicalConnpassEventUrl(value) {
   let url;
   try {
@@ -23,14 +31,6 @@ export function canonicalConnpassEventUrl(value) {
     throw new ConnpassApiError('invalid_event_url');
   if (!url.pathname.endsWith('/')) url.pathname += '/';
   return url.href;
-}
-
-export class ConnpassApiError extends Error {
-  constructor(code, { retryAfterMs = 0 } = {}) {
-    super(code);
-    this.code = code;
-    this.retryAfterMs = retryAfterMs;
-  }
 }
 
 function boundedIds(raw) {
