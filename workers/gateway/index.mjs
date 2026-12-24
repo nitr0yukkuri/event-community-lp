@@ -25,6 +25,7 @@ export class DiscordGateway {
     this.env = env;
     this.socket = null;
     this.connectionInProgress = false;
+    this.connectionGeneration = 0;
     this.sessionId = null;
     this.sequence = null;
     this.resumeGatewayUrl = null;
@@ -64,6 +65,8 @@ export class DiscordGateway {
   }
 
   restart() {
+    this.connectionGeneration += 1;
+    this.connectionInProgress = false;
     this.fatal = false;
     this.clearReconnectTimer();
     this.clearHeartbeatTimer();
@@ -119,21 +122,24 @@ export class DiscordGateway {
     if (this.fatal || this.connectionInProgress || this.reconnectTimer || this.isSocketActive())
       return;
     this.clearHeartbeatTimer();
+    this.connectionGeneration += 1;
+    const generation = this.connectionGeneration;
     this.connectionInProgress = true;
     this.state = 'connecting';
 
     const resuming = this.resumeNextConnection && Boolean(this.sessionId && this.resumeGatewayUrl);
     this.resumeNextConnection = false;
-    void this.openSocket(resuming);
+    void this.openSocket(resuming, generation);
   }
 
-  async openSocket(resuming) {
+  async openSocket(resuming, generation) {
     try {
       let baseUrl = this.resumeGatewayUrl;
       if (!resuming) {
         const response = await fetch(gatewayBotEndpoint, {
           headers: { Authorization: `Bot ${this.env.DISCORD_BOT_TOKEN}` },
         });
+        if (generation !== this.connectionGeneration) return;
         if (response.status === 401 || response.status === 403) {
           this.fatal = true;
           this.state = 'fatal';
@@ -163,6 +169,7 @@ export class DiscordGateway {
           return;
         }
         const gateway = await response.json();
+        if (generation !== this.connectionGeneration) return;
         if (typeof gateway.url !== 'string') throw new Error('Gateway URL missing');
         const remainingIdentifies = gateway.session_start_limit?.remaining;
         if (Number.isFinite(remainingIdentifies) && remainingIdentifies <= 0) {
@@ -178,6 +185,7 @@ export class DiscordGateway {
         baseUrl = gateway.url;
       }
 
+      if (generation !== this.connectionGeneration || this.fatal) return;
       const url = new URL(baseUrl);
       url.searchParams.set('v', '10');
       url.searchParams.set('encoding', 'json');
@@ -213,11 +221,13 @@ export class DiscordGateway {
         if (this.socket === socket) this.handleClose(socket, event);
       });
     } catch {
-      this.state = 'disconnected';
-      this.log('connect_failed');
-      this.scheduleReconnect(Boolean(this.sessionId && this.resumeGatewayUrl));
+      if (generation === this.connectionGeneration && !this.fatal) {
+        this.state = 'disconnected';
+        this.log('connect_failed');
+        this.scheduleReconnect(Boolean(this.sessionId && this.resumeGatewayUrl));
+      }
     } finally {
-      this.connectionInProgress = false;
+      if (generation === this.connectionGeneration) this.connectionInProgress = false;
     }
   }
 
