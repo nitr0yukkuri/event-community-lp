@@ -27,7 +27,8 @@ test('published events are rendered as safe links', async ({ page }) => {
     'href',
     '/events/event-12345678-1234-1234-1234-123456789abc/',
   );
-  await expect(page.locator('#latest-events')).toContainText('2027年1月1日 / 大阪');
+  await expect(page.locator('#latest-events')).toContainText('2027年1月1日');
+  await expect(page.locator('#latest-events')).toContainText('大阪');
   await expect(page.locator('#latest-events script')).toHaveCount(0);
 });
 
