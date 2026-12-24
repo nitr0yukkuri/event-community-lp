@@ -2905,6 +2905,33 @@ test('Connpass retry state excludes failed IDs until due and clears after succes
       .get('123');
     assert.equal(retryState.state, 'REVIEW');
     assert.equal(retryState.retry_at, null);
+
+    const url789 = 'https://go-meetup.connpass.com/event/789/';
+    sqlite
+      .prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)')
+      .run(url789, new Date(now).toISOString());
+    const detectedId = crypto.randomUUID();
+    sqlite
+      .prepare(
+        "INSERT INTO discovery_candidates(id,canonical_url,state,detected_at,updated_at,expires_at,available_at) VALUES(?,?,'DETECTED',?,?,?,?)",
+      )
+      .run(
+        detectedId,
+        url789,
+        new Date(now).toISOString(),
+        new Date(now).toISOString(),
+        new Date(now + 86400000).toISOString(),
+        new Date(now).toISOString(),
+      );
+    sqlite
+      .prepare("UPDATE discovery_candidates SET state='REVIEW',updated_at=? WHERE id=?")
+      .run(new Date(now).toISOString(), detectedId);
+    assert.equal(await service.markConnpassRetry(['789']), 0);
+    const transitioned = sqlite
+      .prepare('SELECT state FROM connpass_import_state WHERE event_id=?')
+      .get('789');
+    assert.equal(transitioned.state, 'REVIEW');
+    assert.deepEqual(await service.sharedConnpassEventIds(), ['456']);
   } finally {
     sqlite.close();
   }
