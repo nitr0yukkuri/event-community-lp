@@ -80,7 +80,23 @@ try {
     }
 
     $headers = @{ Authorization = "Bearer $controlToken" }
-    $null = Invoke-RestMethod -Method Post -Uri $startUrl -Headers $headers -TimeoutSec 10
+    $startAccepted = $false
+    for ($attempt = 0; $attempt -lt 10; $attempt += 1) {
+        try {
+            $null = Invoke-RestMethod -Method Post -Uri $startUrl -Headers $headers -TimeoutSec 10
+            $startAccepted = $true
+            break
+        } catch {
+            if ($attempt -eq 9) {
+                throw
+            }
+            Start-Sleep -Seconds 1
+        }
+    }
+    if (-not $startAccepted) {
+        throw 'Gateway start request was not accepted.'
+    }
+
     $online = $false
     for ($attempt = 0; $attempt -lt 30; $attempt += 1) {
         $response = Invoke-RestMethod -Method Get -Uri $statusUrl -Headers $headers -TimeoutSec 10
