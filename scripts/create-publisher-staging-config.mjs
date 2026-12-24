@@ -51,8 +51,6 @@ SCHOLARSHIP_CHECK_ENABLED = "false"
 SOURCE_RULES = "[]"
 AUDIT_RETENTION_DAYS = ""
 
-[triggers]
-crons = ["15 */6 * * *"]
 
 [[d1_databases]]
 binding = "EVENTS_DB"
