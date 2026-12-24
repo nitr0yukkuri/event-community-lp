@@ -19,7 +19,7 @@ if ($UseStoredToken) {
     if (-not (Test-Path -LiteralPath $tokenPath -PathType Leaf)) {
         throw "Encrypted token not found: $tokenPath"
     }
-    $encryptedToken = Get-Content -LiteralPath $tokenPath -Raw
+    $encryptedToken = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
     $secureToken = ConvertTo-SecureString -String $encryptedToken
 } else {
     $secureToken = Read-Host 'Discord Bot Token (input is hidden)' -AsSecureString
