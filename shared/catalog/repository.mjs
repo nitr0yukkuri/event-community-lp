@@ -118,10 +118,7 @@ export function catalog(db, { communityOnly = false } = {}) {
           id = crypto.randomUUID(),
           slug = 'event-' + id,
           at = time();
-        await d.batch([
-          insertEvent(d, id, slug, at),
-          insertRevision(d, id, 1, e, at, ctx),
-        ]);
+        await d.batch([insertEvent(d, id, slug, at), insertRevision(d, id, 1, e, at, ctx)]);
         return { slug, version: 1, action: 'add' };
       });
     },
