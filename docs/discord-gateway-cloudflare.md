@@ -26,7 +26,7 @@ The setup script asks for the existing Discord token only if the DPAPI token fil
 
 ## Recovery and logs
 
-Run the setup script again to rotate the control token, update the Discord token secret, and restart/check the connection. If the bot is not reported online, inspect logs with:
+Run the setup script again to rotate the control token, update the Discord token secret, and restart the Gateway session. The authenticated `/start` call clears a fatal state and opens a fresh session, so use it after correcting a token or Discord configuration. If the bot is not reported online, inspect logs with:
 
 ```powershell
 npx wrangler tail --config workers/gateway/wrangler.jsonc
