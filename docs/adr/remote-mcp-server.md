@@ -11,7 +11,7 @@ The repository already has a shared search contract and an approved D1 projectio
 
 ## Decision
 
-Run MCP in a separate Cloudflare Worker. Use the pinned official TypeScript SDK and stateless JSON HTTP handling. Reuse the shared search contract and approved public projection.
+Run MCP in a separate Cloudflare Worker. Use the pinned official TypeScript SDK 2.5.0 with Streamable HTTP JSON responses, stateless handling, and the shared search contract and approved public projection. The server reports package version 1.2.0; the SDK handler's per-request mode is dated 2026-07-28. The protocol path is implemented, but remote client interoperability is not verified.
 
 Expose only three read-only tools:
 
@@ -21,7 +21,7 @@ Expose only three read-only tools:
 
 Validate the input at both the MCP schema and domain-contract layers. Project only allowlisted public fields. Do not expose raw event descriptions, internal evidence, actor data, candidate records, SQL, arbitrary URL fetches, writes, or server-side LLM calls.
 
-Keep the endpoint disabled by default. Release requires explicit approval flags, the configured HTTPS origin, catalog/indexability gates, both rate-limit bindings, and a configured invitation. Reject alternate hosts and unapproved browser origins. Native clients may omit `Origin`; no browser CORS access is provided.
+Keep the production endpoint disabled by default. When enabled, it has no OAuth, API key, or other client authentication and is therefore a public anonymous read service. Release requires explicit approval flags, the configured HTTPS origin, catalog/indexability gates, both rate-limit bindings, and a configured invitation. Reject alternate hosts and unapproved browser origins. Native clients may omit `Origin`; the browser `Origin` allowlist is not authentication, and no browser CORS access is provided. The staging config currently contains true enable flags and must be treated as publicly callable if deployed.
 
 Each tool call reserves one permit in a globally named SQLite Durable Object before D1 work. This limits daily tool calls; it is not a dollar, ingress, or D1-rows-read cap. Cloudflare location-local rate limits provide a separate approximate request control.
 
@@ -41,4 +41,4 @@ The endpoint remains unsuitable for a production release until a real staging de
 
 ## Implementation references
 
-See [MCP protocol contract and deployment runbook](../mcp.md) for current schemas, request limits, staging configuration, failure behavior, and release checks. See [architecture overview](../architecture.md) for Worker and D1 boundaries.
+See [MCP protocol contract and deployment runbook](../mcp.md) for the canonical tool schemas in `shared/mcp/contract.mjs`, request limits, staging exposure, failure behavior, and release checks. No MCP deploy workflow or real-client staging evidence exists yet. See [architecture overview](../architecture.md) for Worker and D1 boundaries.
