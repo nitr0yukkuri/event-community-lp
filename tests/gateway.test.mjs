@@ -152,7 +152,6 @@ test('Gateway identifies without privileged intents and recovers after an explic
   for (const pendingSocket of requests) pendingSocket.readyState = MockWebSocket.CLOSED;
 });
 
-
 test('Gateway restart discards an in-flight discovery response from the prior connection', async (t) => {
   const originalFetch = globalThis.fetch;
   const originalWebSocket = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket');
