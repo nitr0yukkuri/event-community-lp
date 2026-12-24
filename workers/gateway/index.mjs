@@ -58,8 +58,28 @@ export class DiscordGateway {
     if ((await this.ctx.storage.getAlarm()) === null) {
       await this.ctx.storage.setAlarm(Date.now() + startAlarmDelay);
     }
+    if (isEnsure) this.restart();
     if (!this.fatal && !this.isSocketActive()) this.connect();
     return Response.json({ state: this.state }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  restart() {
+    this.fatal = false;
+    this.clearReconnectTimer();
+    this.clearHeartbeatTimer();
+    this.clearConnectionTimer();
+    this.clearSession();
+    this.reconnectAttempt = 0;
+    this.state = 'idle';
+    const socket = this.socket;
+    this.socket = null;
+    if (socket && socket.readyState !== WebSocket.CLOSED) {
+      try {
+        socket.close(1000, 'Gateway restart requested');
+      } catch {
+        this.log('restart_socket_close_failed');
+      }
+    }
   }
 
   async alarm() {
