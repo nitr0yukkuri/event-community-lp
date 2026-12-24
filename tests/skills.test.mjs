@@ -56,7 +56,10 @@ test('official SDK loads exactly four bundled skills with source-identical refer
 test('all portable skills meet Agent Skills metadata and reference requirements', () => {
   const readme = readFileSync(new URL('README.md', root), 'utf8');
   const skillDirs = readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(new URL(entry.name + '/SKILL.md', root)))
+    .filter(
+      (entry) =>
+        entry.isDirectory() && existsSync(new URL(entry.name + '/SKILL.md', root)),
+    )
     .map((entry) => entry.name);
 
   assert.ok(skillDirs.length > 0, 'expected at least one portable skill');
@@ -79,7 +82,11 @@ test('all portable skills meet Agent Skills metadata and reference requirements'
     );
     assert.ok(localReferences.length > 0, dirName + ' should declare any local reference files');
     for (const reference of localReferences) {
-      assert.equal(reference.split('/').length, 2, 'references should stay one level below the skill root');
+      assert.equal(
+        reference.split('/').length,
+        2,
+        'references should stay one level below the skill root',
+      );
       assert.ok(existsSync(new URL(dirName + '/' + reference, root)), dirName + '/' + reference);
     }
     assert.ok(
