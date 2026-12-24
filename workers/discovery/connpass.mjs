@@ -32,7 +32,7 @@ function fieldSource(url, field) {
 }
 
 function toCandidate(event, checkedAt) {
-  const url = eventUrl(event.event_url);
+  const url = eventUrl(event.url);
   const name = bounded(event.title, 300);
   if (!url || !name) return null;
 
@@ -42,7 +42,7 @@ function toCandidate(event, checkedAt) {
   const place = bounded(event.place, 300);
   const address = bounded(event.address, 300);
   const venue = place ?? address;
-  const organizer = bounded(event.series?.title, 200);
+  const organizer = bounded(event.group?.title, 200);
   const summary = bounded(event.catch, 500) ?? '';
   const missing = [
     'カテゴリ確認',
@@ -75,7 +75,7 @@ function toCandidate(event, checkedAt) {
   if (start) field_sources.start = fieldSource(url, 'started_at');
   if (end) field_sources.end = fieldSource(url, 'ended_at');
   if (venue) field_sources.venue_name = fieldSource(url, place ? 'place' : 'address');
-  if (organizer) field_sources.organizer = fieldSource(url, 'series.title');
+  if (organizer) field_sources.organizer = fieldSource(url, 'group.title');
 
   return {
     url,
@@ -146,7 +146,7 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
   const checkedAt = new Date(clock()).toISOString();
   const items = response.events
     .filter((event) => {
-      const url = eventUrl(event.event_url);
+      const url = eventUrl(event.url);
       if (!url) return false;
       const id = new URL(url).pathname.split('/')[2];
       return requestedIds.has(id);

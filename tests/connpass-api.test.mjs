@@ -50,7 +50,7 @@ test('Connpass request keeps the key in a header and returns bounded event data'
       assert.equal(init.redirect, 'error');
       return new Response(
         JSON.stringify({
-          events: [{ event_url: 'https://connpass.com/event/123/', title: 'Go Meetup' }],
+          events: [{ url: 'https://connpass.com/event/123/', title: 'Go Meetup' }],
           results_available: 1,
           results_returned: 1,
         }),
@@ -115,8 +115,9 @@ test('scheduled poll requests only shared Connpass event IDs and stores review c
           JSON.stringify({
             events: [
               {
-                event_url: 'https://go-meetup.connpass.com/event/123/',
+                url: 'https://go-meetup.connpass.com/event/123/',
                 title: 'Go Meetup',
+                group: { title: 'Go Group' },
                 started_at: '2027-01-20T19:00:00+09:00',
                 place: 'Osaka',
                 catch: 'A public event summary',
@@ -124,7 +125,7 @@ test('scheduled poll requests only shared Connpass event IDs and stores review c
                 accepted: 123,
               },
               {
-                event_url: 'https://go-meetup.connpass.com/event/456/',
+                url: 'https://go-meetup.connpass.com/event/456/',
                 title: 'Not a shared event',
               },
             ],
@@ -142,6 +143,7 @@ test('scheduled poll requests only shared Connpass event IDs and stores review c
   assert.equal(saved.length, 1);
   assert.equal(saved[0].candidate.fields.name, 'Go Meetup');
   assert.equal(saved[0].candidate.fields.venue_name, 'Osaka');
+  assert.equal(saved[0].candidate.fields.organizer, 'Go Group');
   assert.equal(saved[0].candidate.requiresReview, true);
   assert.deepEqual(reconciled, ['123']);
   assert.equal(JSON.stringify(saved).includes('not-retained'), false);
