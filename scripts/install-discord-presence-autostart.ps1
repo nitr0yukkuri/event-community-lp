@@ -16,7 +16,7 @@ if ($secureToken.Length -eq 0) {
 try {
     New-Item -ItemType Directory -Path $stateDirectory -Force | Out-Null
     $encryptedToken = ConvertFrom-SecureString -SecureString $secureToken
-    Set-Content -LiteralPath $tokenPath -Value $encryptedToken -Encoding ASCII
+    Set-Content -LiteralPath $tokenPath -Value $encryptedToken -Encoding ASCII -NoNewline
 } finally {
     $secureToken.Dispose()
     $encryptedToken = $null
