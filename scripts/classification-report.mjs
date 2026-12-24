@@ -104,7 +104,9 @@ const tagPrecision = ratio(tagTruePositive, tagTruePositive + tagFalsePositive);
 const tagRecall = ratio(tagTruePositive, tagTruePositive + tagFalseNegative);
 const errors = evaluated.flatMap(({ expected, actual }) => {
   const missingTags = expected.tags.filter((tag) => !actual.tags.includes(tag));
-  const unexpectedTags = actual.tags.filter((tag) => !expected.tags.includes(tag));
+  const unexpectedTags = actual.tags.filter(
+    (tag) => !expected.tags.includes(tag),
+  );
   const hasNoErrors =
     actual.category === expected.category &&
     missingTags.length === 0 &&
