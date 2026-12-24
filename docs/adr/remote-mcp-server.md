@@ -11,7 +11,7 @@ The repository already has a shared search contract and an approved D1 projectio
 
 ## Decision
 
-Run MCP in a separate Cloudflare Worker. Use the pinned official TypeScript SDK 2.5.0 with Streamable HTTP JSON responses, stateless handling, and the shared search contract and approved public projection. The server reports package version 1.2.0; the SDK handler's per-request mode is dated 2026-07-28. The protocol path is implemented, but remote client interoperability is not verified.
+Run MCP in a separate Cloudflare Worker. Use the pinned official TypeScript SDK 2.5.0 with Streamable HTTP JSON responses, stateless handling, and the shared search contract and approved public projection. The server reports package version 1.2.0; the SDK handler's per-request mode is dated 2026-07-28. The protocol path is implemented, but remote client interoperability is not verified. MCP is an adapter for tool clients; it does not own search semantics or ingestion. The website and its JSON/feed routes remain separate HTTP representations of the same approved catalog.
 
 Expose only three read-only tools:
 
