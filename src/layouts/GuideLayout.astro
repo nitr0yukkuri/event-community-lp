@@ -2,6 +2,7 @@
 import { SITE_NAME, siteConfigFromEnv, isGuideIndexable } from '../../shared/site/seo.mjs';
 import {guides,guidePath,breadcrumbSchema} from '../../shared/site/editorial.mjs';
 import SiteAnalytics from '../components/SiteAnalytics.astro';
+import { mobileNav } from '../../shared/site/html.mjs';
 const { title, description, path } = Astro.props;
 const crumbs=[{name:SITE_NAME,path:'/'},...(path.startsWith('/guides/')&&path!=='/guides/'?[{name:'ガイド一覧',path:'/guides/'}]:[]),{name:title,path}];
 const site=siteConfigFromEnv(import.meta.env);
@@ -34,6 +35,7 @@ const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/stud
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/catalog.css">
+  <link rel="stylesheet" href="/mobile-nav.css">
   <meta property="og:title" content={metaTitle}>
   <meta property="og:description" content={description}>
   <meta property="og:type" content="article">
@@ -52,5 +54,6 @@ const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/stud
   {invite && <a class="cta" href={invite} rel="noopener noreferrer">Discordコミュニティに参加する</a>}
   <p>イベントの最新情報と参加条件は、主催者の公式サイトで確認してください。</p>
 </footer>
+<Fragment set:html={mobileNav({ invite, guidesEnabled: site.guidesIndexable, active: path.startsWith('/guides/') ? 'guides' : null, eventsHref: catalogEnabled ? '/events/' : '/#events' })} />
 </body>
 </html>
