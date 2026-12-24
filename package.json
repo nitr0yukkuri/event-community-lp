@@ -13,7 +13,7 @@
     "test": "node --test tests/*.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --write shared/catalog/repository.mjs && echo FORMAT_CATALOG_REPOSITORY_START && cat shared/catalog/repository.mjs && echo FORMAT_CATALOG_REPOSITORY_END",
+    "format:check": "prettier --check .",
     "test:e2e": "playwright test",
     "prebuild": "node scripts/generate-ogp.mjs",
     "geo:report": "node scripts/geo-report.mjs",
