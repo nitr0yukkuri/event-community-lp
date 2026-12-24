@@ -151,3 +151,90 @@ test('Gateway identifies without privileged intents and recovers after an explic
   gateway.clearReconnectTimer();
   for (const pendingSocket of requests) pendingSocket.readyState = MockWebSocket.CLOSED;
 });
+
+
+test('Gateway restart discards an in-flight discovery response from the prior connection', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalWebSocket = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket');
+  const requests = [];
+  let resolveFirstFetch;
+  let fetchCount = 0;
+
+  class MockWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+
+    readyState = MockWebSocket.CONNECTING;
+
+    constructor(url) {
+      this.url = String(url);
+      requests.push(this);
+    }
+
+    close() {
+      this.readyState = MockWebSocket.CLOSED;
+    }
+
+    addEventListener() {}
+  }
+
+  globalThis.WebSocket = MockWebSocket;
+  globalThis.fetch = async () => {
+    fetchCount += 1;
+    if (fetchCount === 1) {
+      return await new Promise((resolve) => {
+        resolveFirstFetch = resolve;
+      });
+    }
+    return Response.json({
+      url: 'wss://gateway.discord.gg',
+      session_start_limit: { remaining: 10 },
+    });
+  };
+
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalWebSocket) Object.defineProperty(globalThis, 'WebSocket', originalWebSocket);
+    else delete globalThis.WebSocket;
+  });
+
+  const gateway = new DiscordGateway(
+    {
+      storage: {
+        getAlarm: async () => 1,
+        setAlarm: async () => {},
+      },
+    },
+    { DISCORD_BOT_TOKEN: 'discord-token' },
+  );
+
+  const ensure = () =>
+    gateway.fetch(new Request('https://gateway.internal/ensure', { method: 'POST' }));
+
+  await ensure();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fetchCount, 1);
+
+  await ensure();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fetchCount, 2);
+  assert.equal(requests.length, 1);
+
+  resolveFirstFetch(
+    Response.json({
+      url: 'wss://gateway.discord.gg',
+      session_start_limit: { remaining: 10 },
+    }),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(requests.length, 1);
+
+  gateway.socket = null;
+  gateway.clearHeartbeatTimer();
+  gateway.clearConnectionTimer();
+  gateway.clearReconnectTimer();
+  for (const socket of requests) socket.readyState = MockWebSocket.CLOSED;
+});
