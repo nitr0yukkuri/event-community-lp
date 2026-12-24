@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "event-community-gateway",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-24",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DISCORD_GATEWAY",
+        "class_name": "DiscordGateway"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["DiscordGateway"]
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
+

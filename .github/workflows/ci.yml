@@ -43,6 +43,7 @@ jobs:
       - run: npm run check:mcp:staging
       - run: npm run check:editor
       - run: npm run check:ingress
+      - run: npm run check:gateway
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Verify unapproved events stay hidden

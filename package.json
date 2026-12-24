@@ -30,7 +30,8 @@
     "check:editor": "wrangler deploy --dry-run --config workers/editor/wrangler.example.toml --outdir .wrangler/editor",
     "editor:ui": "node scripts/editor-ui.mjs",
     "perf:probe": "node scripts/perf-probe.mjs",
-    "check:ingress": "wrangler deploy --dry-run --config workers/community-ingress/wrangler.example.toml --outdir .wrangler/ingress"
+    "check:ingress": "wrangler deploy --dry-run --config workers/community-ingress/wrangler.example.toml --outdir .wrangler/ingress",
+    "check:gateway": "wrangler deploy --dry-run --config workers/gateway/wrangler.jsonc"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
