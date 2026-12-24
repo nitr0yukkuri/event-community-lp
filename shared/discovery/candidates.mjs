@@ -175,7 +175,8 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         (
           await q(
             d,
-            "SELECT canonical_url FROM community_shared_urls WHERE canonical_url LIKE 'https://connpass.com/event/%' OR canonical_url LIKE 'https://%.connpass.com/event/%' ORDER BY first_shared_at DESC,canonical_url LIMIT 10000",
+            "SELECT s.canonical_url FROM community_shared_urls s WHERE (s.canonical_url LIKE 'https://connpass.com/event/%' OR s.canonical_url LIKE 'https://%.connpass.com/event/%') AND NOT EXISTS(SELECT 1 FROM connpass_import_state i WHERE i.event_id=rtrim(substr(s.canonical_url,instr(s.canonical_url,'/event/')+7),'/') AND (i.state<>'RETRY' OR i.retry_at>?)) ORDER BY s.first_shared_at DESC,s.canonical_url LIMIT 10000",
+            iso(clock()),
           ).all()
         ).results ?? [];
       const ids = [];
@@ -205,6 +206,39 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       const pageCount = Math.ceil(ids.length / 100);
       const offset = (page % pageCount) * 100;
       return ids.slice(offset, offset + 100);
+    },
+    async markConnpassRetry(eventIds, delayMs = 7 * 86400000) {
+      if (
+        !Array.isArray(eventIds) ||
+        eventIds.length > 100 ||
+        !Number.isSafeInteger(delayMs) ||
+        delayMs < 60000 ||
+        delayMs > 30 * 86400000
+      )
+        throw new InputError('invalid Connpass retry state');
+      const ids = [...new Set(eventIds)];
+      if (
+        ids.some(
+          (id) =>
+            typeof id !== 'string' ||
+            id.length < 1 ||
+            id.length > 16 ||
+            [...id].some((char) => char < '0' || char > '9'),
+        )
+      )
+        throw new InputError('invalid Connpass event ID');
+      if (!ids.length) return 0;
+      const now = clock(),
+        at = iso(now),
+        retryAt = iso(now + delayMs);
+      const result = await q(
+        d,
+        "WITH incoming AS (SELECT value AS event_id FROM json_each(?)) INSERT INTO connpass_import_state(event_id,canonical_url,state,updated_at,retry_at) SELECT event_id,NULL,'RETRY',?,? FROM incoming WHERE 1 ON CONFLICT(event_id) DO UPDATE SET canonical_url=NULL,state='RETRY',updated_at=excluded.updated_at,retry_at=excluded.retry_at WHERE connpass_import_state.state='RETRY' RETURNING event_id",
+        JSON.stringify(ids),
+        at,
+        retryAt,
+      ).all();
+      return result.results?.length ?? 0;
     },
     async importReviewCandidates(items) {
       if (!enabled) throw new InputError('discovery disabled');

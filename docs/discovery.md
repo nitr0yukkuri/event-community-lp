@@ -1,6 +1,6 @@
 # コミュニティ共有からイベント候補を作る
 
-この文書は、2026-12-23 UTC 時点の main のコードと staging 設定を基準に、実装・ローカル検証・実運用を区別する。実サービスの有効化状況や掲載許諾は、コードやテストだけでは判断できない。共有対象の許諾は未取得であり、通知・許諾、対象チャンネルと保存方針の確認前に本番で受信しない。[共有境界と事前手順](community-sharing.md)、[編集者の運用](editor.md)、[本番監査](production-audit-2026-12.md) も参照する。
+この文書は、2026-12-24 UTC 時点の main のコードと staging 設定を基準に、実装・ローカル検証・実運用を区別する。実サービスの有効化状況や掲載許諾は、コードやテストだけでは判断できない。共有対象の許諾は未取得であり、通知・許諾、対象チャンネルと保存方針の確認前に本番で受信しない。[共有境界と事前手順](community-sharing.md)、[編集者の運用](editor.md)、[本番監査](production-audit-2026-12.md) も参照する。
 
 ## 構成と公開境界
 
@@ -51,7 +51,7 @@ Cloudflare Queues は耐久処理の候補だが、受信 Worker に届く前の
 
 Discovery WorkerのConnpass APIポーラーは CONNPASS_API_ENABLED=true で動き、汎用HTML Discoveryの DISCOVERY_ENABLED とは独立する。D1の community_shared_urls から、connpass.comまたは公式グループサブドメインの /event/{id} URLだけを抽出する。キーワード検索や環境変数の固定イベントIDは使わない。共有URLが0件なら、クォータを予約せず、APIにも接続しない。API応答も要求したイベントIDと一致するURLだけを確認待ち候補へ保存する。候補は private REVIEW 状態で、公開には既存の編集者確認・項目別の公式確認・承認が必要。Connpass HTML取得や自動公開は行わない。
 
-D1の共有Connpass URLは新しい共有時刻順で最大10,000件を読み、重複イベントIDを除いて最大100件ずつ対象にする。1時間ごとに対象バッチを巡回し、同じD1上で1時間に1回・UTC日あたり24回を上限にする。1回のAPI要求は最大100件で自動ページングしない。応答件数が100件または results_available が返却件数を超える場合は partial として記録する。これは同一キーを使う他環境や別アプリからの呼び出しとは上限を共有しないため、Connpass APIを有効にするWorkerはstagingの1環境だけにする。
+Connpassポーラーは10分ごとのWorker起動のうちUTC時刻の毎時0分だけ対象URLを読むため、共有URL検索も1時間に1回です。D1では新しい共有時刻順に、取込状態が未作成のConnpassイベントIDを最大10,000件から選び、重複を除いて最大100件ずつ対象にします。候補を作成するとイベントID単位の取込状態を保存し、編集者が却下・承認した結果も候補の7日期限を越えて保持します。未判断候補が期限切れで削除された場合は再取得可能になります。APIが要求IDを返さない、候補化できない、または保存先の制約で新しい候補にできない場合、既存の取込状態を保ち、それ以外のIDはRETRY状態で7日間保留してから再確認します。取り込み済み・却下済み・承認済みIDはAPI対象から外れ、同じ候補が定期的に復活しません。Connpass APIは未取込IDを候補化するために使い、既取込候補や公開済みイベントの内容は自動更新しません。イベント内容の更新は既存の編集・公式確認フローで行います。1回のAPI要求は最大100件で自動ページングしません。応答件数が100件または results_available が返却件数を超える場合は partial として記録します。クォータは同じD1内の1時間に1回・UTC日あたり24回です。同一キーを使う他環境や別アプリからの呼び出しとは上限を共有しないため、Connpass APIを有効にするWorkerはstagingの1環境だけにします。
 
-stagingには専用の event-community-discovery-staging Worker、event-community-catalog-staging D1、migration 0017、Connpass APIキー secret を設定する。stagingはConnpassポーラーのみ有効にし、汎用Discoveryと workers.dev は無効にする。設定確認時点では staging・本番カタログ双方の community_shared_urls にConnpass URLが0件で、実APIリクエストは発生していない。共有URLが入ると、次のcron以降に対象IDのみを取得する。
+stagingには専用の event-community-discovery-staging Worker、event-community-catalog-staging D1、Connpass APIキー secret を設定済み。stagingはConnpassポーラーのみ有効にし、汎用Discoveryと workers.dev は無効にする。このPRで migration 0018 を追加したが、staging D1への適用とWorkerの再配備は未実施。適用後に初めて取込状態の永続化が有効になる。直近の設定確認では staging・本番カタログ双方の community_shared_urls にConnpass URLが0件で、実APIリクエストは発生していない。共有URLが入ると、migration適用・Worker配備後のcronで対象IDのみを取得する。
 

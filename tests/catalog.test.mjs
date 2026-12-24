@@ -23,6 +23,7 @@ import {
 import { commands, parseCommand } from '../workers/publisher/commands.mjs';
 import { authorized, verifyRequest, handle, execute } from '../workers/publisher/index.mjs';
 import { allowedSource, fetchOfficial, extractCandidates } from '../shared/sources/official.mjs';
+import { discovery } from '../shared/discovery/candidates.mjs';
 const schema = [
   '0001_catalog.sql',
   '0002_maintenance.sql',
@@ -41,6 +42,7 @@ const schema = [
   '0015_community_canonical_identity.sql',
   '0016_community_shared_url_lookup.sql',
   '0017_connpass_review_ingest.sql',
+  '0018_connpass_import_state.sql',
 ]
   .map((name) => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
   .join('\n');
@@ -527,7 +529,7 @@ test('explicit message context only suggests public URL candidates', async () =>
 });
 
 import { classifyOfficial } from '../shared/catalog/taxonomy.mjs';
-import { discovery, candidateUrl } from '../shared/discovery/candidates.mjs';
+import { candidateUrl } from '../shared/discovery/candidates.mjs';
 import { processOne } from '../shared/discovery/extract.mjs';
 import { summaryApi } from '../shared/site/catalog-web.mjs';
 test('classification proposals do not infer sensitive eligibility or support', () => {
@@ -2720,6 +2722,215 @@ test('Connpass imports are private review items with a shared daily provider quo
       ).reason,
       'daily_limit',
     );
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('Connpass import state prevents repeated targets and allows undecided reviews to retry after expiry', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    const policy = JSON.stringify([{ origin: 'https://connpass.com', pathPrefix: '/event' }]);
+    let now = Date.UTC(2026, 11, 24);
+    const service = discovery(db, { policy, enabled: true, clock: () => now });
+    const urls = [
+      'https://go-meetup.connpass.com/event/123/',
+      'https://go-meetup.connpass.com/event/456/',
+      'https://go-meetup.connpass.com/event/789/',
+    ];
+    const timestamp = new Date(now).toISOString();
+    for (const url of urls) {
+      sqlite
+        .prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)')
+        .run(url, timestamp);
+    }
+    assert.deepEqual((await service.sharedConnpassEventIds()).sort(), ['123', '456', '789']);
+
+    const candidate = (url, name) => ({
+      fields: { name, start: '2027-01-20T19:00+09:00' },
+      provenance: { url, method: 'connpass-api-v2', checked_at: timestamp },
+      field_sources: { name: { url, method: 'connpass-api-v2', field: 'title' } },
+      requiresReview: true,
+    });
+    assert.deepEqual(
+      await service.importReviewCandidates(
+        urls.map((url, index) => ({ url, candidate: candidate(url, 'Go Meetup ' + index) })),
+      ),
+      { imported: 3 },
+    );
+    assert.deepEqual(await service.sharedConnpassEventIds(), []);
+
+    sqlite
+      .prepare('UPDATE discovery_candidates SET state=?,updated_at=? WHERE canonical_url=?')
+      .run('REJECTED', timestamp, urls[0]);
+    sqlite
+      .prepare('UPDATE discovery_candidates SET state=?,updated_at=? WHERE canonical_url=?')
+      .run('REJECTED', timestamp, urls[1]);
+
+    now += 8 * 86400000;
+    assert.equal(await service.purgeExpired(), 3);
+    assert.deepEqual(await service.sharedConnpassEventIds(), ['789']);
+    assert.deepEqual(
+      sqlite
+        .prepare('SELECT event_id,state FROM connpass_import_state ORDER BY event_id')
+        .all()
+        .map(({ event_id, state }) => ({ event_id, state })),
+      [
+        { event_id: '123', state: 'REJECTED' },
+        { event_id: '456', state: 'REJECTED' },
+      ],
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+test('Connpass import state preserves decisions and defers missing events', async () => {
+  let now = Date.parse('2026-12-24T00:00:00.000Z');
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    const service = discovery(db, { enabled: true, policy: '[]', clock: () => now });
+    const share = async (id) =>
+      db
+        .prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)')
+        .bind(`https://go-meetup.connpass.com/event/${id}`, new Date(now).toISOString())
+        .run();
+    const candidate = (url) => ({
+      url,
+      candidate: {
+        fields: { name: 'Go Meetup' },
+        provenance: { url },
+        requiresReview: true,
+      },
+    });
+    const url123 = 'https://go-meetup.connpass.com/event/123/';
+    await share('123');
+    assert.deepEqual(await service.sharedConnpassEventIds(0), ['123']);
+    await service.importReviewCandidates([candidate(url123)]);
+    let state = await db
+      .prepare('SELECT state FROM connpass_import_state WHERE event_id=?')
+      .bind('123')
+      .first();
+    assert.equal(state.state, 'REVIEW');
+    const row = await db
+      .prepare('SELECT id,version FROM discovery_candidates WHERE canonical_url=?')
+      .bind(url123)
+      .first();
+    assert.equal(await service.reject(row.id, row.version), true);
+    state = await db
+      .prepare('SELECT state FROM connpass_import_state WHERE event_id=?')
+      .bind('123')
+      .first();
+    assert.equal(state.state, 'REJECTED');
+    await db
+      .prepare('UPDATE discovery_candidates SET expires_at=? WHERE id=?')
+      .bind('2000-01-01T00:00:00.000Z', row.id)
+      .run();
+    await service.purgeExpired();
+    assert.equal(
+      await db.prepare('SELECT id FROM discovery_candidates WHERE id=?').bind(row.id).first(),
+      null,
+    );
+    assert.deepEqual(await service.sharedConnpassEventIds(0), []);
+
+    await share('456');
+    assert.deepEqual(await service.sharedConnpassEventIds(0), ['456']);
+    assert.equal(await service.markConnpassRetry(['456']), 1);
+    state = await db
+      .prepare('SELECT state,retry_at FROM connpass_import_state WHERE event_id=?')
+      .bind('456')
+      .first();
+    assert.equal(state.state, 'RETRY');
+    assert.ok(Date.parse(state.retry_at) > now);
+    assert.deepEqual(await service.sharedConnpassEventIds(0), []);
+    now += 7 * 86400000;
+    assert.deepEqual(await service.sharedConnpassEventIds(0), ['456']);
+
+    const url456 = 'https://go-meetup.connpass.com/event/456/';
+    await service.importReviewCandidates([candidate(url456)]);
+    state = await db
+      .prepare('SELECT state,retry_at,canonical_url FROM connpass_import_state WHERE event_id=?')
+      .bind('456')
+      .first();
+    assert.equal(state.state, 'REVIEW');
+    assert.equal(state.retry_at, null);
+    assert.equal(state.canonical_url, url456);
+    assert.deepEqual(await service.sharedConnpassEventIds(0), []);
+  } finally {
+    sqlite.close();
+  }
+});
+test('Connpass retry state excludes failed IDs until due and clears after successful import', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    let now = Date.UTC(2026, 11, 24);
+    const service = discovery(db, {
+      policy: JSON.stringify([{ origin: 'https://connpass.com', pathPrefix: '/event' }]),
+      enabled: true,
+      clock: () => now,
+    });
+    const urls = [
+      'https://go-meetup.connpass.com/event/123/',
+      'https://go-meetup.connpass.com/event/456/',
+    ];
+    const timestamp = new Date(now).toISOString();
+    for (const url of urls) {
+      sqlite
+        .prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)')
+        .run(url, timestamp);
+    }
+
+    assert.deepEqual(await service.sharedConnpassEventIds(), ['123', '456']);
+    assert.equal(await service.markConnpassRetry(['123'], 60000), 1);
+    assert.deepEqual(await service.sharedConnpassEventIds(), ['456']);
+
+    now += 60000;
+    assert.deepEqual(await service.sharedConnpassEventIds(), ['123', '456']);
+    const candidate = {
+      fields: { name: 'Go Meetup' },
+      provenance: {
+        url: urls[0],
+        method: 'connpass-api-v2',
+        checked_at: new Date(now).toISOString(),
+      },
+      requiresReview: true,
+    };
+    assert.deepEqual(await service.importReviewCandidates([{ url: urls[0], candidate }]), {
+      imported: 1,
+    });
+    assert.deepEqual(await service.sharedConnpassEventIds(), ['456']);
+    assert.equal(await service.markConnpassRetry(['123']), 0);
+    const retryState = sqlite
+      .prepare('SELECT state,retry_at FROM connpass_import_state WHERE event_id=?')
+      .get('123');
+    assert.equal(retryState.state, 'REVIEW');
+    assert.equal(retryState.retry_at, null);
+
+    const url789 = 'https://go-meetup.connpass.com/event/789/';
+    sqlite
+      .prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)')
+      .run(url789, new Date(now).toISOString());
+    const detectedId = crypto.randomUUID();
+    sqlite
+      .prepare(
+        "INSERT INTO discovery_candidates(id,canonical_url,state,detected_at,updated_at,expires_at,available_at) VALUES(?,?,'DETECTED',?,?,?,?)",
+      )
+      .run(
+        detectedId,
+        url789,
+        new Date(now).toISOString(),
+        new Date(now).toISOString(),
+        new Date(now + 86400000).toISOString(),
+        new Date(now).toISOString(),
+      );
+    sqlite
+      .prepare("UPDATE discovery_candidates SET state='REVIEW',updated_at=? WHERE id=?")
+      .run(new Date(now).toISOString(), detectedId);
+    assert.equal(await service.markConnpassRetry(['789']), 0);
+    const transitioned = sqlite
+      .prepare('SELECT state FROM connpass_import_state WHERE event_id=?')
+      .get('789');
+    assert.equal(transitioned.state, 'REVIEW');
+    assert.deepEqual(await service.sharedConnpassEventIds(), ['456']);
   } finally {
     sqlite.close();
   }

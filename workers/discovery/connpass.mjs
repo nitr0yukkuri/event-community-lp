@@ -153,23 +153,32 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     })
     .map((event) => toCandidate(event, checkedAt))
     .filter(Boolean);
+  const candidateIds = new Set(items.map((item) => new URL(item.url).pathname.split('/')[2]));
+  const retryIds = [...requestedIds].filter((id) => !candidateIds.has(id));
   let saved;
   try {
     saved = await service.importReviewCandidates(items);
+    // Reconcile every requested ID after the import. The D1 method only inserts
+    // RETRY when no review or terminal state exists, so capacity/duplicate skips
+    // are backed off while successfully saved candidates stay REVIEW.
+    await service.markConnpassRetry([...requestedIds]);
   } catch {
     return {
       status: 'storage_failed',
       returned: response.resultsReturned,
       skipped: response.events.length - items.length,
+      missing: retryIds.length,
     };
   }
   const partial =
     response.events.length === 100 ||
+    retryIds.length > 0 ||
     (response.resultsAvailable !== null && response.resultsAvailable > response.events.length);
   return {
     status: partial ? 'partial' : 'imported',
     imported: saved.imported,
     returned: response.resultsReturned,
     skipped: response.events.length - items.length,
+    missing: retryIds.length,
   };
 }
