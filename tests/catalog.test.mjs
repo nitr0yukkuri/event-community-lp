@@ -43,7 +43,6 @@ const schema = [
   '0016_community_shared_url_lookup.sql',
   '0017_connpass_review_ingest.sql',
   '0018_connpass_import_state.sql',
-  '0018_connpass_import_state.sql',
 ]
   .map((name) => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
   .join('\n');
@@ -530,7 +529,7 @@ test('explicit message context only suggests public URL candidates', async () =>
 });
 
 import { classifyOfficial } from '../shared/catalog/taxonomy.mjs';
-import { discovery, candidateUrl } from '../shared/discovery/candidates.mjs';
+import { candidateUrl } from '../shared/discovery/candidates.mjs';
 import { processOne } from '../shared/discovery/extract.mjs';
 import { summaryApi } from '../shared/site/catalog-web.mjs';
 test('classification proposals do not infer sensitive eligibility or support', () => {
