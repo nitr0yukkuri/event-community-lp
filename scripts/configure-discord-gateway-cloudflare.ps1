@@ -87,7 +87,11 @@ try {
             $startAccepted = $true
             break
         } catch {
-            if ($attempt -eq 9) {
+            $responseStatus = 0
+            if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+                $responseStatus = [int]$_.Exception.Response.StatusCode
+            }
+            if ($responseStatus -ne 503 -or $attempt -eq 9) {
                 throw
             }
             Start-Sleep -Seconds 1
