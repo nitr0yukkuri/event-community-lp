@@ -165,6 +165,7 @@ export class DiscordGateway {
               }
             }
           }
+          if (generation !== this.connectionGeneration) return;
           this.scheduleReconnect(Boolean(this.sessionId && this.resumeGatewayUrl), retryDelay);
           return;
         }
