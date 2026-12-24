@@ -25,11 +25,6 @@ jobs:
           node-version-file: '.nvmrc'
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
-      - name: TEMP inspect Prettier output for classification report
-        if: github.event_name == 'pull_request' && github.head_ref == 'codex/report-classification-errors'
-        run: |
-          npx prettier --write scripts/classification-report.mjs
-          git diff -- scripts/classification-report.mjs
       - run: npm run format:check
       - run: npm test
       - run: npm run classify:report
