@@ -1,6 +1,3 @@
-
-scripts/discord-presence.mjs 84ms
-FORMAT_DISCORD_PRESENCE_START
 import process from 'node:process';
 
 const token = process.env.DISCORD_BOT_TOKEN;
