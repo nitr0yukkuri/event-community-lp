@@ -1,7 +1,7 @@
 import { discovery } from '../../shared/discovery/candidates.mjs';
 import { processOne } from '../../shared/discovery/extract.mjs';
 import { pollConnpass } from './connpass.mjs';
-export async function tick(env, request = fetch, { connpassDue = true } = {}) {
+export async function tick(env, request = fetch) {
   const discoveryEnabled = env.DISCOVERY_ENABLED === 'true';
   const connpassEnabled = env.CONNPASS_API_ENABLED === 'true';
   if (!env.EVENTS_DB) return { status: 'unconfigured' };
@@ -14,7 +14,8 @@ export async function tick(env, request = fetch, { connpassDue = true } = {}) {
 
   const outcomes = [];
   if (connpassEnabled) {
-    const status = connpassDue ? (await pollConnpass(service, env, { request })).status : 'not_due';
+    // The D1 provider quota is the cadence gate; check each cron tick to absorb execution-time drift.
+    const status = (await pollConnpass(service, env, { request })).status;
     outcomes.push(`connpass_${status}`);
   } else {
     outcomes.push('connpass_disabled');
@@ -32,10 +33,8 @@ export default {
     return new Response('Not Found', { status: 404 });
   },
   scheduled(event, env, ctx) {
-    const scheduledAt = Number(event.scheduledTime);
-    const connpassDue = Number.isFinite(scheduledAt) && new Date(scheduledAt).getUTCMinutes() === 0;
     ctx.waitUntil(
-      tick(env, fetch, { connpassDue })
+      tick(env, fetch)
         .then((r) => console.log('discovery_tick', r.status))
         .catch(() => console.warn('discovery_tick_failed')),
     );
