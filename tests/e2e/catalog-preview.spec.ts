@@ -11,6 +11,7 @@ test('published events are rendered as safe links', async ({ page }) => {
           {
             slug: 'event-12345678-1234-1234-1234-123456789abc',
             name: '<script>event</script>',
+            url: 'https://example.com/event',
             start: '2027-01-01',
             location: '大阪',
           },
@@ -19,8 +20,10 @@ test('published events are rendered as safe links', async ({ page }) => {
     }),
   );
   await page.goto('/');
-  const link = page.getByRole('link', { name: '<script>event</script>' });
-  await expect(link).toHaveAttribute('href', '/events/event-12345678-1234-1234-1234-123456789abc/');
+  const titleLink = page.getByRole('link', { name: '<script>event</script>' });
+  await expect(titleLink).toHaveAttribute('href', 'https://example.com/event');
+  const detailsLink = page.getByRole('link', { name: '掲載情報' });
+  await expect(detailsLink).toHaveAttribute('href', '/events/event-12345678-1234-1234-1234-123456789abc/');
   await expect(page.locator('#latest-events')).toContainText('2027年1月1日 / 大阪');
   await expect(page.locator('#latest-events script')).toHaveCount(0);
 });
