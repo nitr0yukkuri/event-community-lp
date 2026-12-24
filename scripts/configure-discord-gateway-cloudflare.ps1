@@ -29,7 +29,7 @@ try {
 $secureToken = $null
 if (Test-Path -LiteralPath $storedTokenPath -PathType Leaf) {
     try {
-        $encryptedToken = Get-Content -LiteralPath $storedTokenPath -Raw
+        $encryptedToken = (Get-Content -LiteralPath $storedTokenPath -Raw).Trim()
         $secureToken = ConvertTo-SecureString -String $encryptedToken -ErrorAction Stop
         if ($secureToken.Length -gt 0) {
             Write-Host 'Using the bot token already encrypted for this Windows user.'
