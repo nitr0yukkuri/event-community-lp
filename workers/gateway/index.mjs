@@ -49,10 +49,13 @@ export class DiscordGateway {
 
     if (!this.env.DISCORD_BOT_TOKEN) {
       this.state = 'missing_secret';
-      return Response.json({ state: this.state }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      return Response.json(
+        { state: this.state },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      );
     }
 
-    if (await this.ctx.storage.getAlarm() === null) {
+    if ((await this.ctx.storage.getAlarm()) === null) {
       await this.ctx.storage.setAlarm(Date.now() + startAlarmDelay);
     }
     if (!this.fatal && !this.isSocketActive()) this.connect();
@@ -69,9 +72,11 @@ export class DiscordGateway {
   }
 
   isSocketActive() {
-    return this.socket?.readyState === WebSocket.CONNECTING ||
+    return (
+      this.socket?.readyState === WebSocket.CONNECTING ||
       this.socket?.readyState === WebSocket.OPEN ||
-      this.socket?.readyState === WebSocket.CLOSING;
+      this.socket?.readyState === WebSocket.CLOSING
+    );
   }
 
   log(message) {
@@ -91,7 +96,8 @@ export class DiscordGateway {
   }
 
   connect() {
-    if (this.fatal || this.connectionInProgress || this.reconnectTimer || this.isSocketActive()) return;
+    if (this.fatal || this.connectionInProgress || this.reconnectTimer || this.isSocketActive())
+      return;
     this.clearHeartbeatTimer();
     this.connectionInProgress = true;
     this.state = 'connecting';
@@ -175,7 +181,7 @@ export class DiscordGateway {
         this.log('connected');
       });
 
-      socket.addEventListener('message', event => {
+      socket.addEventListener('message', (event) => {
         if (this.socket === socket) this.handleMessage(socket, event.data, resuming);
       });
 
@@ -183,7 +189,7 @@ export class DiscordGateway {
         if (this.socket === socket) this.log('connection_error');
       });
 
-      socket.addEventListener('close', event => {
+      socket.addEventListener('close', (event) => {
         if (this.socket === socket) this.handleClose(socket, event);
       });
     } catch {
@@ -233,7 +239,11 @@ export class DiscordGateway {
         }
         this.startHeartbeats(interval);
         if (resuming) {
-          this.send(6, { token: this.env.DISCORD_BOT_TOKEN, session_id: this.sessionId, seq: this.sequence });
+          this.send(6, {
+            token: this.env.DISCORD_BOT_TOKEN,
+            session_id: this.sessionId,
+            seq: this.sequence,
+          });
         } else {
           this.send(2, {
             token: this.env.DISCORD_BOT_TOKEN,
@@ -281,7 +291,8 @@ export class DiscordGateway {
     this.heartbeatTimer = setTimeout(() => {
       this.heartbeatTimer = null;
       this.sendHeartbeat();
-      if (this.socket?.readyState === WebSocket.OPEN) this.scheduleHeartbeat(this.heartbeatInterval);
+      if (this.socket?.readyState === WebSocket.OPEN)
+        this.scheduleHeartbeat(this.heartbeatInterval);
     }, delay);
   }
 
@@ -312,19 +323,23 @@ export class DiscordGateway {
       return;
     }
 
-    const shouldResume = !nonResumableCloseCodes.has(code) && Boolean(this.sessionId && this.resumeGatewayUrl);
+    const shouldResume =
+      !nonResumableCloseCodes.has(code) && Boolean(this.sessionId && this.resumeGatewayUrl);
     if (nonResumableCloseCodes.has(code)) this.clearSession();
     this.state = 'disconnected';
-    this.scheduleReconnect(Boolean((this.resumeNextConnection || shouldResume) && this.sessionId && this.resumeGatewayUrl));
+    this.scheduleReconnect(
+      Boolean(
+        (this.resumeNextConnection || shouldResume) && this.sessionId && this.resumeGatewayUrl,
+      ),
+    );
   }
 
   scheduleReconnect(shouldResume, delay) {
     if (this.fatal || this.reconnectTimer) return;
     this.resumeNextConnection = shouldResume && Boolean(this.sessionId && this.resumeGatewayUrl);
-    const baseDelay = delay ?? Math.min(1000 * (2 ** this.reconnectAttempt), 30000);
-    const backoff = delay === undefined
-      ? Math.floor(baseDelay * (0.75 + Math.random() * 0.5))
-      : delay;
+    const baseDelay = delay ?? Math.min(1000 * 2 ** this.reconnectAttempt, 30000);
+    const backoff =
+      delay === undefined ? Math.floor(baseDelay * (0.75 + Math.random() * 0.5)) : delay;
     this.reconnectAttempt += 1;
     this.log(`reconnect_in_${Math.ceil(backoff / 1000)}s`);
     this.reconnectTimer = setTimeout(() => {
@@ -359,25 +374,39 @@ export class DiscordGateway {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== '/start' && url.pathname !== '/status') return new Response('Not Found', { status: 404 });
+    if (url.pathname !== '/start' && url.pathname !== '/status')
+      return new Response('Not Found', { status: 404 });
     const isStart = url.pathname === '/start';
     if ((isStart && request.method !== 'POST') || (!isStart && request.method !== 'GET')) {
-      return new Response('Method Not Allowed', { status: 405, headers: { Allow: isStart ? 'POST' : 'GET' } });
+      return new Response('Method Not Allowed', {
+        status: 405,
+        headers: { Allow: isStart ? 'POST' : 'GET' },
+      });
     }
     if (!env.DISCORD_BOT_TOKEN || !env.GATEWAY_CONTROL_TOKEN) {
-      return Response.json({ error: 'gateway secrets are not configured' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      return Response.json(
+        { error: 'gateway secrets are not configured' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      );
     }
 
     const authorization = request.headers.get('authorization') ?? '';
-    if (!authorization.startsWith('Bearer ') || !await matchesSecret(authorization.slice(7), env.GATEWAY_CONTROL_TOKEN)) {
-      return Response.json({ error: 'unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+    if (
+      !authorization.startsWith('Bearer ') ||
+      !(await matchesSecret(authorization.slice(7), env.GATEWAY_CONTROL_TOKEN))
+    ) {
+      return Response.json(
+        { error: 'unauthorized' },
+        { status: 401, headers: { 'Cache-Control': 'no-store' } },
+      );
     }
 
     const id = env.DISCORD_GATEWAY.idFromName('event-publisher-gateway');
     const gateway = env.DISCORD_GATEWAY.get(id);
-    return gateway.fetch(isStart
-      ? 'https://gateway.internal/ensure'
-      : 'https://gateway.internal/status', { method: isStart ? 'POST' : 'GET' });
+    return gateway.fetch(
+      isStart ? 'https://gateway.internal/ensure' : 'https://gateway.internal/status',
+      { method: isStart ? 'POST' : 'GET' },
+    );
   },
 };
 
