@@ -62,11 +62,11 @@ test('all portable skills meet Agent Skills metadata and reference requirements'
   assert.ok(skillDirs.length > 0, 'expected at least one portable skill');
   for (const dirName of skillDirs) {
     const text = readFileSync(new URL(dirName + '/SKILL.md', root), 'utf8');
-    const frontmatter = /^---\\r?\\n([\\s\\S]*?)\\r?\\n---(?:\\r?\\n|$)/.exec(text);
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
     assert.ok(frontmatter, dirName + ' must start with YAML frontmatter');
 
-    const name = /^name: ([^\\r\\n]+)$/m.exec(frontmatter[1])?.[1];
-    const description = /^description: ([^\\r\\n]+)$/m.exec(frontmatter[1])?.[1];
+    const name = /^name: ([^\r\n]+)$/m.exec(frontmatter[1])?.[1];
+    const description = /^description: ([^\r\n]+)$/m.exec(frontmatter[1])?.[1];
     assert.ok(name, dirName + ' must define a name');
     assert.ok(description?.trim(), dirName + ' must define a nonempty description');
     assert.match(name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -74,7 +74,7 @@ test('all portable skills meet Agent Skills metadata and reference requirements'
     assert.ok(name.length <= 64, 'skill name must be at most 64 characters');
     assert.ok(description.length <= 1024, 'skill description must be at most 1024 characters');
 
-    const localReferences = [...text.matchAll(/\\[[^\\]]+\\]\\((references\\/[^)\\s]+)\\)/g)].map(
+    const localReferences = [...text.matchAll(/\[[^\]]+\]\((references\/[^)\s]+)\)/g)].map(
       (match) => match[1],
     );
     assert.ok(localReferences.length > 0, dirName + ' should declare any local reference files');
