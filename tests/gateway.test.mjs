@@ -151,4 +151,3 @@ test('Gateway identifies without privileged intents and recovers after an explic
   gateway.clearReconnectTimer();
   for (const pendingSocket of requests) pendingSocket.readyState = MockWebSocket.CLOSED;
 });
-
