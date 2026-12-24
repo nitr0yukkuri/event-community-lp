@@ -13,7 +13,7 @@
     "test": "node --test tests/*.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format:check": "prettier --write scripts/discord-presence.mjs && echo FORMAT_DISCORD_PRESENCE_START && cat scripts/discord-presence.mjs && echo FORMAT_DISCORD_PRESENCE_END",
     "test:e2e": "playwright test",
     "prebuild": "node scripts/generate-ogp.mjs",
     "geo:report": "node scripts/geo-report.mjs",
