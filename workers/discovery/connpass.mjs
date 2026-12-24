@@ -158,7 +158,10 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
   let saved;
   try {
     saved = await service.importReviewCandidates(items);
-    if (retryIds.length) await service.markConnpassRetry(retryIds);
+    // Reconcile every requested ID after the import. The D1 method only inserts
+    // RETRY when no review or terminal state exists, so capacity/duplicate skips
+    // are backed off while successfully saved candidates stay REVIEW.
+    await service.markConnpassRetry([...requestedIds]);
   } catch {
     return {
       status: 'storage_failed',
