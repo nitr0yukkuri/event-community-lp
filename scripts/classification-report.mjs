@@ -76,8 +76,8 @@ for (const { expected, actual } of evaluated) {
   if (actual.category === expected.category) categoryCorrect++;
   const missingTags = expected.tags.filter((tag) => !actual.tags.includes(tag));
   const unexpectedTags = actual.tags.filter((tag) => !expected.tags.includes(tag));
-  if (actual.category === expected.category && missingTags.length === 0 && unexpectedTags.length === 0)
-    exactMatch++;
+  const tagsMatch = missingTags.length === 0 && unexpectedTags.length === 0;
+  if (actual.category === expected.category && tagsMatch) exactMatch++;
   tagTruePositive += expected.tags.filter((tag) => actual.tags.includes(tag)).length;
   tagFalseNegative += missingTags.length;
   tagFalsePositive += unexpectedTags.length;
@@ -88,7 +88,9 @@ const tagRecall = ratio(tagTruePositive, tagTruePositive + tagFalseNegative);
 const errors = evaluated.flatMap(({ expected, actual }) => {
   const missingTags = expected.tags.filter((tag) => !actual.tags.includes(tag));
   const unexpectedTags = actual.tags.filter((tag) => !expected.tags.includes(tag));
-  if (actual.category === expected.category && !missingTags.length && !unexpectedTags.length) return [];
+  const hasNoErrors =
+    actual.category === expected.category && !missingTags.length && !unexpectedTags.length;
+  if (hasNoErrors) return [];
   return [
     {
       item: expected.name,
