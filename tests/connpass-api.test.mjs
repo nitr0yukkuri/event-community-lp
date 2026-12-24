@@ -85,9 +85,11 @@ test('Connpass 429 is returned without an in-request retry', async () => {
 
 test('scheduled poll requests only shared Connpass event IDs and stores review candidates', async () => {
   const saved = [];
+  const reconciled = [];
   let reservations = 0;
   const service = {
     sharedConnpassEventIds: async () => ['123'],
+    markConnpassRetry: async (ids) => reconciled.push(...ids),
     reserveProviderRequest: async () => {
       reservations++;
       return { reserved: true };
@@ -141,6 +143,7 @@ test('scheduled poll requests only shared Connpass event IDs and stores review c
   assert.equal(saved[0].candidate.fields.name, 'Go Meetup');
   assert.equal(saved[0].candidate.fields.venue_name, 'Osaka');
   assert.equal(saved[0].candidate.requiresReview, true);
+  assert.deepEqual(reconciled, ['123']);
   assert.equal(JSON.stringify(saved).includes('not-retained'), false);
   assert.equal(JSON.stringify(saved).includes('accepted'), false);
 });
