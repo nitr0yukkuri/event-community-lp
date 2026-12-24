@@ -2900,12 +2900,11 @@ test('Connpass retry state excludes failed IDs until due and clears after succes
     );
     assert.deepEqual(await service.sharedConnpassEventIds(), ['456']);
     assert.equal(await service.markConnpassRetry(['123']), 0);
-    assert.deepEqual(
-      sqlite
-        .prepare('SELECT state,retry_at FROM connpass_import_state WHERE event_id=?')
-        .get('123'),
-      { state: 'REVIEW', retry_at: null },
-    );
+    const retryState = sqlite
+      .prepare('SELECT state,retry_at FROM connpass_import_state WHERE event_id=?')
+      .get('123');
+    assert.equal(retryState.state, 'REVIEW');
+    assert.equal(retryState.retry_at, null);
   } finally {
     sqlite.close();
   }
