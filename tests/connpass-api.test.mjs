@@ -163,3 +163,31 @@ test('disabled or empty shared URL poll sends no request and reserves no quota',
     'no_shared_urls',
   );
 });
+test('scheduled poll defers requested IDs absent from the API response', async () => {
+  const retried = [];
+  const service = {
+    sharedConnpassEventIds: async () => ['123'],
+    reserveProviderRequest: async () => ({ reserved: true }),
+    importReviewCandidates: async (items) => ({ imported: items.length }),
+    markConnpassRetry: async (ids) => retried.push(...ids),
+    deferProviderRequest: async () => assert.fail('unexpected provider defer'),
+  };
+  const result = await pollConnpass(
+    service,
+    {
+      CONNPASS_API_ENABLED: 'true',
+      CONNPASS_API_KEY: 'test-only-key',
+    },
+    {
+      clock: () => Date.UTC(2026, 11, 23),
+      request: async () =>
+        new Response(
+          JSON.stringify({ events: [], results_available: 0, results_returned: 0 }),
+          { headers: { 'Content-Type': 'application/json' } },
+        ),
+    },
+  );
+  assert.equal(result.status, 'partial');
+  assert.equal(result.missing, 1);
+  assert.deepEqual(retried, ['123']);
+});
