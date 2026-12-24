@@ -181,10 +181,9 @@ test('scheduled poll defers requested IDs absent from the API response', async (
     {
       clock: () => Date.UTC(2026, 11, 23),
       request: async () =>
-        new Response(
-          JSON.stringify({ events: [], results_available: 0, results_returned: 0 }),
-          { headers: { 'Content-Type': 'application/json' } },
-        ),
+        new Response(JSON.stringify({ events: [], results_available: 0, results_returned: 0 }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
     },
   );
   assert.equal(result.status, 'partial');
