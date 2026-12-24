@@ -8,6 +8,62 @@ export const escapeHtml = (value) =>
   );
 const jsonLd = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
 
+const mobileNavIcons = {
+  home: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="m3 10 9-7 9 7"></path>
+    <path d="M5 9v11h14V9M9 20v-6h6v6"></path>
+  </svg>`,
+  events: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <rect x="3" y="5" width="18" height="16" rx="2"></rect>
+    <path d="M16 3v4M8 3v4M3 10h18"></path>
+    <path d="m9 15 2 2 4-4"></path>
+  </svg>`,
+  guides: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M12 7v14M12 7C10 5 7 4 3 5v14c4-1 7 0 9 2m0-14c2-2 5-3 9-2v14c-4-1-7 0-9 2"></path>
+  </svg>`,
+  discord: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"></path>
+    <path d="M8 12h.01M12 12h.01M16 12h.01"></path>
+  </svg>`,
+};
+
+export function mobileNav({
+  invite = null,
+  guidesEnabled = false,
+  active = 'home',
+  eventsHref = '/events/',
+} = {}) {
+  const links = [
+    ['home', '/', 'ホーム'],
+    ['events', eventsHref, 'イベント'],
+    ...(guidesEnabled ? [['guides', '/guides/', 'ガイド']] : []),
+    ...(invite ? [['discord', invite, 'Discord']] : []),
+  ];
+  return (
+    '<nav class="mobile-bottom-nav" aria-label="スマートフォン用ナビゲーション">' +
+    links
+      .map(([key, href, label]) => {
+        const current = active === key;
+        return (
+          '<a class="mobile-bottom-nav__link' +
+          (current ? ' is-active' : '') +
+          '" href="' +
+          escapeHtml(href) +
+          '"' +
+          (current ? ' aria-current="page"' : '') +
+          (key === 'discord' ? ' rel="noopener noreferrer"' : '') +
+          '>' +
+          mobileNavIcons[key] +
+          '<span>' +
+          label +
+          '</span></a>'
+        );
+      })
+      .join('') +
+    '</nav>'
+  );
+}
+
 export function renderPage({
   title,
   description,
@@ -18,6 +74,9 @@ export function renderPage({
   crumbs = null,
   invite = null,
   eventHref = '/events/',
+  eventsHref = eventHref,
+  guidesEnabled = false,
+  active = 'events',
 }) {
   const breadcrumb = crumbs
     ? '<nav aria-label="パンくずリスト" class="breadcrumbs">' +
@@ -45,7 +104,7 @@ export function renderPage({
     escapeHtml(description) +
     '"><meta name="robots" content="' +
     (index ? 'index, follow, max-image-preview:large' : 'noindex, follow') +
-    '"><link rel="icon" href="/icons/tech-community-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/icons/tech-community-192.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#f7f7f5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script src="/pwa-register.js" defer></script><link rel="stylesheet" href="/catalog.css">' +
+    '"><link rel="icon" href="/icons/tech-community-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/icons/tech-community-192.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#f7f7f5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script src="/pwa-register.js" defer></script><link rel="stylesheet" href="/catalog.css"><link rel="stylesheet" href="/mobile-nav.css">' +
     (canonical
       ? '<link rel="canonical" href="' +
         escapeHtml(canonical) +
@@ -86,6 +145,8 @@ export function renderPage({
         escapeHtml(invite) +
         '" rel="noopener noreferrer">Discordコミュニティに参加する</a>'
       : '') +
-    '<p>イベント共有鯖は、各イベントの主催者ではありません。</p></footer></body></html>'
+    '<p>イベント共有鯖は、各イベントの主催者ではありません。</p></footer>' +
+    mobileNav({ invite, guidesEnabled, active, eventsHref }) +
+    '</body></html>'
   );
 }
