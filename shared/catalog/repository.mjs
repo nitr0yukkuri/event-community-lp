@@ -1,10 +1,10 @@
 import { changeKinds } from './changes.mjs';
+import { insertEvent, insertRevision } from './persistence.mjs';
 import { searchTags } from './taxonomy.mjs';
 import { requireCapability, evidenceKeys, validateReviewEvidence } from './review.mjs';
 import { TAGS, AUDIENCES } from './taxonomy.mjs';
 import {
   validateEvent,
-  identityKey,
   validSlug,
   validVersion,
   InputError,
@@ -106,21 +106,7 @@ async function mutation(db, ctx, expected, fn) {
     throw e;
   }
 }
-const INSERT_REVISION =
-  'INSERT INTO event_revisions(event_id,version,payload,identity_key,category,start_at,deadline_at,support_status,created_at,operation_id,actor_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)';
-const revisionArgs = (id, v, e, at, ctx) => [
-  id,
-  v,
-  JSON.stringify(e),
-  identityKey(e),
-  e.category,
-  e.start_at,
-  e.deadline_at,
-  e.support,
-  at,
-  ctx.operationId,
-  ctx.actorId,
-];
+
 export function catalog(db, { communityOnly = false } = {}) {
   const scope = communityOnly ? 'community_events' : 'public_events';
   const select = SELECT_PUBLIC.replaceAll('public_events', scope);
@@ -133,8 +119,8 @@ export function catalog(db, { communityOnly = false } = {}) {
           slug = 'event-' + id,
           at = time();
         await d.batch([
-          stmt(d, 'INSERT INTO events(id,slug,updated_at) VALUES(?,?,?)', id, slug, at),
-          stmt(d, INSERT_REVISION, ...revisionArgs(id, 1, e, at, ctx)),
+          insertEvent(d, id, slug, at),
+          insertRevision(d, id, 1, e, at, ctx),
         ]);
         return { slug, version: 1, action: 'add' };
       });
@@ -154,7 +140,7 @@ export function catalog(db, { communityOnly = false } = {}) {
         const e = mergeRevision(previous, input),
           next = version + 1;
         if (!validVersion(next)) throw new InputError('版番号の上限です');
-        await stmt(d, INSERT_REVISION, ...revisionArgs(row.id, next, e, time(), ctx)).run();
+        await insertRevision(d, row.id, next, e, time(), ctx).run();
         return { slug, version: next, action: 'edit' };
       });
     },
