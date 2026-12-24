@@ -1,0 +1,80 @@
+# Outcome measurement
+
+Issue #12 is the source of truth for growth and product outcomes. This runbook
+keeps search discovery, site behavior, community activity, event participation,
+operator effort, and performance as separate measures.
+
+## Measurement principles
+
+- A search impression is not a visit. A page view is not a useful discovery.
+- A Discord invite click is not a server join. A join is not event attendance.
+- Do not attribute individual Discord members to web sessions or search queries.
+- Do not infer application or attendance outcomes from outbound-link clicks.
+- Do not add new user-level tracking to fill gaps. Use aggregate platform reports
+  and optional anonymous totals only.
+- Set targets after a dated baseline. Do not claim improvement from a single
+  before/after observation or a synthetic fixture.
+
+## Metric definitions and sources
+
+| Question | Measure | Source and limit |
+| --- | --- | --- |
+| Is the site appearing in search? | Impressions, clicks, CTR, indexed canonical URLs, and query groups by intent | Search Console for a verified production property. Record date range and property. Search clicks do not prove participation. |
+| Are people using the site? | Aggregate page views and visits by route | Cloudflare Web Analytics when configured. Treat as site activity, not unique people across services. |
+| Do visitors use the community link? | `discord_invite_click` count, grouped by source page | GA4 only after the deployment privacy gate is complete. This is a click count, not a join count. The current custom event omits the invite code. |
+| Is community size changing? | Dated total member snapshots and absolute change | Discord/operator snapshot. It is not attributable to the site and does not identify individual joins. |
+| Do people attend events? | Optional count of self-reported attendance in a defined period | Aggregate voluntary report only. Keep it separate from official registration clicks and do not collect names for this metric. |
+| Is event discovery useful? | Task completion, exact-source correctness, constraint coverage, and unknown-value errors | Fixed evaluation tasks and official-source fixtures; record the fixture date and conditions. Link product experiments to #62 and Skills/MCP comparisons to #73. |
+| Is operation getting easier? | Median operator minutes per reviewed item, correction rate, duplicate rate, and overdue review count | A small aggregate operator log. Do not include member names or Discord message text. |
+| Is the experience fast? | LCP, INP, and CLS at field p75; separately record lab results | CrUX or another documented field source for real-user values; Lighthouse for repeatable lab checks. Record device, location, cache, build SHA, and whether GPU was enabled. |
+
+## Reporting cadence
+
+1. Each month, record the date range, canonical property, deployment SHA, and
+   which sources were actually available.
+2. Review Search Console query groups, impressions, clicks, CTR, and index state.
+   Keep brand and non-brand intent separate when counts permit.
+3. Review aggregate route activity and invite clicks if the relevant analytics
+   are enabled. Mark disabled or unavailable sources as missing; do not fill
+   gaps with estimates.
+4. Record one dated Discord member snapshot separately from web activity.
+5. Summarize optional attendance reports and operator effort only when the
+   collection method and denominator are stated.
+6. Review field CWV only over its source's published window. Use the same
+   repeatable lab profile when comparing Lighthouse runs.
+7. Choose continue, change, or stop actions. Set numeric goals only after at
+   least one complete baseline period and note the reason for each goal.
+
+## Safe rollout and current limits
+
+Analytics IDs default to empty. GA4 also requires an explicit privacy
+acknowledgement after reviewing automatic collection and verifying requests;
+see [deployment.md](deployment.md). Do not enable analytics on preview or staging
+for this measurement plan. Do not change production flags or account settings
+as part of a report.
+
+The repository documentation records that no production origin or analytics
+property IDs are configured. Search Console property and sitemap notes are
+historical and need a current dashboard check. Therefore this runbook defines
+how to measure outcomes but provides no current traffic, conversion, attendance,
+or CWV result.
+
+## Monthly readout template
+
+- Period and timezone:
+- Production URL / Search Console property:
+- Deployment SHA:
+- Available sources:
+- Search: impressions / clicks / CTR / indexed URLs / query groups:
+- Site activity: route views / visits:
+- Community: invite clicks / dated member snapshot:
+- Participation: optional reports / denominator / collection method:
+- Discovery quality: tasks / exact-source accuracy / constraint coverage /
+  unsupported or incorrect claims:
+- Operations: items reviewed / median minutes / corrections / duplicates /
+  overdue reviews:
+- Performance: field p75 by metric / lab profile and results:
+- Missing data and known bias:
+- Decision and next review date:
+
+Do not publish private analytics exports or raw user queries in the repository.
