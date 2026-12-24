@@ -29,7 +29,7 @@ try {
 $secureToken = $null
 if (Test-Path -LiteralPath $storedTokenPath -PathType Leaf) {
     try {
-        $encryptedToken = Get-Content -LiteralPath $storedTokenPath -Raw
+        $encryptedToken = (Get-Content -LiteralPath $storedTokenPath -Raw).Trim()
         $secureToken = ConvertTo-SecureString -String $encryptedToken -ErrorAction Stop
         if ($secureToken.Length -gt 0) {
             Write-Host 'Using the bot token already encrypted for this Windows user.'
@@ -80,7 +80,27 @@ try {
     }
 
     $headers = @{ Authorization = "Bearer $controlToken" }
-    $null = Invoke-RestMethod -Method Post -Uri $startUrl -Headers $headers -TimeoutSec 10
+    $startAccepted = $false
+    for ($attempt = 0; $attempt -lt 10; $attempt += 1) {
+        try {
+            $null = Invoke-RestMethod -Method Post -Uri $startUrl -Headers $headers -TimeoutSec 10
+            $startAccepted = $true
+            break
+        } catch {
+            $responseStatus = 0
+            if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+                $responseStatus = [int]$_.Exception.Response.StatusCode
+            }
+            if ($responseStatus -ne 503 -or $attempt -eq 9) {
+                throw
+            }
+            Start-Sleep -Seconds 1
+        }
+    }
+    if (-not $startAccepted) {
+        throw 'Gateway start request was not accepted.'
+    }
+
     $online = $false
     for ($attempt = 0; $attempt -lt 30; $attempt += 1) {
         $response = Invoke-RestMethod -Method Get -Uri $statusUrl -Headers $headers -TimeoutSec 10
