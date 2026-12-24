@@ -17,6 +17,7 @@ test-results/
 
 public/ogp.png
 workers/publisher/wrangler.toml
+workers/publisher/wrangler.staging.generated.toml
 workers/member-count/wrangler.toml
 geo-results.local.jsonl
 
