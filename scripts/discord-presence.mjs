@@ -1,3 +1,6 @@
+
+scripts/discord-presence.mjs 84ms
+FORMAT_DISCORD_PRESENCE_START
 import process from 'node:process';
 
 const token = process.env.DISCORD_BOT_TOKEN;
@@ -58,16 +61,19 @@ function sendHeartbeat() {
 function startHeartbeats(interval) {
   heartbeatInterval = interval;
   heartbeatAcknowledged = true;
-  heartbeatTimeout = setTimeout(() => {
-    sendHeartbeat();
-    heartbeatTicker = setInterval(sendHeartbeat, heartbeatInterval);
-  }, Math.floor(Math.random() * heartbeatInterval));
+  heartbeatTimeout = setTimeout(
+    () => {
+      sendHeartbeat();
+      heartbeatTicker = setInterval(sendHeartbeat, heartbeatInterval);
+    },
+    Math.floor(Math.random() * heartbeatInterval),
+  );
 }
 
 function scheduleReconnect(shouldResume, delay) {
   if (stopping || reconnectTimeout) return;
   resumeNextConnection = shouldResume && Boolean(sessionId && resumeGatewayUrl);
-  const backoff = delay ?? Math.min(1000 * (2 ** reconnectAttempt), 30000);
+  const backoff = delay ?? Math.min(1000 * 2 ** reconnectAttempt, 30000);
   reconnectAttempt += 1;
   log(`Reconnecting in ${Math.ceil(backoff / 1000)}s${resumeNextConnection ? ' (resume)' : ''}.`);
   reconnectTimeout = setTimeout(() => {
@@ -89,7 +95,7 @@ function connect() {
     log('Connected to Discord Gateway.');
   });
 
-  socket.addEventListener('message', event => {
+  socket.addEventListener('message', (event) => {
     let packet;
     try {
       packet = JSON.parse(String(event.data));
@@ -170,7 +176,7 @@ function connect() {
     log('Gateway connection error.');
   });
 
-  socket.addEventListener('close', event => {
+  socket.addEventListener('close', (event) => {
     clearTimeout(heartbeatTimeout);
     clearInterval(heartbeatTicker);
     heartbeatTimeout = undefined;
@@ -182,7 +188,9 @@ function connect() {
     if (fatalCloseCodes.has(code)) {
       stopping = true;
       clearTimers();
-      console.error('Discord rejected the bot token or Gateway settings. Check the token and app configuration.');
+      console.error(
+        'Discord rejected the bot token or Gateway settings. Check the token and app configuration.',
+      );
       process.exitCode = 1;
       return;
     }
