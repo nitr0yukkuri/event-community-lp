@@ -25,10 +25,6 @@ jobs:
           node-version-file: '.nvmrc'
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
-      - name: Temporary Gateway formatting diagnostic
-        run: |
-          npx prettier --write workers/gateway/index.mjs tests/gateway.test.mjs
-          git --no-pager diff -- workers/gateway/index.mjs tests/gateway.test.mjs
       - run: npm run format:check
       - run: npm test
       - run: npm run classify:report
