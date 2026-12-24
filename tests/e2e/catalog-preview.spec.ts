@@ -23,7 +23,10 @@ test('published events are rendered as safe links', async ({ page }) => {
   const titleLink = page.getByRole('link', { name: '<script>event</script>' });
   await expect(titleLink).toHaveAttribute('href', 'https://example.com/event');
   const detailsLink = page.getByRole('link', { name: '掲載情報' });
-  await expect(detailsLink).toHaveAttribute('href', '/events/event-12345678-1234-1234-1234-123456789abc/');
+  await expect(detailsLink).toHaveAttribute(
+    'href',
+    '/events/event-12345678-1234-1234-1234-123456789abc/',
+  );
   await expect(page.locator('#latest-events')).toContainText('2027年1月1日 / 大阪');
   await expect(page.locator('#latest-events script')).toHaveCount(0);
 });
