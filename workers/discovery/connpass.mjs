@@ -153,9 +153,7 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     })
     .map((event) => toCandidate(event, checkedAt))
     .filter(Boolean);
-  const candidateIds = new Set(
-    items.map((item) => new URL(item.url).pathname.split('/')[2]),
-  );
+  const candidateIds = new Set(items.map((item) => new URL(item.url).pathname.split('/')[2]));
   const retryIds = [...requestedIds].filter((id) => !candidateIds.has(id));
   let saved;
   try {
