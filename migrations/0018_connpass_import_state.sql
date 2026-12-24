@@ -72,6 +72,30 @@ BEGIN
   WHERE connpass_import_state.state='RETRY';
 END;
 
+-- Generic discovery can finish a Connpass candidate that was already queued.
+CREATE TRIGGER connpass_import_state_after_candidate_review
+AFTER UPDATE OF state ON discovery_candidates
+WHEN NEW.state='REVIEW'
+  AND OLD.state<>'REVIEW'
+  AND instr(NEW.canonical_url,'/event/')>0
+  AND (NEW.canonical_url LIKE 'https://connpass.com/event/%'
+    OR NEW.canonical_url LIKE 'https://%.connpass.com/event/%')
+  AND length(rtrim(substr(NEW.canonical_url,instr(NEW.canonical_url,'/event/')+7),'/')) BETWEEN 1 AND 16
+  AND rtrim(substr(NEW.canonical_url,instr(NEW.canonical_url,'/event/')+7),'/') NOT GLOB '*[^0-9]*'
+BEGIN
+  INSERT INTO connpass_import_state(event_id,canonical_url,state,updated_at,retry_at)
+  VALUES(
+    rtrim(substr(NEW.canonical_url,instr(NEW.canonical_url,'/event/')+7),'/'),
+    NEW.canonical_url,'REVIEW',NEW.updated_at,NULL
+  )
+  ON CONFLICT(event_id) DO UPDATE SET
+    canonical_url=excluded.canonical_url,
+    state='REVIEW',
+    updated_at=excluded.updated_at,
+    retry_at=NULL
+  WHERE connpass_import_state.state='RETRY';
+END;
+
 CREATE TRIGGER connpass_import_state_after_terminal_review
 AFTER UPDATE OF state ON discovery_candidates
 WHEN NEW.state IN ('REJECTED','PROMOTED')
