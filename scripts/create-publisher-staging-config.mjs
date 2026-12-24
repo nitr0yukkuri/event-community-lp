@@ -22,11 +22,22 @@ const applicationId = requireSnowflake(
   'DISCORD_APPLICATION_ID',
   process.env.DISCORD_APPLICATION_ID,
 );
-const guildId = requireSnowflake('DISCORD_GUILD_ID', process.env.DISCORD_GUILD_ID);
-const channelIds = requireSnowflakeList('PUBLISHER_CHANNEL_IDS', process.env.PUBLISHER_CHANNEL_IDS);
-const roleIds = requireSnowflakeList('PUBLISHER_ROLE_IDS', process.env.PUBLISHER_ROLE_IDS);
+const guildId = requireSnowflake(
+  'DISCORD_GUILD_ID',
+  process.env.DISCORD_GUILD_ID,
+);
+const channelIds = requireSnowflakeList(
+  'PUBLISHER_CHANNEL_IDS',
+  process.env.PUBLISHER_CHANNEL_IDS,
+);
+const roleIds = requireSnowflakeList(
+  'PUBLISHER_ROLE_IDS',
+  process.env.PUBLISHER_ROLE_IDS,
+);
 const databaseId = process.env.STAGING_D1_ID ?? '';
-if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(databaseId)) {
+if (
+  !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(databaseId)
+) {
   throw new Error('Invalid or missing STAGING_D1_ID.');
 }
 if (!['true', 'false'].includes(process.env.PUBLISHER_ENABLED)) {
