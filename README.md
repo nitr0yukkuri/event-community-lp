@@ -190,6 +190,7 @@ See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for ac
 - [Publisher architecture and runbook](docs/publisher.md)
 - [Discovery architecture](docs/discovery.md)
 - [Discord community sharing and ingress setup](docs/community-sharing.md)
+- [Discord Gateway presence runbook](docs/discord-gateway-cloudflare.md)
 - [Editorial operations](docs/editor.md)
 - [Search intent](docs/search-intent.md)
 - [MCP](docs/mcp.md)
