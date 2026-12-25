@@ -448,12 +448,11 @@ try {
     public_access: 'yes',
     technical_relevance: 'yes',
     source_checked_at: new Date().toISOString(),
-    tags: [...(ospnDraft.tags ?? []), 'osc2027osaka'],
   };
   // These permission fields and the approval are test-only attestations. The
   // event stays in the temporary local D1 and the directory is removed in finally.
   const ospnSearch = () =>
-    executeTool('search_events', { tag: 'osc2027osaka' }, db, 'https://community.example.net/');
+    executeTool('search_events', { tag: 'oss' }, db, 'https://community.example.net/');
   assert.equal((await ospnSearch()).structuredContent.events.length, 0);
   const ospnCreated = await c.add(ospnEvent, context());
   assert.equal((await ospnSearch()).structuredContent.events.length, 0);
