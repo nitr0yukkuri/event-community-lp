@@ -95,7 +95,7 @@ const env = {
   CATALOG_ENABLED: 'true',
   PUBLIC_INDEXABLE: 'true',
   PUBLIC_GUIDES_INDEXABLE: 'false',
-  PUBLIC_SITE_URL: 'https://community.example.test/',
+  PUBLIC_SITE_URL: 'https://community.example.net/',
   PUBLIC_DISCORD_INVITE_CODE: 'test-invite',
   NATURAL_SEARCH_ENABLED: 'false',
   MEMBERS_KV: {
