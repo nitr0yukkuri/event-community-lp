@@ -127,6 +127,7 @@ server = createServer(async (incoming, outgoing) => {
       console.log(line);
     });
     if (perfRecord) {
+      outgoing.setHeader('X-Perf-Worker-Duration-Ms', String(perfRecord.duration_ms));
       outgoing.setHeader('X-Perf-Db-Duration-Ms', String(perfRecord.db_duration_ms));
       outgoing.setHeader('X-Perf-Db-Calls', String(perfRecord.db_calls));
       outgoing.setHeader('X-Perf-Db-Rows-Read', String(perfRecord.db_rows_read));
