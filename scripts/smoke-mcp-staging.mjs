@@ -30,24 +30,20 @@ if (enabledText === 'false') {
       const elapsedMs = Math.round(performance.now() - started);
       const responseBytes = (await response.clone().arrayBuffer()).byteLength;
       httpSamples.push({ status: response.status, elapsedMs, responseBytes });
+      assert.equal(response.status, 200, 'MCP staging request must return HTTP 200');
       return response;
     },
   });
   const client = new Client({ name: 'event-share-mcp-staging-smoke', version: '1.0.0' });
   const callSamples = [];
 
-  async function callTool(name, args = {}) {
+  async function callTool(name, args = {}, allowError = false) {
     const started = performance.now();
     const result = await client.callTool({ name, arguments: args });
     const elapsedMs = Math.round(performance.now() - started);
-    if (result.isError) throw new Error('MCP staging tool call failed: ' + name);
-    callSamples.push({ name, elapsedMs });
-    return result.structuredContent;
-  }
-
-  function percentile(values, percentileValue) {
-    const sorted = [...values].sort((a, b) => a - b);
-    return sorted[Math.max(0, Math.ceil((percentileValue / 100) * sorted.length) - 1)];
+    if (!allowError && result.isError) throw new Error('MCP staging tool call failed: ' + name);
+    callSamples.push({ name, elapsedMs, isError: Boolean(result.isError) });
+    return result;
   }
 
   try {
@@ -56,26 +52,25 @@ if (enabledText === 'false') {
     const names = tools.tools.map((tool) => tool.name).sort();
     assert.deepEqual(names, ['get_event_details', 'search_events', 'search_scholarships']);
 
-    const eventResult = await callTool('search_events', { page: 1, pageSize: 1 });
-    assert.ok(Array.isArray(eventResult.events));
-    const scholarshipResult = await callTool('search_scholarships', { page: 1, pageSize: 1 });
-    assert.ok(Array.isArray(scholarshipResult.events));
+    const eventResult = await callTool('search_events', { page: 1, limit: 1 });
+    assert.ok(Array.isArray(eventResult.structuredContent.events));
+    const scholarshipResult = await callTool('search_scholarships', { page: 1, limit: 1 });
+    assert.ok(Array.isArray(scholarshipResult.structuredContent.events));
+
+    // Initialization and discovery count toward the existing 5 requests/minute client limit.
+    await new Promise((resolve) => setTimeout(resolve, 61_000));
 
     const slug =
-      eventResult.events[0]?.slug ?? 'event-00000000-0000-0000-0000-000000000000';
-    const details = await client.callTool({
-      name: 'get_event_details',
-      arguments: { slug },
-    });
-    if (eventResult.events.length) {
+      eventResult.structuredContent.events[0]?.slug ??
+      'event-00000000-0000-0000-0000-000000000000';
+    const details = await callTool('get_event_details', { slug }, true);
+    if (eventResult.structuredContent.events.length) {
       assert.equal(details.isError, false);
       assert.equal(details.structuredContent.event.slug, slug);
     } else {
       assert.equal(details.isError, true);
     }
-    callSamples.push({ name: 'get_event_details', elapsedMs: 0 });
 
-    const latencies = callSamples.map((sample) => sample.elapsedMs);
     console.log(
       JSON.stringify({
         enabled: true,
@@ -84,15 +79,10 @@ if (enabledText === 'false') {
         httpRequests: httpSamples.length,
         httpStatuses: httpSamples.map((sample) => sample.status),
         responseBytesTotal: httpSamples.reduce((sum, sample) => sum + sample.responseBytes, 0),
-        eventResults: eventResult.events.length,
-        scholarshipResults: scholarshipResult.events.length,
-        detailResult: eventResult.events.length ? 'found' : 'not-found',
+        eventResults: eventResult.structuredContent.events.length,
+        scholarshipResults: scholarshipResult.structuredContent.events.length,
+        detailResult: eventResult.structuredContent.events.length ? 'found' : 'not-found',
         toolCallLatenciesMs: callSamples,
-        sampleCount: callSamples.length,
-        sampleP50Ms: percentile(latencies, 50),
-        sampleP95Ms: percentile(latencies, 95),
-        sampleP99Ms: percentile(latencies, 99),
-        percentilesAreDescriptiveOnly: true,
       }),
     );
   } finally {
