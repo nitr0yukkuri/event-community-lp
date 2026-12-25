@@ -160,7 +160,7 @@ jobs:
             -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
             -e PERF_TEST_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             -e K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
-            -e K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99) \
+            -e 'K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99)' \
             -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" \
             grafana/k6:0.57.0 run -o experimental-prometheus-rw \
             --summary-export=/results/site-api-k6-capacity.json /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-capacity.log"
@@ -181,7 +181,7 @@ jobs:
             -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
             -e PERF_TEST_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             -e K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
-            -e K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99) \
+            -e 'K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99)' \
             -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" \
             grafana/k6:0.57.0 run -o experimental-prometheus-rw \
             --summary-export=/results/site-api-k6-500users.json /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-500users.log"
