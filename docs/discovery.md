@@ -56,3 +56,5 @@ ConnpassポーラーはWorkerの10分ごとの起動ごとにD1から共有URL�
 2026-12-25 UTC の staging 確認では、専用 `event-community-discovery-staging` Worker と `event-community-catalog-staging` D1 に migration `0018_connpass_import_state.sql` まで適用済み。Worker version `136f32c1` は100% Readyで、`CONNPASS_API_ENABLED=true`、`DISCOVERY_ENABLED=false`、`CONNPASS_API_KEY` secret、Logs enabledを確認した。共有URLはイベントID `410624` の1件。
 
 06:20:11.457 UTC のAPI試行は `connpass_unavailable_transport` だった。D1はrequest数6、`next_at=2026-12-25T07:20:11.309Z`。共有URLの取込状態と候補はまだない。APIキーはリクエストヘッダーで送信し、例外本文・APIキー・API応答本文はログに残さない。通信例外の安全な分類はtimeout、fetch_type_error、transportで記録し、HTTP 5xxはステータスだけを記録する。次のAPI試行予定は07:20 UTC。
+
+06:49:04 UTC に PR #182 のstaging workflowが version `c7024320-a1de-4a51-9951-850c5e2e5b6f` をデプロイした。Wranglerはmigrationの追加適用なし、Workerのデプロイ成功とcron triggerの反映を報告した。設定は `CONNPASS_API_ENABLED=true`、`DISCOVERY_ENABLED=false`、Logs enabled。APIの次回枠は、06:20の試行時点で記録した `2026-12-25T07:20:11.309Z`。この新versionからのAPI応答はまだ確認していない。
