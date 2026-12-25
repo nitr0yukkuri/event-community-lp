@@ -101,7 +101,11 @@ export default function () {
         }
         if (type === 'list') {
           const j = r.json();
-          return Array.isArray(j.events) && Number.isInteger(j.page) && typeof j.hasNext === 'boolean';
+          return (
+            Array.isArray(j.events) &&
+            Number.isInteger(j.page) &&
+            typeof j.hasNext === 'boolean'
+          );
         }
         if (type === 'detail') return r.json().slug === eventSlug;
         if (type === 'html') return (r.body || '').toLowerCase().includes('<html');
