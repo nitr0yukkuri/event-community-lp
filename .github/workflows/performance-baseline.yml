@@ -148,7 +148,7 @@ jobs:
           capacity_status=${PIPESTATUS[0]}
           set -e
           if [[ "$capacity_status" -ne 0 && "$capacity_status" -ne 99 ]]; then exit "$capacity_status"; fi
-          if grep -Eq '✗ \\{ scenario:load_(20|40)vus' "$RUNNER_TEMP/site-api-k6-capacity.log"; then
+          if grep -Eq '✗ \{ scenario:load_(20|40)vus' "$RUNNER_TEMP/site-api-k6-capacity.log"; then
             echo "The 20 or 40 VU baseline stage exceeded its latency target."
             exit 1
           fi
