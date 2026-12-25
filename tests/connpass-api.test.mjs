@@ -83,6 +83,32 @@ test('Connpass 429 is returned without an in-request retry', async () => {
   assert.equal(calls, 1);
 });
 
+test('unavailable Connpass failures expose only safe transport or 5xx diagnostics', async () => {
+  const service = {
+    sharedConnpassEventIds: async () => ['123'],
+    reserveProviderRequest: async () => ({ reserved: true }),
+    deferProviderRequest: async () => assert.fail('unavailable failures are not deferred here'),
+  };
+  const env = {
+    CONNPASS_API_ENABLED: 'true',
+    CONNPASS_API_KEY: 'test-only-key',
+  };
+
+  const transport = await pollConnpass(service, env, {
+    request: async () => {
+      throw new Error('request carried test-only-key');
+    },
+  });
+  assert.deepEqual(transport, { status: 'unavailable', diagnostic: 'transport' });
+  assert.equal(JSON.stringify(transport).includes('test-only-key'), false);
+
+  const upstream = await pollConnpass(service, env, {
+    request: async () => new Response('private upstream body', { status: 503 }),
+  });
+  assert.deepEqual(upstream, { status: 'unavailable', diagnostic: 'http_503' });
+  assert.equal(JSON.stringify(upstream).includes('private upstream body'), false);
+});
+
 test('scheduled poll requests only shared Connpass event IDs and stores review candidates', async () => {
   const saved = [];
   const reconciled = [];

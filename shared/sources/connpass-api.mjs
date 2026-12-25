@@ -3,10 +3,11 @@ const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_EVENTS = 100;
 
 export class ConnpassApiError extends Error {
-  constructor(code, { retryAfterMs = 0 } = {}) {
+  constructor(code, { retryAfterMs = 0, diagnostic = null } = {}) {
     super(code);
     this.code = code;
     this.retryAfterMs = retryAfterMs;
+    this.diagnostic = diagnostic;
   }
 }
 
@@ -122,7 +123,8 @@ export async function fetchConnpassEvents({
       signal: AbortSignal.timeout(10000),
     });
   } catch {
-    throw new ConnpassApiError('unavailable');
+    // Do not retain or log the exception message: runtimes and adapters may include request data.
+    throw new ConnpassApiError('unavailable', { diagnostic: 'transport' });
   }
 
   if (!response.ok) {
@@ -132,9 +134,12 @@ export async function fetchConnpassEvents({
       throw new ConnpassApiError('unauthorized', { retryAfterMs: 86400000 });
     if (response.status === 429)
       throw new ConnpassApiError('rate_limited', { retryAfterMs: delay || 86400000 });
-    throw new ConnpassApiError(response.status >= 500 ? 'unavailable' : 'request_rejected', {
-      retryAfterMs: delay,
-    });
+    if (response.status >= 500)
+      throw new ConnpassApiError('unavailable', {
+        retryAfterMs: delay,
+        diagnostic: `http_${response.status}`,
+      });
+    throw new ConnpassApiError('request_rejected', { retryAfterMs: delay });
   }
 
   const data = await readJson(response);
