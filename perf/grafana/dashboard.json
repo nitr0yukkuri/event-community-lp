@@ -188,7 +188,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 9
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -223,7 +223,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -254,7 +254,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -268,6 +268,41 @@
           "refId": "A",
           "expr": "max(k6_vus{testid=\"$testid\",scenario=~\"$scenario\"})",
           "legendFormat": "active VUs"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Worker handler p95 / p99 (ms)",
+      "description": "Site handler内部時間。HTTP全体との差が大きければbridge/queue、Worker時間が高くD1時間が低ければ非DB処理を調べます。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "k6_worker_handler_duration_ms_p95{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "Worker p95 {{route}} ({{scenario}})"
+        },
+        {
+          "refId": "B",
+          "expr": "k6_worker_handler_duration_ms_p99{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "Worker p99 {{route}} ({{scenario}})"
         }
       ]
     }
