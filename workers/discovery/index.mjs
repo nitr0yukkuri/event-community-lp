@@ -17,7 +17,8 @@ export async function tick(env, request = fetch) {
     // The D1 provider quota is the cadence gate; check each cron tick to absorb execution-time drift.
     const result = await pollConnpass(service, env, { request });
     const diagnostic =
-      result.diagnostic === 'transport' || /^http_5\d{2}$/.test(result.diagnostic ?? '')
+      ['transport', 'timeout', 'fetch_type_error'].includes(result.diagnostic) ||
+      /^http_5\d{2}$/.test(result.diagnostic ?? '')
         ? `_${result.diagnostic}`
         : '';
     outcomes.push(`connpass_${result.status}${diagnostic}`);

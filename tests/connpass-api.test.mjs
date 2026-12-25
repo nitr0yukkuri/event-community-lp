@@ -102,6 +102,24 @@ test('unavailable Connpass failures expose only safe transport or 5xx diagnostic
   assert.deepEqual(transport, { status: 'unavailable', diagnostic: 'transport' });
   assert.equal(JSON.stringify(transport).includes('test-only-key'), false);
 
+  const timeout = await pollConnpass(service, env, {
+    request: async () => {
+      const error = new Error('test-only timeout detail');
+      error.name = 'TimeoutError';
+      throw error;
+    },
+  });
+  assert.deepEqual(timeout, { status: 'unavailable', diagnostic: 'timeout' });
+  assert.equal(JSON.stringify(timeout).includes('test-only timeout detail'), false);
+
+  const fetchTypeError = await pollConnpass(service, env, {
+    request: async () => {
+      throw new TypeError('test-only fetch detail');
+    },
+  });
+  assert.deepEqual(fetchTypeError, { status: 'unavailable', diagnostic: 'fetch_type_error' });
+  assert.equal(JSON.stringify(fetchTypeError).includes('test-only fetch detail'), false);
+
   const upstream = await pollConnpass(service, env, {
     request: async () => new Response('private upstream body', { status: 503 }),
   });
