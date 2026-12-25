@@ -122,9 +122,15 @@ export async function fetchConnpassEvents({
       headers: { Accept: 'application/json', 'X-API-Key': apiKey },
       signal: AbortSignal.timeout(10000),
     });
-  } catch {
-    // Do not retain or log the exception message: runtimes and adapters may include request data.
-    throw new ConnpassApiError('unavailable', { diagnostic: 'transport' });
+  } catch (error) {
+    // Keep only a small class label; runtime messages may include request data.
+    const diagnostic =
+      error?.name === 'TimeoutError' || error?.name === 'AbortError'
+        ? 'timeout'
+        : error?.name === 'TypeError'
+          ? 'fetch_type_error'
+          : 'transport';
+    throw new ConnpassApiError('unavailable', { diagnostic });
   }
 
   if (!response.ok) {
