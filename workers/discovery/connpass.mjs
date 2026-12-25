@@ -139,7 +139,13 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     const retryAfterMs = Math.max(0, Number(error?.retryAfterMs) || 0);
     const deferMs = Math.max(retryAfterMs, longPause ? RETRY_PAUSE : 0);
     if (deferMs > 0) await service.deferProviderRequest('connpass', deferMs);
-    return { status: code };
+    const diagnostic =
+      error instanceof ConnpassApiError &&
+      (error.diagnostic === 'transport' ||
+        (typeof error.diagnostic === 'string' && /^http_5\d{2}$/.test(error.diagnostic)))
+        ? error.diagnostic
+        : null;
+    return diagnostic ? { status: code, diagnostic } : { status: code };
   }
 
   const requestedIds = new Set(eventIds.split(','));
