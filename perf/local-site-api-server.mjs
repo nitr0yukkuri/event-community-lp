@@ -130,10 +130,7 @@ server = createServer(async (incoming, outgoing) => {
       outgoing.setHeader('X-Perf-Db-Duration-Ms', String(perfRecord.db_duration_ms));
       outgoing.setHeader('X-Perf-Db-Calls', String(perfRecord.db_calls));
       outgoing.setHeader('X-Perf-Db-Rows-Read', String(perfRecord.db_rows_read));
-      outgoing.setHeader(
-        'X-Perf-Db-Metadata-Complete',
-        String(perfRecord.db_metadata_complete),
-      );
+      outgoing.setHeader('X-Perf-Db-Metadata-Complete', String(perfRecord.db_metadata_complete));
     }
     outgoing.statusCode = response.status;
     for (const [name, value] of response.headers) outgoing.setHeader(name, value);
