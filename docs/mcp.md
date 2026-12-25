@@ -2,7 +2,7 @@
 
 See the [Remote MCP architecture decision](adr/remote-mcp-server.md) for the chosen boundaries, alternatives, and consequences. This page records the protocol, operational configuration, and release gates.
 
-MCP is a separately configured tool integration, not a global AI search ranking mechanism. Start with a stateless, read-only Worker and the existing approved D1 projection. No server-side LLM, OAuth, arbitrary fetch, SQL or publication. The anonymous endpoint remains disabled by default and requires `MCP_RELEASE_APPROVED=true`, an exact HTTPS origin, catalog enabled/indexable, configured invitation and both rate-limit bindings. No cookies/session state; reject unapproved browser Origin and alternate hosts, no CORS. Native server clients may omit Origin. No verified public staging or production endpoint is recorded; a staging configuration exists, but deployment and client validation remain unverified.
+MCP is a separately configured tool integration, not a global AI search ranking mechanism. Start with a stateless, read-only Worker and the existing approved D1 projection. No server-side LLM, OAuth, arbitrary fetch, SQL or publication. The anonymous endpoint remains disabled by default and requires `MCP_ENABLED=true` and `MCP_RELEASE_APPROVED=true`, an exact HTTPS origin, catalog enabled/indexable, configured invitation and both rate-limit bindings. No cookies/session state; reject unapproved browser Origin and alternate hosts, no CORS. Native server clients may omit Origin. No verified public staging or production endpoint is recorded; a staging configuration exists, but deployment and client validation remain unverified.
 
 ## Protocol decision
 
