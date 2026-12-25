@@ -89,7 +89,7 @@ for (let i = 0; i < rows; i++) {
 }
 assert.match(sampleSlug, /^event-[a-f0-9-]{36}$/i);
 
-const env = {
+const workerEnv = {
   ...proxy.env,
   EVENTS_DB: db,
   CATALOG_ENABLED: 'true',
@@ -109,7 +109,7 @@ const env = {
       }),
   },
 };
-const internalOrigin = new URL(env.PUBLIC_SITE_URL).origin;
+const internalOrigin = new URL(workerEnv.PUBLIC_SITE_URL).origin;
 server = createServer(async (incoming, outgoing) => {
   try {
     const requestUrl = new URL(incoming.url || '/', internalOrigin);
@@ -117,7 +117,7 @@ server = createServer(async (incoming, outgoing) => {
       method: 'GET',
       headers: { accept: String(incoming.headers.accept || '*/*') },
     });
-    const response = await handleWeb(request, env);
+    const response = await handleWeb(request, workerEnv);
     outgoing.statusCode = response.status;
     for (const [name, value] of response.headers) outgoing.setHeader(name, value);
     outgoing.end(Buffer.from(await response.arrayBuffer()));
