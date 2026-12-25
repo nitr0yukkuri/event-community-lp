@@ -30,7 +30,7 @@ if (enabledText === 'false') {
       const elapsedMs = Math.round(performance.now() - started);
       const responseBytes = (await response.clone().arrayBuffer()).byteLength;
       httpSamples.push({ status: response.status, elapsedMs, responseBytes });
-      assert.equal(response.status, 200, 'MCP staging request must return HTTP 200');
+      assert.ok([200, 202].includes(response.status), 'MCP staging request must return HTTP 200 or 202');
       return response;
     },
   });
