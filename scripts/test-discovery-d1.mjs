@@ -426,11 +426,10 @@ try {
   const ospnPolicy = JSON.stringify([
     { origin: 'https://ospn.connpass.com', pathPrefix: '/event' },
   ]);
-  const ospnShare = await post(
-    { ...payload, url: ospnUrl },
-    shareEnv.SHARE_TOKEN,
-    { ...shareEnv, SOURCE_RULES: ospnPolicy },
-  );
+  const ospnShare = await post({ ...payload, url: ospnUrl }, shareEnv.SHARE_TOKEN, {
+    ...shareEnv,
+    SOURCE_RULES: ospnPolicy,
+  });
   assert.equal(ospnShare.status, 200);
   assert.deepEqual(await ospnShare.json(), { accepted: true, duplicate: false });
   const ospnShareRow = await db
@@ -484,10 +483,7 @@ try {
     db,
     'https://community.example.net/',
   );
-  assert.equal(
-    ospnDetails.structuredContent.event.name,
-    'オープンソースカンファレンス2027 Osaka',
-  );
+  assert.equal(ospnDetails.structuredContent.event.name, 'オープンソースカンファレンス2027 Osaka');
   await c.action('unpublish', ospnCreated.slug, ospnCreated.version, context());
   assert.equal((await ospnSearch()).structuredContent.events.length, 0);
   console.log(
