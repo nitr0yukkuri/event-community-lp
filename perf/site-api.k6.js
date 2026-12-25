@@ -2,6 +2,7 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 
+const workerDuration = new Trend('worker_handler_duration_ms', true);
 const d1Duration = new Trend('d1_duration_ms', true);
 const d1Calls = new Counter('d1_calls');
 const d1RowsRead = new Counter('d1_rows_read');
@@ -117,9 +118,11 @@ export default function () {
     redirects: 0,
   });
   const metricTags = { route: name };
+  const workerDurationMs = Number(response.headers['X-Perf-Worker-Duration-Ms']);
   const dbDuration = Number(response.headers['X-Perf-Db-Duration-Ms']);
   const dbCalls = Number(response.headers['X-Perf-Db-Calls']);
   const dbRowsRead = Number(response.headers['X-Perf-Db-Rows-Read']);
+  if (Number.isFinite(workerDurationMs)) workerDuration.add(workerDurationMs, metricTags);
   if (Number.isFinite(dbDuration)) d1Duration.add(dbDuration, metricTags);
   if (Number.isFinite(dbCalls)) d1Calls.add(dbCalls, metricTags);
   if (Number.isFinite(dbRowsRead)) d1RowsRead.add(dbRowsRead, metricTags);
@@ -127,6 +130,7 @@ export default function () {
   check(response, {
     'HTTP 200': (r) => r.status === 200,
     'local D1 metrics present': (r) =>
+      r.headers['X-Perf-Worker-Duration-Ms'] !== undefined &&
       r.headers['X-Perf-Db-Duration-Ms'] !== undefined &&
       r.headers['X-Perf-Db-Calls'] !== undefined &&
       r.headers['X-Perf-Db-Rows-Read'] !== undefined &&
