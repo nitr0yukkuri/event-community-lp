@@ -124,7 +124,7 @@ server = createServer(async (incoming, outgoing) => {
       try {
         perfRecord = JSON.parse(line);
       } catch {}
-      console.log(line);
+
     });
     if (perfRecord) {
       outgoing.setHeader('X-Perf-Worker-Duration-Ms', String(perfRecord.duration_ms));
