@@ -85,10 +85,10 @@ export default function () {
           return Array.isArray(j.events) && Number.isInteger(j.page) && typeof j.hasNext === 'boolean';
         }
         if (type === 'detail') return r.json().slug === eventSlug;
-        if (type === 'html') return /<html\\b/i.test(r.body || '');
-        if (type === 'rss') return /<rss\\b/i.test(r.body || '');
+        if (type === 'html') return /<html\b/i.test(r.body || '');
+        if (type === 'rss') return /<rss\b/i.test(r.body || '');
         if (type === 'calendar') return (r.body || '').includes('BEGIN:VCALENDAR');
-        if (type === 'sitemap') return /<urlset\\b/i.test(r.body || '');
+        if (type === 'sitemap') return /<urlset\b/i.test(r.body || '');
         return false;
       } catch {
         return false;
