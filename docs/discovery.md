@@ -57,4 +57,8 @@ ConnpassポーラーはWorkerの10分ごとの起動ごとにD1から共有URL�
 
 06:20:11.457 UTC のAPI試行は `connpass_unavailable_transport` だった。D1はrequest数6、`next_at=2026-12-25T07:20:11.309Z`。共有URLの取込状態と候補はまだない。APIキーはリクエストヘッダーで送信し、例外本文・APIキー・API応答本文はログに残さない。通信例外の安全な分類はtimeout、fetch_type_error、transportで記録し、HTTP 5xxはステータスだけを記録する。次のAPI試行予定は07:20 UTC。
 
-06:49:04 UTC に PR #182 のstaging workflowが version `c7024320-a1de-4a51-9951-850c5e2e5b6f` をデプロイした。Wranglerはmigrationの追加適用なし、Workerのデプロイ成功とcron triggerの反映を報告した。設定は `CONNPASS_API_ENABLED=true`、`DISCOVERY_ENABLED=false`、Logs enabled。07:20 UTCのAPI試行は `connpass_unavailable_fetch_type_error`。D1は要求数7、`next_at=2026-12-25T08:20:11.643Z`。共有URLのイベントID `410624` は `connpass_import_state` と候補がともに0件で、ConnpassからHTTP応答は得られていない。Workerの互換日付は `2026-12-09` で、API呼び出しは認証ヘッダーを守るため `redirect: "error"` を指定している。Cloudflareは `2026-12-22` より前の互換日付では `fetch_redirect_error` が必要と説明しており、未対応時はfetchがTypeErrorを返す。本PRでDiscoveryのstaging/example両設定にこの互換フラグを追加する。修正後のAPI応答は未確認。次の予約枠は08:20:11 UTCで、cronがそれより早く動いた場合は08:30 UTCになる。
+06:49:04 UTC に PR #182 のstaging workflowが version `c7024320-a1de-4a51-9951-850c5e2e5b6f` をデプロイした。Wranglerはmigrationの追加適用なし、Workerのデプロイ成功とcron triggerの反映を報告した。設定は `CONNPASS_API_ENABLED=true`、`DISCOVERY_ENABLED=false`、Logs enabled。
+
+07:20 UTCのAPI試行は `connpass_unavailable_fetch_type_error`。Worker互換日付 `2026-12-09` で `redirect: "error"` を使うには `fetch_redirect_error` が必要で、未対応だと送信前にTypeErrorとなる。PR #186でstaging/example両設定を修正し、07:28:25 UTCにversion `698d028e-ca45-43c6-bddb-3a5f7e3d69bf` をstagingへデプロイした。Wranglerはmigrationの追加適用なしを報告した。
+
+07:20の失敗はHTTP送信前と確認できたため、staging D1の`next_at`だけを07:29:32 UTCへ進め、要求数7は保持した。07:30 UTCの再試行は `connpass_unauthorized`。D1は要求数8、`next_at=2026-12-26T07:30:11.529Z`。この状態はHTTP 401/403のどちらかで、現在のログ分類では区別しない。共有URLのイベントID `410624` は取込状態と候補がともに0件。`CONNPASS_API_KEY` secretの登録は確認したが、値は読み出していないため、発行メールの値と一致するかは未確認。API成功はまだ確認できていない。
