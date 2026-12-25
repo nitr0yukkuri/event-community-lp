@@ -102,9 +102,7 @@ export default function () {
         if (type === 'list') {
           const j = r.json();
           return (
-            Array.isArray(j.events) &&
-            Number.isInteger(j.page) &&
-            typeof j.hasNext === 'boolean'
+            Array.isArray(j.events) && Number.isInteger(j.page) && typeof j.hasNext === 'boolean'
           );
         }
         if (type === 'detail') return r.json().slug === eventSlug;
