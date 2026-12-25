@@ -26,9 +26,9 @@ const context = () => ({
   operationId: String(223456789012345678n + BigInt(++sequence)),
   capabilities: ['catalog:review', 'catalog:approve'],
 });
-const checkedAt = new Date(Date.now() - 60000).toISOString().replace(/\\.\\d{3}Z$/, 'Z');
+const checkedAt = new Date(Date.now() - 60000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const dateAt = (i, hour) =>
-  new Date(Date.UTC(2090, 0, 1 + (i % 365), hour)).toISOString().replace(/\\.\\d{3}Z$/, 'Z');
+  new Date(Date.UTC(2090, 0, 1 + (i % 365), hour)).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 execFileSync(
   process.execPath,
