@@ -31,6 +31,7 @@ const paths = [
   ['sitemap', '/sitemap.xml', 'sitemap'],
 ];
 
+const targetVUs = [5, 10, 20, 40, 80, 160];
 const thresholds = {
   http_req_failed: ['rate<0.01'],
   checks: ['rate==1'],
@@ -39,37 +40,41 @@ if (profile === 'capacity') {
   Object.assign(
     thresholds,
     Object.fromEntries(
-      paths.map(([name]) => [
-        'http_req_duration{route:' + name + '}',
-        ['p(95)<300', 'p(99)<1000'],
-      ]),
+      targetVUs.flatMap((vus) =>
+        paths.map(([name]) => [
+          'http_req_duration{scenario:load_' + vus + 'vus,route:' + name + '}',
+          ['p(95)<300', 'p(99)<1000'],
+        ]),
+      ),
     ),
   );
 }
 
-export const options = {
-  scenarios: {
-    site_api:
-      profile === 'smoke'
-        ? {
-            executor: 'shared-iterations',
-            vus: 1,
-            iterations: paths.length * 2,
-            maxDuration: '1m',
-          }
-        : {
-            executor: 'ramping-vus',
-            startVUs: 0,
-            stages: [
-              { duration: '30s', target: 5 },
-              { duration: '45s', target: 10 },
-              { duration: '45s', target: 20 },
-              { duration: '1m', target: 40 },
-              { duration: '15s', target: 0 },
-            ],
-            gracefulRampDown: '5s',
+const scenarios =
+  profile === 'smoke'
+    ? {
+        site_api: {
+          executor: 'shared-iterations',
+          vus: 1,
+          iterations: paths.length * 2,
+          maxDuration: '1m',
+        },
+      }
+    : Object.fromEntries(
+        targetVUs.map((vus, index) => [
+          'load_' + vus + 'vus',
+          {
+            executor: 'constant-vus',
+            vus,
+            duration: '30s',
+            startTime: index * 35 + 's',
+            gracefulStop: '5s',
           },
-  },
+        ]),
+      );
+
+export const options = {
+  scenarios,
   thresholds,
   maxRedirects: 0,
   discardResponseBodies: false,
@@ -99,10 +104,10 @@ export default function () {
           return Array.isArray(j.events) && Number.isInteger(j.page) && typeof j.hasNext === 'boolean';
         }
         if (type === 'detail') return r.json().slug === eventSlug;
-        if (type === 'html') return /<html\\b/i.test(r.body || '');
-        if (type === 'rss') return /<rss\\b/i.test(r.body || '');
+        if (type === 'html') return (r.body || '').toLowerCase().includes('<html');
+        if (type === 'rss') return (r.body || '').toLowerCase().includes('<rss');
         if (type === 'calendar') return (r.body || '').includes('BEGIN:VCALENDAR');
-        if (type === 'sitemap') return /<urlset\\b/i.test(r.body || '');
+        if (type === 'sitemap') return (r.body || '').toLowerCase().includes('<urlset');
         return false;
       } catch {
         return false;
