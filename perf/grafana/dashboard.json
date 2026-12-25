@@ -178,7 +178,7 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "D1 読み取り行数 / リクエスト",
+      "title": "D1 読み取り行数 / D1 呼び出し数（1リクエストあたり）",
       "description": "ルート別の読み取り行数。SQLite/workerdローカル値。",
       "datasource": {
         "type": "prometheus",
@@ -200,13 +200,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "k6_d1_rows_read_total{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
-          "legendFormat": "rows read {{route}} ({{scenario}})"
+          "expr": "sum by (scenario,route) (rate(k6_d1_rows_read_total{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}[30s])) / sum by (scenario,route) (rate(k6_http_reqs_total{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}[30s]))",
+          "legendFormat": "rows / request {{route}} ({{scenario}})"
         },
         {
           "refId": "B",
-          "expr": "k6_d1_calls_total{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
-          "legendFormat": "D1 calls {{route}} ({{scenario}})"
+          "expr": "sum by (scenario,route) (rate(k6_d1_calls_total{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}[30s])) / sum by (scenario,route) (rate(k6_http_reqs_total{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}[30s]))",
+          "legendFormat": "D1 calls / request {{route}} ({{scenario}})"
         }
       ]
     },
