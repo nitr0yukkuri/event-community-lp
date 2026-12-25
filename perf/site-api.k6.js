@@ -126,6 +126,11 @@ export default function () {
   d1MetadataComplete.add(response.headers['X-Perf-Db-Metadata-Complete'] === 'true', metricTags);
   check(response, {
     'HTTP 200': (r) => r.status === 200,
+    'local D1 metrics present': (r) =>
+      r.headers['X-Perf-Db-Duration-Ms'] !== undefined &&
+      r.headers['X-Perf-Db-Calls'] !== undefined &&
+      r.headers['X-Perf-Db-Rows-Read'] !== undefined &&
+      r.headers['X-Perf-Db-Metadata-Complete'] !== undefined,
     'response contract': (r) => {
       try {
         if (type === 'summary') {
