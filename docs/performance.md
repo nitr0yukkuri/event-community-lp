@@ -50,3 +50,12 @@ PERF_COMPARE=1 を指定すると、同一の一時D1で公開ビューを複製
 一度に未完了GPUフレームは最大1件とし、完了待ちが続く場合は描画解像度を下げる。初回準備時間をPerformanceEntryに記録する。実機のGPU成功率・画質・消費電力は未検証。ブラウザのローカル計測はLCP候補・CLS概算・HTTP転送量のラボ観測であり、INPやフィールドp75ではない。
 
 既定のブラウザ計測は省モーション設定で実行し、GPUを起動しない。WebGPU対応ブラウザ・環境でGPU準備時間を計測するときは、ローカルサーバー起動後に `PERF_GPU=1 node perf/browser-baseline.mjs` を実行する。結果の `gpu_mode` が `requested` でも、`renderer` が `webgpu` でない場合は未計測であり、`gpu_ready_ms: null` を成功時間として扱わない。
+
+
+## Site API k6（ローカル合成データ）
+
+Performance baseline workflow に、Site の読み取りルートを同時に測るジョブを追加する。使い捨てのlocal D1へ100件の合成イベントを登録・承認し、Site Workerの同じroute handlerをloopback HTTP bridgeから呼ぶ。対象は summary/list/filter/page/detail、一覧・カテゴリ・詳細HTML、RSS/ICS/sitemap、合成KVの人数snapshot。外部サイト、Connpass、Discord、remote D1には接続しない。
+
+capacity profile は5/10/20/40/80/160 VUを各30秒ずつ実行する。各VUは1秒待って次の読み取りを行い、各人数段階・routeごとのp95/p99を記録する。5/10 VUは低負荷時の観測、20/40 VUはp95 300ms未満・p99 1秒未満を確認する基準段階、80/160 VUはその基準を超える位置を探すストレス段階として扱う。smokeはHTTPエラー1%未満・check 100%、capacity全体はHTTPエラー1%未満を要求し、20/40 VUの基準超過はCI失敗、80/160 VUの基準超過は限界測定として記録する。k6のVUは同時に実行するスクリプト数で、実ユーザー人数とは一致しない。結果から言えるのはこのローカル条件で基準を通過したVUまでであり、実ユーザー上限やCloudflareの限界ではない。
+
+この結果はローカルNode HTTP bridgeとlocal workerd/D1上のhandler測定であり、Cloudflare edge・本番D1・キャッシュ・無料枠・実ユーザーの容量保証ではない。Site stagingへの実負荷は専用の合成データ環境を確認してから別途実施する。MCPは日次tool quotaとrate limitに従い単発契約試験、Publisher/Ingress/Editor/Gatewayの書込み・認証操作とcronは既存のsynthetic contract testsで扱う。
