@@ -132,7 +132,18 @@ jobs:
           log="$RUNNER_TEMP/perf-site-api-server.log"
           PERF_ROWS=100 PERF_READY_FILE="$ready" node perf/local-site-api-server.mjs > "$log" 2>&1 &
           server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; docker rm -f perf-prometheus >/dev/null 2>&1 || true' EXIT
+          docker run -d --rm --name perf-prometheus --network host \
+            -v "$PWD/perf/grafana/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+            prom/prometheus:v3.2.1 \
+            --config.file=/etc/prometheus/prometheus.yml \
+            --storage.tsdb.retention.time=24h \
+            --web.enable-remote-write-receiver > /dev/null
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:9090/-/ready > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:9090/-/ready > /dev/null
           for i in $(seq 1 240); do
             if test -f "$ready"; then break; fi
             if ! kill -0 "$server_pid" 2>/dev/null; then cat "$log"; exit 1; fi
@@ -144,7 +155,15 @@ jobs:
           set -o pipefail
           docker run --rm --network host -e PERF_MODE=site-api -e PERF_PROFILE=smoke -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" -v "$PWD/perf:/scripts:ro" grafana/k6:0.57.0 run /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-smoke.log"
           set +e
-          docker run --rm --network host -e PERF_MODE=site-api -e PERF_PROFILE=capacity -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" grafana/k6:0.57.0 run --summary-export=/results/site-api-k6-capacity.json /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-capacity.log"
+          docker run --rm --network host \
+            -e PERF_MODE=site-api -e PERF_PROFILE=capacity \
+            -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
+            -e PERF_TEST_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -e K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
+            -e K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99) \
+            -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" \
+            grafana/k6:0.57.0 run -o experimental-prometheus-rw \
+            --summary-export=/results/site-api-k6-capacity.json /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-capacity.log"
           capacity_status=${PIPESTATUS[0]}
           set -e
           if [[ "$capacity_status" -ne 0 && "$capacity_status" -ne 99 ]]; then exit "$capacity_status"; fi
@@ -156,7 +175,25 @@ jobs:
             echo "The aggregate HTTP failure rate exceeded the error budget."
             exit 1
           fi
-          echo "20 and 40 VU baseline stages passed; higher stages record the local capacity boundary."
+          set +e
+          docker run --rm --network host \
+            -e PERF_MODE=site-api -e PERF_PROFILE=users500 \
+            -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
+            -e PERF_TEST_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -e K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
+            -e K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99) \
+            -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" \
+            grafana/k6:0.57.0 run -o experimental-prometheus-rw \
+            --summary-export=/results/site-api-k6-500users.json /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-500users.log"
+          users500_status=${PIPESTATUS[0]}
+          set -e
+          if [[ "$users500_status" -ne 0 && "$users500_status" -ne 99 ]]; then exit "$users500_status"; fi
+          if grep -Eq '✗ [{] scenario:load_500users' "$RUNNER_TEMP/site-api-k6-500users.log"; then
+            echo "The 500-VU / 10-second-think-time target exceeded its p95 or p99 threshold."
+          else
+            echo "The 500-VU / 10-second-think-time target met its p95/p99 thresholds."
+          fi
+          echo "20/40 VU baseline and the separate 500-VU user model are recorded; stress stages locate the local capacity boundary."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -166,3 +203,5 @@ jobs:
             ${{ runner.temp }}/site-api-k6-smoke.log
             ${{ runner.temp }}/site-api-k6-capacity.log
             ${{ runner.temp }}/site-api-k6-capacity.json
+            ${{ runner.temp }}/site-api-k6-500users.log
+            ${{ runner.temp }}/site-api-k6-500users.json
