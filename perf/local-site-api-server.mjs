@@ -118,13 +118,16 @@ server = createServer(async (incoming, outgoing) => {
       method: 'GET',
       headers: { accept: String(incoming.headers.accept || '*/*') },
     });
+    const requestMetricsEnabled =
+      workerEnv.PERF_METRICS === 'true' &&
+      String(incoming.headers['x-perf-metrics'] || '').toLowerCase() === 'true';
+    const requestEnv = requestMetricsEnabled ? workerEnv : { ...workerEnv, PERF_METRICS: '' };
     let perfRecord;
-    const response = await handleWeb(request, workerEnv, (line) => {
-      if (workerEnv.PERF_METRICS !== 'true') return;
+    const response = await handleWeb(request, requestEnv, (line) => {
+      if (!requestMetricsEnabled) return;
       try {
         perfRecord = JSON.parse(line);
       } catch {}
-
     });
     if (perfRecord) {
       outgoing.setHeader('X-Perf-Worker-Duration-Ms', String(perfRecord.duration_ms));

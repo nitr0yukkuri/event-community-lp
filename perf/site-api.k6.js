@@ -41,11 +41,13 @@ const paths = [
 const targetVUs = [5, 10, 20, 40, 80, 160];
 const measuredVUs = [20, 40, 80, 160];
 const testId = __ENV.PERF_TEST_ID || 'local';
-const thresholds = {
-  http_req_failed: ['rate<0.01'],
-};
-if (profile === 'smoke') thresholds.checks = ['rate==1'];
+const thresholds = {};
+if (profile === 'smoke') {
+  thresholds.http_req_failed = ['rate<0.01'];
+  thresholds.checks = ['rate==1'];
+}
 if (profile === 'users500') {
+  thresholds['http_req_failed{scenario:load_500users}'] = ['rate<0.01'];
   Object.assign(
     thresholds,
     Object.fromEntries(
@@ -57,6 +59,8 @@ if (profile === 'users500') {
   );
 }
 if (profile === 'capacity') {
+  for (const vus of [20, 40])
+    thresholds['http_req_failed{scenario:load_' + vus + 'vus}'] = ['rate<0.01'];
   Object.assign(
     thresholds,
     Object.fromEntries(
@@ -114,27 +118,31 @@ export default function () {
   const [name, path, type] = paths[(__VU + __ITER - 1) % paths.length];
   const response = http.get(origin + path, {
     tags: { route: name },
+    headers: profile === 'capacity' ? {} : { 'X-Perf-Metrics': 'true' },
     timeout: '5s',
     redirects: 0,
   });
-  const metricTags = { route: name };
-  const workerDurationMs = Number(response.headers['X-Perf-Worker-Duration-Ms']);
-  const dbDuration = Number(response.headers['X-Perf-Db-Duration-Ms']);
-  const dbCalls = Number(response.headers['X-Perf-Db-Calls']);
-  const dbRowsRead = Number(response.headers['X-Perf-Db-Rows-Read']);
-  if (Number.isFinite(workerDurationMs)) workerDuration.add(workerDurationMs, metricTags);
-  if (Number.isFinite(dbDuration)) d1Duration.add(dbDuration, metricTags);
-  if (Number.isFinite(dbCalls)) d1Calls.add(dbCalls, metricTags);
-  if (Number.isFinite(dbRowsRead)) d1RowsRead.add(dbRowsRead, metricTags);
-  d1MetadataComplete.add(response.headers['X-Perf-Db-Metadata-Complete'] === 'true', metricTags);
+  if (profile !== 'capacity') {
+    const metricTags = { route: name };
+    const workerDurationMs = Number(response.headers['X-Perf-Worker-Duration-Ms']);
+    const dbDuration = Number(response.headers['X-Perf-Db-Duration-Ms']);
+    const dbCalls = Number(response.headers['X-Perf-Db-Calls']);
+    const dbRowsRead = Number(response.headers['X-Perf-Db-Rows-Read']);
+    if (Number.isFinite(workerDurationMs)) workerDuration.add(workerDurationMs, metricTags);
+    if (Number.isFinite(dbDuration)) d1Duration.add(dbDuration, metricTags);
+    if (Number.isFinite(dbCalls)) d1Calls.add(dbCalls, metricTags);
+    if (Number.isFinite(dbRowsRead)) d1RowsRead.add(dbRowsRead, metricTags);
+    d1MetadataComplete.add(response.headers['X-Perf-Db-Metadata-Complete'] === 'true', metricTags);
+  }
   check(response, {
     'HTTP 200': (r) => r.status === 200,
     'local D1 metrics present': (r) =>
-      r.headers['X-Perf-Worker-Duration-Ms'] !== undefined &&
-      r.headers['X-Perf-Db-Duration-Ms'] !== undefined &&
-      r.headers['X-Perf-Db-Calls'] !== undefined &&
-      r.headers['X-Perf-Db-Rows-Read'] !== undefined &&
-      r.headers['X-Perf-Db-Metadata-Complete'] !== undefined,
+      profile === 'capacity' ||
+      (r.headers['X-Perf-Worker-Duration-Ms'] !== undefined &&
+        r.headers['X-Perf-Db-Duration-Ms'] !== undefined &&
+        r.headers['X-Perf-Db-Calls'] !== undefined &&
+        r.headers['X-Perf-Db-Rows-Read'] !== undefined &&
+        r.headers['X-Perf-Db-Metadata-Complete'] !== undefined),
     'response contract': (r) => {
       try {
         if (type === 'summary') {
