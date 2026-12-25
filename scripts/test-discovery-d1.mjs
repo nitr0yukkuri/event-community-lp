@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { getPlatformProxy } from 'wrangler';
@@ -419,6 +419,77 @@ try {
     await c.action('approve', created.slug, 1, reviewContext);
     return created;
   };
+  // Exercise the supplied OSC Osaka Connpass URL in disposable local D1 only.
+  // The share IDs and review approval below are synthetic; no Discord, Connpass,
+  // or Cloudflare service is contacted by this test.
+  const ospnUrl = 'https://ospn.connpass.com/event/412239/';
+  const ospnPolicy = JSON.stringify([
+    { origin: 'https://ospn.connpass.com', pathPrefix: '/event' },
+  ]);
+  const ospnShare = await post({ ...payload, url: ospnUrl }, shareEnv.SHARE_TOKEN, {
+    ...shareEnv,
+    SOURCE_RULES: ospnPolicy,
+  });
+  assert.equal(ospnShare.status, 200);
+  assert.deepEqual(await ospnShare.json(), { accepted: true, duplicate: false });
+  const ospnShareRow = await db
+    .prepare('SELECT canonical_url FROM community_shared_urls WHERE canonical_url=?')
+    .bind(ospnUrl)
+    .first();
+  assert.equal(ospnShareRow?.canonical_url, ospnUrl);
+
+  const ospnDraft = JSON.parse(
+    await readFile(resolve('editorial/drafts/osc-osaka-2027.json'), 'utf8'),
+  ).event;
+  const ospnEvent = {
+    ...ospnDraft,
+    url: ospnUrl,
+    listing_permission: 'yes',
+    public_access: 'yes',
+    technical_relevance: 'yes',
+    source_checked_at:
+      new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) + '+09:00',
+  };
+  // These permission fields and the approval are test-only attestations. The
+  // event stays in the temporary local D1 and the directory is removed in finally.
+  const ospnSearch = () =>
+    executeTool('search_events', { tag: 'oss' }, db, 'https://community.example.net/');
+  assert.equal((await ospnSearch()).structuredContent.events.length, 0);
+  const ospnCreated = await c.add(ospnEvent, context());
+  assert.equal((await ospnSearch()).structuredContent.events.length, 0);
+  const ospnSnapshot = (await c.preview(ospnCreated.slug)).event;
+  const ospnReview = context();
+  const ospnEvidenceUrl = 'https://event.ospn.jp/osc2027-osaka/';
+  const ospnEvidence = Object.fromEntries(
+    evidenceKeys(ospnSnapshot).map((key) => [
+      key,
+      { url: ospnEvidenceUrl, checked_at: ospnSnapshot.source_checked_at },
+    ]),
+  );
+  await c.confirmReview(
+    ospnCreated.slug,
+    ospnCreated.version,
+    ospnSnapshot,
+    ospnReview,
+    ospnEvidence,
+  );
+  await c.action('approve', ospnCreated.slug, ospnCreated.version, ospnReview);
+  const ospnHit = await ospnSearch();
+  assert.equal(ospnHit.structuredContent.events.length, 1);
+  assert.equal(ospnHit.structuredContent.events[0].official_url, ospnUrl);
+  const ospnDetails = await executeTool(
+    'get_event_details',
+    { slug: ospnCreated.slug },
+    db,
+    'https://community.example.net/',
+  );
+  assert.equal(ospnDetails.structuredContent.event.name, 'オープンソースカンファレンス2027 Osaka');
+  await c.action('unpublish', ospnCreated.slug, ospnCreated.version, context());
+  assert.equal((await ospnSearch()).structuredContent.events.length, 0);
+  console.log(
+    'OSC Osaka 2027 Connpass URL: local share, review gate, MCP search/details and unpublish passed.',
+  );
+
   const visible = await publishFixture({
     ...event,
     name: 'Visible integration event',
