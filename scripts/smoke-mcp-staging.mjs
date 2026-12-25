@@ -30,7 +30,10 @@ if (enabledText === 'false') {
       const elapsedMs = Math.round(performance.now() - started);
       const responseBytes = (await response.clone().arrayBuffer()).byteLength;
       httpSamples.push({ status: response.status, elapsedMs, responseBytes });
-      assert.ok([200, 202].includes(response.status), 'MCP staging request must return HTTP 200 or 202');
+      assert.ok(
+        [200, 202].includes(response.status),
+        'MCP staging request must return HTTP 200 or 202',
+      );
       return response;
     },
   });
@@ -61,8 +64,7 @@ if (enabledText === 'false') {
     await new Promise((resolve) => setTimeout(resolve, 61_000));
 
     const slug =
-      eventResult.structuredContent.events[0]?.slug ??
-      'event-00000000-0000-0000-0000-000000000000';
+      eventResult.structuredContent.events[0]?.slug ?? 'event-00000000-0000-0000-0000-000000000000';
     const details = await callTool('get_event_details', { slug }, true);
     if (eventResult.structuredContent.events.length) {
       assert.equal(details.isError, false);
