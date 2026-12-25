@@ -38,6 +38,7 @@ jobs:
       - run: npm run check:site
       - run: npm run check:pages-compat
       - run: npm run check:discovery
+      - run: npm run check:discovery:staging
       - run: npm run check:publisher
       - run: npm run check:mcp
       - run: npm run check:mcp:staging
