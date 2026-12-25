@@ -155,7 +155,7 @@ jobs:
           set -o pipefail
           docker run --rm --network host -e PERF_MODE=site-api -e PERF_PROFILE=smoke -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" -v "$PWD/perf:/scripts:ro" grafana/k6:0.57.0 run /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-smoke.log"
           set +e
-          docker run --rm --network host \
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
             -e PERF_MODE=site-api -e PERF_PROFILE=capacity \
             -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
             -e PERF_TEST_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
@@ -167,6 +167,7 @@ jobs:
           capacity_status=${PIPESTATUS[0]}
           set -e
           if [[ "$capacity_status" -ne 0 && "$capacity_status" -ne 99 ]]; then exit "$capacity_status"; fi
+          test -s "$RUNNER_TEMP/site-api-k6-capacity.json"
           if grep -Eq '✗ [{] scenario:load_(20|40)vus' "$RUNNER_TEMP/site-api-k6-capacity.log"; then
             echo "The 20 or 40 VU baseline stage exceeded its latency target."
             exit 1
@@ -176,7 +177,7 @@ jobs:
             exit 1
           fi
           set +e
-          docker run --rm --network host \
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
             -e PERF_MODE=site-api -e PERF_PROFILE=users500 \
             -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
             -e PERF_TEST_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
@@ -188,6 +189,7 @@ jobs:
           users500_status=${PIPESTATUS[0]}
           set -e
           if [[ "$users500_status" -ne 0 && "$users500_status" -ne 99 ]]; then exit "$users500_status"; fi
+          test -s "$RUNNER_TEMP/site-api-k6-500users.json"
           if grep -Eq '✗ [{] scenario:load_500users' "$RUNNER_TEMP/site-api-k6-500users.log"; then
             echo "The 500-VU / 10-second-think-time target exceeded its p95 or p99 threshold."
           else
