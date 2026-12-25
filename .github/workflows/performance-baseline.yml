@@ -115,3 +115,41 @@ jobs:
             browser-local.log
             k6-local.log
             k6-load-local.log
+
+  local-site-api-k6:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm ci --no-audit --no-fund
+      - name: Local synthetic Site API k6 smoke and capacity
+        run: |
+          set -euo pipefail
+          ready="$RUNNER_TEMP/perf-site-api-ready.json"
+          log="$RUNNER_TEMP/perf-site-api-server.log"
+          PERF_ROWS=100 PERF_READY_FILE="$ready" node perf/local-site-api-server.mjs > "$log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 240); do
+            if test -f "$ready"; then break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then cat "$log"; exit 1; fi
+            sleep 1
+          done
+          test -f "$ready"
+          curl -fsS http://127.0.0.1:8788/api/events/summary > /dev/null
+          event_slug=$(node -e "process.stdout.write(JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8')).eventSlug)" "$ready")
+          set -o pipefail
+          docker run --rm --network host -e PERF_MODE=site-api -e PERF_PROFILE=smoke -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" -v "$PWD/perf:/scripts:ro" grafana/k6:0.57.0 run /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-smoke.log"
+          docker run --rm --network host -e PERF_MODE=site-api -e PERF_PROFILE=capacity -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" grafana/k6:0.57.0 run --summary-export=/results/site-api-k6-capacity.json /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-capacity.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-api-k6-local
+          path: |
+            ${{ runner.temp }}/perf-site-api-server.log
+            ${{ runner.temp }}/site-api-k6-smoke.log
+            ${{ runner.temp }}/site-api-k6-capacity.log
+            ${{ runner.temp }}/site-api-k6-capacity.json
