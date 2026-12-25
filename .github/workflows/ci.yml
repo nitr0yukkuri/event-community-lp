@@ -25,10 +25,6 @@ jobs:
           node-version-file: '.nvmrc'
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
-      - name: Temporary Prettier diagnostic for k6 file
-        run: |
-          npx prettier perf/site-api.k6.js > "$RUNNER_TEMP/site-api-k6.formatted.js"
-          diff -u perf/site-api.k6.js "$RUNNER_TEMP/site-api-k6.formatted.js" || true
       - run: npm run format:check
       - run: npm test
       - run: npm run classify:report
