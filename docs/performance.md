@@ -56,6 +56,6 @@ PERF_COMPARE=1 を指定すると、同一の一時D1で公開ビューを複製
 
 Performance baseline workflow に、Site の読み取りルートを同時に測るジョブを追加する。使い捨てのlocal D1へ100件の合成イベントを登録・承認し、Site Workerの同じroute handlerをloopback HTTP bridgeから呼ぶ。対象は summary/list/filter/page/detail、一覧・カテゴリ・詳細HTML、RSS/ICS/sitemap、合成KVの人数snapshot。外部サイト、Connpass、Discord、remote D1には接続しない。
 
-capacity profile は5→10→20→40 VUへ段階的に上げ、各VUは1秒待って次の読み取りを行う。HTTP失敗率1%未満、check 100%、routeごとのp95 300ms未満・p99 1秒未満を暫定しきい値にする。k6のVUは同時に実行するスクリプト数で、実ユーザー人数とは一致しない。
+capacity profile は5/10/20/40/80/160 VUを各30秒（160 VUのみ同じ30秒）実行する。各VUは1秒待って次の読み取りを行い、各人数段階・routeごとのp95/p99を別々に記録する。HTTP失敗率1%未満、check 100%、routeごとのp95 300ms未満・p99 1秒未満を暫定しきい値にする。k6のVUは同時に実行するスクリプト数で、実ユーザー人数とは一致しない。結果から言えるのはこのローカル条件で通過した最大VUまでであり、実ユーザー上限やCloudflareの限界ではない。
 
 この結果はローカルNode HTTP bridgeとlocal workerd/D1上のhandler測定であり、Cloudflare edge・本番D1・キャッシュ・無料枠・実ユーザーの容量保証ではない。Site stagingへの実負荷は専用の合成データ環境を確認してから別途実施する。MCPは日次tool quotaとrate limitに従い単発契約試験、Publisher/Ingress/Editor/Gatewayの書込み・認証操作とcronは既存のsynthetic contract testsで扱う。
