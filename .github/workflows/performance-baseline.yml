@@ -130,7 +130,7 @@ jobs:
           set -euo pipefail
           ready="$RUNNER_TEMP/perf-site-api-ready.json"
           log="$RUNNER_TEMP/perf-site-api-server.log"
-          PERF_ROWS=100 PERF_READY_FILE="$ready" node perf/local-site-api-server.mjs > "$log" 2>&1 &
+          PERF_METRICS=true PERF_ROWS=100 PERF_READY_FILE="$ready" node perf/local-site-api-server.mjs > "$log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; docker rm -f perf-prometheus >/dev/null 2>&1 || true' EXIT
           docker run -d --rm --name perf-prometheus --network host \
