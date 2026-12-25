@@ -64,7 +64,7 @@ capacity profile は5/10/20/40/80/160 VUを各30秒ずつ実行する。各VUは
 
 `users500` は500個のk6仮想ユーザーを120秒維持し、各VUがレスポンス後に10秒待ってから次を読みます。目安は約50リクエスト/秒です。これは「500人が同時にアクセス」した実測ではなく、500個のスクリプトが動く負荷モデルです。各VUは一度に1リクエストだけ送ります。閾値はルート別p95 750ms未満・p99 1.5秒未満。超過してもCIを失敗させず、500 VUモデルの計測結果として記録します。20/40 VUの既存基準とHTTPエラー率の判定は維持します。
 
-`PERF_METRICS=true` はローカル合成API fixtureでのみ設定します。Site handlerの既存計測からD1時間・呼び出し回数・読み取り行数・メタデータ完全性を取得し、合成APIのレスポンスヘッダーを経由してk6のカスタムメトリクスに渡します。これらのヘッダーは一時HTTP bridgeだけが付け、Site Workerの通常公開ルートには追加しません。SQL、バインド値、イベントURL、slug、利用者情報は記録しません。`first()`/`raw()`/`batch()`などで行数や時間を取れない場合、完全性を未計測として扱います。
+`PERF_METRICS=true` はローカル合成API fixtureでのみ設定します。Site handlerの既存計測からWorker handler時間・D1時間・呼び出し回数・読み取り行数・メタデータ完全性を取得し、合成APIのレスポンスヘッダーを経由してk6のカスタムメトリクスに渡します。これらのヘッダーは一時HTTP bridgeだけが付け、Site Workerの通常公開ルートには追加しません。SQL、バインド値、イベントURL、slug、利用者情報は記録しません。`first()`/`raw()`/`batch()`などで行数や時間を取れない場合、完全性を未計測として扱います。
 
 Performance baseline workflowは同じローカル試験IDでk6メトリクスを使い捨てPrometheusへremote-writeし、serverログ・k6 summary JSONと合わせてCI artifactへ保存します。Grafana dashboard JSONはこのPrometheusメトリクスを読みます。手元でダッシュボードを見る場合、Dockerを使い次を実行します。
 
@@ -76,7 +76,8 @@ Grafanaは `http://127.0.0.1:3000`、Prometheusは `http://127.0.0.1:9090` で�
 
 ダッシュボードの見方：
 
-- HTTP p95/p99が悪くD1時間が低い場合、D1以外のWorker処理、HTTP bridge、または負荷生成runnerが先に詰まった可能性があります。
+- HTTP p95/p99が悪くWorker時間が低い場合、bridge/Nodeの待ち行列か負荷生成runnerが先に詰まった可能性があります。
+- Worker時間が高くD1時間が低い場合、D1以外のWorker処理が候補です。HTML生成、JSONシリアライズ、ルート処理を個別にprofileします。
 - D1時間と読み取り行数が同時に増える場合、クエリ計画・索引・読み取り件数を調べます。
 - D1呼び出し回数だけが多い場合、ルートごとのDB往復回数を調べます。
 - すべてのルートが同時に悪化する場合、Node runnerやlocal workerd/SQLiteのCPU・I/Oを確認します。ローカル試験だけでCloudflare本番のボトルネックとは断定しません。
