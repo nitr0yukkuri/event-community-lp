@@ -1,6 +1,6 @@
 # コミュニティ共有からイベント候補を作る
 
-この文書は、2026-12-24 UTC 時点の main のコードと staging 設定を基準に、実装・ローカル検証・実運用を区別する。実サービスの有効化状況や掲載許諾は、コードやテストだけでは判断できない。共有対象の許諾は未取得であり、通知・許諾、対象チャンネルと保存方針の確認前に本番で受信しない。[共有境界と事前手順](community-sharing.md)、[編集者の運用](editor.md)、[本番監査](production-audit-2026-12.md) も参照する。
+この文書は、2026-12-25 UTC 時点の main のコードと staging 設定を基準に、実装・ローカル検証・実運用を区別する。実サービスの有効化状況や掲載許諾は、コードやテストだけでは判断できない。共有対象の許諾は未取得であり、通知・許諾、対象チャンネルと保存方針の確認前に本番で受信しない。[共有境界と事前手順](community-sharing.md)、[編集者の運用](editor.md)、[本番監査](production-audit-2026-12.md) も参照する。
 
 ## 構成と公開境界
 
@@ -53,5 +53,5 @@ Discovery WorkerのConnpass APIポーラーは CONNPASS_API_ENABLED=true で動�
 
 ConnpassポーラーはWorkerの10分ごとの起動ごとにD1から共有URLを読み、D1のprovider limitを唯一の実行タイミング制御として使います。APIリクエストは1時間に1回・UTC日あたり24回までで、cron起動時刻と前回リクエスト時刻のずれで1時間分の取りこぼしを起こしません。D1では新しい共有時刻順に、取込状態が未作成のConnpassイベントIDを最大10,000件から選び、重複を除いて最大100件ずつ対象にします。候補を作成するとイベントID単位の取込状態を保存し、編集者が却下・承認した結果も候補の7日期限を越えて保持します。未判断候補が期限切れで削除された場合は再取得可能になります。APIが要求IDを返さない、候補化できない、または保存先の制約で新しい候補にできない場合、既存の取込状態を保ち、それ以外のIDはRETRY状態で7日間保留してから再確認します。取り込み済み・却下済み・承認済みIDはAPI対象から外れ、同じ候補が定期的に復活しません。Connpass APIは未取込IDを候補化するために使い、既取込候補や公開済みイベントの内容は自動更新しません。イベント内容の更新は既存の編集・公式確認フローで行います。1回のAPI要求は最大100件で自動ページングしません。応答件数が100件または results_available が返却件数を超える場合は partial として記録します。クォータは同じD1内の1時間に1回・UTC日あたり24回です。同一キーを使う他環境や別アプリからの呼び出しとは上限を共有しないため、Connpass APIを有効にするWorkerはstagingの1環境だけにします。
 
-2026-12-25 UTC の staging 確認では、専用 `event-community-discovery-staging` Worker と `event-community-catalog-staging` D1 に migration `0018_connpass_import_state.sql` まで適用済み。Worker の `CONNPASS_API_ENABLED=true`、`DISCOVERY_ENABLED=false`、`CONNPASS_API_KEY` secret を確認した。`community_shared_urls` にはイベントID `410624` の共有URLが1件ある。D1のConnpass枠は2026-12-25 UTCに5回予約され、最新の `next_at` は `2026-12-25T06:10:11.672Z`。対象イベントの候補行・`connpass_import_state` 行はまだない。これらの実行時はWorker Logsが無効で、API応答の成否は分からない。Worker Logsはstaging用 Wrangler設定に明記し、次回デプロイ以降もInvocation logsと保存を有効にする。
+2026-12-25 UTC の staging 確認では、専用 `event-community-discovery-staging` Worker と `event-community-catalog-staging` D1 に migration `0018_connpass_import_state.sql` まで適用済み。Worker の `CONNPASS_API_ENABLED=true`、`DISCOVERY_ENABLED=false`、`CONNPASS_API_KEY` secret を確認した。`community_shared_urls` にはイベントID `410624` の共有URLが1件ある。2026-12-25 05:10 UTC のAPI試行はログ上 `connpass_unavailable`、05:40 UTC のcronは `connpass_deferred`。D1のConnpass枠は5回予約済みで、`next_at` は `2026-12-25T06:10:11.672Z`。対象イベントの候補行・`connpass_import_state` 行はまだない。05:10 UTC の失敗は現在のコードが通信エラーとHTTP 5xxを同じ `unavailable` にまとめるため、詳細原因は未確定。ログ永続化設定はPR #177でstagingへ反映済み（Worker version `5c0eafab`、Logs enabled、Traces disabled）。本PRではAPIキー・例外メッセージ・応答本文を記録せず、次回API試行から通信失敗とHTTP 5xxを安全な分類でログに残す。D1の次の予約時刻に最初に当たるcronは06:20 UTCの見込み。
 
