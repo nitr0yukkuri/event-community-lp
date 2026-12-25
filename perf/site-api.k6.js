@@ -1,5 +1,11 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
+import { Counter, Rate, Trend } from 'k6/metrics';
+
+const d1Duration = new Trend('d1_duration_ms', true);
+const d1Calls = new Counter('d1_calls');
+const d1RowsRead = new Counter('d1_rows_read');
+const d1MetadataComplete = new Rate('d1_metadata_complete');
 
 const origin = __ENV.PERF_ORIGIN || 'http://127.0.0.1:8788';
 if (origin !== 'http://127.0.0.1:8788')
@@ -10,7 +16,7 @@ const eventSlug = __ENV.PERF_EVENT_SLUG || '';
 if (!/^event-[a-f0-9-]{36}$/i.test(eventSlug))
   throw new Error('PERF_EVENT_SLUG must come from the local synthetic fixture');
 const profile = __ENV.PERF_PROFILE || 'smoke';
-if (!['smoke', 'capacity'].includes(profile)) throw new Error('Invalid PERF_PROFILE');
+if (!['smoke', 'capacity', 'users500'].includes(profile)) throw new Error('Invalid PERF_PROFILE');
 
 const paths = [
   ['summary', '/api/events/summary', 'summary'],
@@ -33,10 +39,22 @@ const paths = [
 
 const targetVUs = [5, 10, 20, 40, 80, 160];
 const measuredVUs = [20, 40, 80, 160];
+const testId = __ENV.PERF_TEST_ID || 'local';
 const thresholds = {
   http_req_failed: ['rate<0.01'],
 };
 if (profile === 'smoke') thresholds.checks = ['rate==1'];
+if (profile === 'users500') {
+  Object.assign(
+    thresholds,
+    Object.fromEntries(
+      paths.map(([name]) => [
+        'http_req_duration{scenario:load_500users,route:' + name + '}',
+        ['p(95)<750', 'p(99)<1500'],
+      ]),
+    ),
+  );
+}
 if (profile === 'capacity') {
   Object.assign(
     thresholds,
@@ -61,22 +79,32 @@ const scenarios =
           maxDuration: '1m',
         },
       }
-    : Object.fromEntries(
-        targetVUs.map((vus, index) => [
-          'load_' + vus + 'vus',
-          {
+    : profile === 'users500'
+      ? {
+          load_500users: {
             executor: 'constant-vus',
-            vus,
-            duration: '30s',
-            startTime: index * 35 + 's',
-            gracefulStop: '5s',
+            vus: 500,
+            duration: '120s',
+            gracefulStop: '10s',
           },
-        ]),
-      );
+        }
+      : Object.fromEntries(
+          targetVUs.map((vus, index) => [
+            'load_' + vus + 'vus',
+            {
+              executor: 'constant-vus',
+              vus,
+              duration: '30s',
+              startTime: index * 35 + 's',
+              gracefulStop: '5s',
+            },
+          ]),
+        );
 
 export const options = {
   scenarios,
   thresholds,
+  tags: { testid: testId },
   maxRedirects: 0,
   discardResponseBodies: false,
 };
@@ -88,6 +116,14 @@ export default function () {
     timeout: '5s',
     redirects: 0,
   });
+  const metricTags = { route: name };
+  const dbDuration = Number(response.headers['X-Perf-Db-Duration-Ms']);
+  const dbCalls = Number(response.headers['X-Perf-Db-Calls']);
+  const dbRowsRead = Number(response.headers['X-Perf-Db-Rows-Read']);
+  if (Number.isFinite(dbDuration)) d1Duration.add(dbDuration, metricTags);
+  if (Number.isFinite(dbCalls)) d1Calls.add(dbCalls, metricTags);
+  if (Number.isFinite(dbRowsRead)) d1RowsRead.add(dbRowsRead, metricTags);
+  d1MetadataComplete.add(response.headers['X-Perf-Db-Metadata-Complete'] === 'true', metricTags);
   check(response, {
     'HTTP 200': (r) => r.status === 200,
     'response contract': (r) => {
@@ -117,5 +153,5 @@ export default function () {
       }
     },
   });
-  sleep(profile === 'capacity' ? 1 : 0.2);
+  sleep(profile === 'capacity' ? 1 : profile === 'users500' ? 10 : 0.2);
 }
