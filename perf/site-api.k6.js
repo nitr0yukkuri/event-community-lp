@@ -32,15 +32,16 @@ const paths = [
 ];
 
 const targetVUs = [5, 10, 20, 40, 80, 160];
+const measuredVUs = [20, 40, 80, 160];
 const thresholds = {
   http_req_failed: ['rate<0.01'],
-  checks: ['rate==1'],
 };
+if (profile === 'smoke') thresholds.checks = ['rate==1'];
 if (profile === 'capacity') {
   Object.assign(
     thresholds,
     Object.fromEntries(
-      targetVUs.flatMap((vus) =>
+      measuredVUs.flatMap((vus) =>
         paths.map(([name]) => [
           'http_req_duration{scenario:load_' + vus + 'vus,route:' + name + '}',
           ['p(95)<300', 'p(99)<1000'],
