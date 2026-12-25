@@ -25,7 +25,9 @@ if (enabledText === 'false') {
   const httpSamples = [];
   const transport = new StreamableHTTPClientTransport(endpoint, {
     fetch: async (input, init) => {
-      const method = String(init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      const method = String(
+        init?.method ?? (input instanceof Request ? input.method : 'GET'),
+      ).toUpperCase();
       const started = performance.now();
       const response = await fetch(input, init);
       const elapsedMs = Math.round(performance.now() - started);
