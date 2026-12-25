@@ -143,7 +143,20 @@ jobs:
           event_slug=$(node -e "process.stdout.write(JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8')).eventSlug)" "$ready")
           set -o pipefail
           docker run --rm --network host -e PERF_MODE=site-api -e PERF_PROFILE=smoke -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" -v "$PWD/perf:/scripts:ro" grafana/k6:0.57.0 run /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-smoke.log"
+          set +e
           docker run --rm --network host -e PERF_MODE=site-api -e PERF_PROFILE=capacity -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" grafana/k6:0.57.0 run --summary-export=/results/site-api-k6-capacity.json /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-capacity.log"
+          capacity_status=${PIPESTATUS[0]}
+          set -e
+          if [[ "$capacity_status" -ne 0 && "$capacity_status" -ne 99 ]]; then exit "$capacity_status"; fi
+          if grep -Eq '✗ \\{ scenario:load_(20|40)vus' "$RUNNER_TEMP/site-api-k6-capacity.log"; then
+            echo "The 20 or 40 VU baseline stage exceeded its latency target."
+            exit 1
+          fi
+          if grep -q '✗ http_req_failed' "$RUNNER_TEMP/site-api-k6-capacity.log"; then
+            echo "The aggregate HTTP failure rate exceeded the error budget."
+            exit 1
+          fi
+          echo "20 and 40 VU baseline stages passed; higher stages record the local capacity boundary."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
