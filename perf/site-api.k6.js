@@ -4,6 +4,8 @@ import { check, sleep } from 'k6';
 const origin = __ENV.PERF_ORIGIN || 'http://127.0.0.1:8788';
 if (origin !== 'http://127.0.0.1:8788')
   throw new Error('This synthetic API capacity test is local-only');
+const mode = __ENV.PERF_MODE || 'site-api';
+if (mode !== 'site-api') throw new Error('Invalid PERF_MODE');
 const eventSlug = __ENV.PERF_EVENT_SLUG || '';
 if (!/^event-[a-f0-9-]{36}$/i.test(eventSlug))
   throw new Error('PERF_EVENT_SLUG must come from the local synthetic fixture');
