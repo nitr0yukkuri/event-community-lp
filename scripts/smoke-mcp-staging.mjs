@@ -25,15 +25,22 @@ if (enabledText === 'false') {
   const httpSamples = [];
   const transport = new StreamableHTTPClientTransport(endpoint, {
     fetch: async (input, init) => {
+      const method = String(init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
       const started = performance.now();
       const response = await fetch(input, init);
       const elapsedMs = Math.round(performance.now() - started);
       const responseBytes = (await response.clone().arrayBuffer()).byteLength;
-      httpSamples.push({ status: response.status, elapsedMs, responseBytes });
-      assert.ok(
-        [200, 202].includes(response.status),
-        'MCP staging request must return HTTP 200 or 202',
-      );
+      httpSamples.push({ method, status: response.status, elapsedMs, responseBytes });
+      if (method === 'POST') {
+        assert.ok(
+          [200, 202].includes(response.status),
+          'MCP staging POST must return HTTP 200 or 202',
+        );
+      } else if (method === 'GET') {
+        assert.equal(response.status, 405, 'MCP staging GET stream probe must be rejected');
+      } else {
+        assert.fail('Unexpected MCP staging request method: ' + method);
+      }
       return response;
     },
   });
@@ -73,12 +80,21 @@ if (enabledText === 'false') {
       assert.equal(details.isError, true);
     }
 
+    const httpResponseFailures = httpSamples.filter(
+      ({ method, status }) =>
+        (method === 'POST' && ![200, 202].includes(status)) ||
+        (method === 'GET' && status !== 405) ||
+        !['POST', 'GET'].includes(method),
+    );
+    assert.deepEqual(httpResponseFailures, [], 'Unexpected MCP staging HTTP method or status');
+
     console.log(
       JSON.stringify({
         enabled: true,
         clientSdk: '2.5.0',
         tools: names,
         httpRequests: httpSamples.length,
+        httpMethods: httpSamples.map((sample) => sample.method),
         httpStatuses: httpSamples.map((sample) => sample.status),
         responseBytesTotal: httpSamples.reduce((sum, sample) => sum + sample.responseBytes, 0),
         eventResults: eventResult.structuredContent.events.length,
