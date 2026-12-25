@@ -59,3 +59,27 @@ Performance baseline workflow に、Site の読み取りルートを同時に測
 capacity profile は5/10/20/40/80/160 VUを各30秒ずつ実行する。各VUは1秒待って次の読み取りを行い、各人数段階・routeごとのp95/p99を記録する。5/10 VUは低負荷時の観測、20/40 VUはp95 300ms未満・p99 1秒未満を確認する基準段階、80/160 VUはその基準を超える位置を探すストレス段階として扱う。smokeはHTTPエラー1%未満・check 100%、capacity全体はHTTPエラー1%未満を要求し、20/40 VUの基準超過はCI失敗、80/160 VUの基準超過は限界測定として記録する。k6のVUは同時に実行するスクリプト数で、実ユーザー人数とは一致しない。結果から言えるのはこのローカル条件で基準を通過したVUまでであり、実ユーザー上限やCloudflareの限界ではない。
 
 この結果はローカルNode HTTP bridgeとlocal workerd/D1上のhandler測定であり、Cloudflare edge・本番D1・キャッシュ・無料枠・実ユーザーの容量保証ではない。Site stagingへの実負荷は専用の合成データ環境を確認してから別途実施する。MCPは日次tool quotaとrate limitに従い単発契約試験、Publisher/Ingress/Editor/Gatewayの書込み・認証操作とcronは既存のsynthetic contract testsで扱う。
+
+## 500 VU と Grafana（ローカル合成データ）
+
+`users500` は500個のk6仮想ユーザーを120秒維持し、各VUがレスポンス後に10秒待ってから次を読みます。目安は約50リクエスト/秒です。これは「500人が同時にアクセス」した実測ではなく、500個のスクリプトが動く負荷モデルです。各VUは一度に1リクエストだけ送ります。閾値はルート別p95 750ms未満・p99 1.5秒未満。超過してもCIを失敗させず、500 VUモデルの計測結果として記録します。20/40 VUの既存基準とHTTPエラー率の判定は維持します。
+
+`PERF_METRICS=true` はローカル合成API fixtureでのみ設定します。Site handlerの既存計測からD1時間・呼び出し回数・読み取り行数・メタデータ完全性を取得し、合成APIのレスポンスヘッダーを経由してk6のカスタムメトリクスに渡します。これらのヘッダーは一時HTTP bridgeだけが付け、Site Workerの通常公開ルートには追加しません。SQL、バインド値、イベントURL、slug、利用者情報は記録しません。`first()`/`raw()`/`batch()`などで行数や時間を取れない場合、完全性を未計測として扱います。
+
+Performance baseline workflowは同じローカル試験IDでk6メトリクスを使い捨てPrometheusへremote-writeし、serverログ・k6 summary JSONと合わせてCI artifactへ保存します。Grafana dashboard JSONはこのPrometheusメトリクスを読みます。手元でダッシュボードを見る場合、Dockerを使い次を実行します。
+
+```sh
+docker compose -f perf/grafana/docker-compose.yml up -d
+```
+
+Grafanaは `http://127.0.0.1:3000`、Prometheusは `http://127.0.0.1:9090` でローカルホストにだけ公開します。Grafanaの初期ログインは `admin / change-me-local` です。最初にパスワードを変更してください。Grafana Cloudや外部Prometheusへの送信、実環境への負荷は行いません。CIで収集したPrometheusデータはCI runnerの一時領域にあり、ローカルGrafanaへ自動転送されません。Grafana Cloudで継続的に見るには利用者が接続したPrometheus remote-write先と認証情報が必要です。こちらでは認証情報を設定していません。
+
+ダッシュボードの見方：
+
+- HTTP p95/p99が悪くD1時間が低い場合、D1以外のWorker処理、HTTP bridge、または負荷生成runnerが先に詰まった可能性があります。
+- D1時間と読み取り行数が同時に増える場合、クエリ計画・索引・読み取り件数を調べます。
+- D1呼び出し回数だけが多い場合、ルートごとのDB往復回数を調べます。
+- すべてのルートが同時に悪化する場合、Node runnerやlocal workerd/SQLiteのCPU・I/Oを確認します。ローカル試験だけでCloudflare本番のボトルネックとは断定しません。
+- メタデータ完全性が1未満のルートでは、D1時間・rows_readの値が一部欠けている可能性があります。
+
+この測定は合成イベント100件、ローカルNode bridge、local workerd/D1、k6 runnerを通したものです。Cloudflare edge・本番D1・キャッシュ・実ユーザーの上限や無料枠消費を証明しません。Staging/本番の負荷試験はこのローカル結果と混同せず、環境所有者の許可・合成データ・明示したリクエスト予算を用意した後に別途行います。
