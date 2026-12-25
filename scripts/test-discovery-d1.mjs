@@ -422,38 +422,35 @@ try {
   // Exercise the supplied OSC Osaka Connpass URL in disposable local D1 only.
   // The share IDs and review approval below are synthetic; no Discord, Connpass,
   // or Cloudflare service is contacted by this test.
-  const ospnUrl = 'https://ospn.connpass.com/event/412239/',
-    ospnPolicy = JSON.stringify([
-      { origin: 'https://ospn.connpass.com', pathPrefix: '/event' },
-    ]),
-    ospnShare = await post(
-      { ...payload, url: ospnUrl },
-      shareEnv.SHARE_TOKEN,
-      { ...shareEnv, SOURCE_RULES: ospnPolicy },
-    );
+  const ospnUrl = 'https://ospn.connpass.com/event/412239/';
+  const ospnPolicy = JSON.stringify([
+    { origin: 'https://ospn.connpass.com', pathPrefix: '/event' },
+  ]);
+  const ospnShare = await post(
+    { ...payload, url: ospnUrl },
+    shareEnv.SHARE_TOKEN,
+    { ...shareEnv, SOURCE_RULES: ospnPolicy },
+  );
   assert.equal(ospnShare.status, 200);
   assert.deepEqual(await ospnShare.json(), { accepted: true, duplicate: false });
-  assert.equal(
-    (
-      await db.prepare('SELECT canonical_url FROM community_shared_urls WHERE canonical_url=?')
-        .bind(ospnUrl)
-        .first()
-    )?.canonical_url,
-    ospnUrl,
-  );
+  const ospnShareRow = await db
+    .prepare('SELECT canonical_url FROM community_shared_urls WHERE canonical_url=?')
+    .bind(ospnUrl)
+    .first();
+  assert.equal(ospnShareRow?.canonical_url, ospnUrl);
 
   const ospnDraft = JSON.parse(
-      await readFile(resolve('editorial/drafts/osc-osaka-2027.json'), 'utf8'),
-    ).event,
-    ospnEvent = {
-      ...ospnDraft,
-      url: ospnUrl,
-      listing_permission: 'yes',
-      public_access: 'yes',
-      technical_relevance: 'yes',
-      source_checked_at: new Date().toISOString(),
-      tags: [...(ospnDraft.tags ?? []), 'osc2027osaka'],
-    };
+    await readFile(resolve('editorial/drafts/osc-osaka-2027.json'), 'utf8'),
+  ).event;
+  const ospnEvent = {
+    ...ospnDraft,
+    url: ospnUrl,
+    listing_permission: 'yes',
+    public_access: 'yes',
+    technical_relevance: 'yes',
+    source_checked_at: new Date().toISOString(),
+    tags: [...(ospnDraft.tags ?? []), 'osc2027osaka'],
+  };
   // These permission fields and the approval are test-only attestations. The
   // event stays in the temporary local D1 and the directory is removed in finally.
   const ospnSearch = () =>
@@ -461,15 +458,15 @@ try {
   assert.equal((await ospnSearch()).structuredContent.events.length, 0);
   const ospnCreated = await c.add(ospnEvent, context());
   assert.equal((await ospnSearch()).structuredContent.events.length, 0);
-  const ospnSnapshot = (await c.preview(ospnCreated.slug)).event,
-    ospnReview = context(),
-    ospnEvidenceUrl = 'https://event.ospn.jp/osc2027-osaka/',
-    ospnEvidence = Object.fromEntries(
-      evidenceKeys(ospnSnapshot).map((key) => [
-        key,
-        { url: ospnEvidenceUrl, checked_at: ospnSnapshot.source_checked_at },
-      ]),
-    );
+  const ospnSnapshot = (await c.preview(ospnCreated.slug)).event;
+  const ospnReview = context();
+  const ospnEvidenceUrl = 'https://event.ospn.jp/osc2027-osaka/';
+  const ospnEvidence = Object.fromEntries(
+    evidenceKeys(ospnSnapshot).map((key) => [
+      key,
+      { url: ospnEvidenceUrl, checked_at: ospnSnapshot.source_checked_at },
+    ]),
+  );
   await c.confirmReview(
     ospnCreated.slug,
     ospnCreated.version,
@@ -487,10 +484,15 @@ try {
     db,
     'https://community.example.net/',
   );
-  assert.equal(ospnDetails.structuredContent.event.name, 'オープンソースカンファレンス2027 Osaka');
+  assert.equal(
+    ospnDetails.structuredContent.event.name,
+    'オープンソースカンファレンス2027 Osaka',
+  );
   await c.action('unpublish', ospnCreated.slug, ospnCreated.version, context());
   assert.equal((await ospnSearch()).structuredContent.events.length, 0);
-  console.log('OSC Osaka 2027 Connpass URL: local share, review gate, MCP search/details and unpublish passed.');
+  console.log(
+    'OSC Osaka 2027 Connpass URL: local share, review gate, MCP search/details and unpublish passed.',
+  );
 
   const visible = await publishFixture({
     ...event,
