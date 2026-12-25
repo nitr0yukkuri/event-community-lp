@@ -24,6 +24,7 @@ geo-results.local.jsonl
 workers/discovery/wrangler.toml
 
 workers/mcp/wrangler.toml
+workers/mcp/wrangler.staging.generated.toml
 
 workers/editor/wrangler.toml
 *.local.json
