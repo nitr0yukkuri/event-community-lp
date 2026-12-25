@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: Event Site API
+    orgId: 1
+    folder: Event Site API
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
