@@ -23,7 +23,8 @@ test('temporary MCP staging test has a fixed global daily budget', () => {
 
 test('MCP staging config generator rejects a production profile', () => {
   assert.throws(
-    () => renderMcpStagingConfig(template.replace('techsava-event-mcp-staging', 'production'), true),
+    () =>
+      renderMcpStagingConfig(template.replace('techsava-event-mcp-staging', 'production'), true),
     /Unexpected MCP staging config profile/,
   );
 });
