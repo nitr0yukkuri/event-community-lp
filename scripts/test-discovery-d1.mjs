@@ -447,7 +447,8 @@ try {
     listing_permission: 'yes',
     public_access: 'yes',
     technical_relevance: 'yes',
-    source_checked_at: new Date().toISOString(),
+    source_checked_at:
+      new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) + '+09:00',
   };
   // These permission fields and the approval are test-only attestations. The
   // event stays in the temporary local D1 and the directory is removed in finally.
