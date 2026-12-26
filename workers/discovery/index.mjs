@@ -18,7 +18,7 @@ export async function tick(env, request = fetch) {
     const result = await pollConnpass(service, env, { request });
     const diagnostic =
       ['transport', 'timeout', 'fetch_type_error'].includes(result.diagnostic) ||
-      /^http_5\d{2}$/.test(result.diagnostic ?? '')
+      /^http_(?:401|403|5\d{2})$/.test(result.diagnostic ?? '')
         ? `_${result.diagnostic}`
         : '';
     outcomes.push(`connpass_${result.status}${diagnostic}`);
