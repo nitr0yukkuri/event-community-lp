@@ -9,7 +9,7 @@ const d1RowsRead = new Counter('d1_rows_read');
 const d1MetadataComplete = new Rate('d1_metadata_complete');
 const bridgeProcessing = new Trend('bridge_processing_duration_ms', true);
 const bridgeBodyRead = new Trend('bridge_body_read_duration_ms', true);
-const bridgeResponseBytes = new Trend('bridge_response_bytes', true);
+const bridgeResponseBytes = new Trend('bridge_response_bytes');
 
 const origin = __ENV.PERF_ORIGIN || 'http://127.0.0.1:8788';
 if (origin !== 'http://127.0.0.1:8788')
