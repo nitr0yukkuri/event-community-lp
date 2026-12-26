@@ -152,13 +152,14 @@ jobs:
           test -f "$ready"
           curl -fsS http://127.0.0.1:8788/api/events/summary > /dev/null
           event_slug=$(node -e "process.stdout.write(JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8')).eventSlug)" "$ready")
+          test_id="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           set -o pipefail
           docker run --rm --network host -e PERF_MODE=site-api -e PERF_PROFILE=smoke -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" -v "$PWD/perf:/scripts:ro" grafana/k6:0.57.0 run /scripts/site-api.k6.js | tee "$RUNNER_TEMP/site-api-k6-smoke.log"
           set +e
           docker run --rm --network host --user "$(id -u):$(id -g)" \
             -e PERF_MODE=site-api -e PERF_PROFILE=capacity \
             -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
-            -e PERF_TEST_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -e PERF_TEST_ID="$test_id" \
             -e K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
             -e 'K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99)' \
             -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" \
@@ -180,7 +181,7 @@ jobs:
           docker run --rm --network host --user "$(id -u):$(id -g)" \
             -e PERF_MODE=site-api -e PERF_PROFILE=users500 \
             -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
-            -e PERF_TEST_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -e PERF_TEST_ID="$test_id" \
             -e K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
             -e 'K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99)' \
             -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" \
@@ -195,6 +196,22 @@ jobs:
           else
             echo "The 500-VU / 10-second-think-time target met its p95/p99 thresholds."
           fi
+          for metric in k6_http_reqs_total k6_http_req_duration_p95 k6_worker_handler_duration_ms_p95 k6_d1_duration_ms_p95; do
+            found=false
+            for attempt in $(seq 1 15); do
+              if curl -fsSG --data-urlencode "query=count(${metric}{testid=\"${test_id}\"})" http://127.0.0.1:9090/api/v1/query \
+                | jq -e '.status == "success" and (.data.result | length > 0)' > /dev/null; then
+                echo "Verified Prometheus metric: ${metric}"
+                found=true
+                break
+              fi
+              sleep 1
+            done
+            if [[ "${found}" != true ]]; then
+              echo "Expected k6 metric was not queryable in local Prometheus: ${metric}"
+              exit 1
+            fi
+          done
           echo "20/40 VU baseline and the separate 500-VU user model are recorded; stress stages locate the local capacity boundary."
       - uses: actions/upload-artifact@v4
         if: always()
