@@ -74,6 +74,28 @@ docker compose -f perf/grafana/docker-compose.yml up -d
 
 Grafanaは `http://127.0.0.1:3000`、Prometheusは `http://127.0.0.1:9090` でローカルホストにだけ公開します。Grafanaの初期ログインは `admin / change-me-local` です。最初にパスワードを変更してください。Grafana Cloudや外部Prometheusへの送信、実環境への負荷は行いません。CIで収集したPrometheusデータはCI runnerの一時領域にあり、ローカルGrafanaへ自動転送されません。Grafana Cloudで継続的に見るには利用者が接続したPrometheus remote-write先と認証情報が必要です。こちらでは認証情報を設定していません。
 
+### Grafana Cloudへ送る場合（明示的な手動実行のみ）
+
+ChatGPTのGrafana MCP OAuth接続は、k6のremote-write認証には使えません。Grafana Cloud PortalのPrometheus/Metrics接続情報からremote-write URLとinstance IDを取得し、`metrics:write` だけを許可したAccess Policy tokenを作ります。トークンをリポジトリへ保存したり、コマンド引数へ書いたりしないでください。
+
+依存関係をインストールし、Bash環境（WSLなど）で次を実行します。URLとinstance IDはGrafana CloudのPrometheus card detailsから取得します。トークンはシェルの環境変数としてのみ読み込んでください。
+
+```sh
+export K6_PROMETHEUS_RW_SERVER_URL='https://<grafana-cloud-metrics-host>.grafana.net/api/prom/push'
+export K6_PROMETHEUS_RW_USERNAME='<metrics-instance-id>'
+read -rs -p 'Grafana metrics:write token: ' K6_PROMETHEUS_RW_PASSWORD
+export K6_PROMETHEUS_RW_PASSWORD
+printf '\\n'
+
+PERF_SEND_TO_GRAFANA_CLOUD=true PERF_PROFILE=smoke \\
+  bash perf/grafana/run-cloud-test.sh
+```
+
+このスクリプトは合成イベント100件を作るローカルSite APIだけへアクセスします。Grafana Cloudへの送信は明示フラグ、HTTPSのGrafana Cloud endpoint、metrics:write tokenをすべて要求します。既定は小さいsmokeです。500 VUモデルは別途 `PERF_PROFILE=users500 PERF_CONFIRM_500_VU=yes` の指定がないと開始しません。これは120秒の約50 req/sの合成負荷をローカルAPIへ送信し、計測メトリクスだけをGrafana Cloudへ保存します。production/stagingへはリクエストしません。
+
+このリモート送信はメトリクス使用量を消費します。CIは引き続き使い捨てPrometheusだけを使い、Grafana Cloudへ自動送信しません。送信前に利用枠を確認してください。ダッシュボードJSONをGrafana Cloudへインポートする場合、Prometheus datasourceをCloud側のmetrics datasourceへ割り当てます。
+
+
 ダッシュボードの見方：
 
 - HTTP p95/p99が悪くWorker時間が低い場合、bridge/Nodeの待ち行列か負荷生成runnerが先に詰まった可能性があります。
