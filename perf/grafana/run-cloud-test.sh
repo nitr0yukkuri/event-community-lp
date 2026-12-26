@@ -90,7 +90,7 @@ fi
 
 test_id="site-api-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 set +e
-K6_PROMETHEUS_RW_TREND_STATS='p(95),p(99)' \
+K6_PROMETHEUS_RW_TREND_STATS='p(50),p(95),p(99)' \
   k6 run -o experimental-prometheus-rw \
   --env PERF_MODE=site-api \
   --env PERF_PROFILE="$profile" \
