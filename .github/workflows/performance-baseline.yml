@@ -125,6 +125,7 @@ jobs:
         with:
           node-version-file: '.nvmrc'
       - run: npm ci --no-audit --no-fund
+      - run: bash -n perf/grafana/run-cloud-test.sh
       - name: Local synthetic Site API k6 smoke and capacity
         run: |
           set -euo pipefail
@@ -169,13 +170,14 @@ jobs:
           set -e
           if [[ "$capacity_status" -ne 0 && "$capacity_status" -ne 99 ]]; then exit "$capacity_status"; fi
           test -s "$RUNNER_TEMP/site-api-k6-capacity.json"
+          baseline_failed=false
           if grep -Eq '✗ [{] scenario:load_(20|40)vus' "$RUNNER_TEMP/site-api-k6-capacity.log"; then
             echo "The 20 or 40 VU baseline stage exceeded its latency target."
-            exit 1
+            baseline_failed=true
           fi
           if grep -q '✗ http_req_failed' "$RUNNER_TEMP/site-api-k6-capacity.log"; then
             echo "The aggregate HTTP failure rate exceeded the error budget."
-            exit 1
+            baseline_failed=true
           fi
           set +e
           docker run --rm --network host --user "$(id -u):$(id -g)" \
@@ -212,6 +214,10 @@ jobs:
               exit 1
             fi
           done
+          if [[ "$baseline_failed" == true ]]; then
+            echo "Prometheus metrics were verified, but the 20/40 VU capacity gate failed."
+            exit 1
+          fi
           echo "20/40 VU baseline and the separate 500-VU user model are recorded; stress stages locate the local capacity boundary."
       - uses: actions/upload-artifact@v4
         if: always()
