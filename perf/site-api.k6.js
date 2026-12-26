@@ -7,6 +7,9 @@ const d1Duration = new Trend('d1_duration_ms', true);
 const d1Calls = new Counter('d1_calls');
 const d1RowsRead = new Counter('d1_rows_read');
 const d1MetadataComplete = new Rate('d1_metadata_complete');
+const bridgeProcessing = new Trend('bridge_processing_duration_ms', true);
+const bridgeBodyRead = new Trend('bridge_body_read_duration_ms', true);
+const bridgeResponseBytes = new Trend('bridge_response_bytes', true);
 
 const origin = __ENV.PERF_ORIGIN || 'http://127.0.0.1:8788';
 if (origin !== 'http://127.0.0.1:8788')
@@ -128,10 +131,16 @@ export default function () {
     const dbDuration = Number(response.headers['X-Perf-Db-Duration-Ms']);
     const dbCalls = Number(response.headers['X-Perf-Db-Calls']);
     const dbRowsRead = Number(response.headers['X-Perf-Db-Rows-Read']);
+    const bridgeProcessingMs = Number(response.headers['X-Perf-Bridge-Processing-Ms']);
+    const bridgeBodyReadMs = Number(response.headers['X-Perf-Bridge-Body-Read-Ms']);
+    const responseBytes = Number(response.headers['X-Perf-Response-Bytes']);
     if (Number.isFinite(workerDurationMs)) workerDuration.add(workerDurationMs, metricTags);
     if (Number.isFinite(dbDuration)) d1Duration.add(dbDuration, metricTags);
     if (Number.isFinite(dbCalls)) d1Calls.add(dbCalls, metricTags);
     if (Number.isFinite(dbRowsRead)) d1RowsRead.add(dbRowsRead, metricTags);
+    if (Number.isFinite(bridgeProcessingMs)) bridgeProcessing.add(bridgeProcessingMs, metricTags);
+    if (Number.isFinite(bridgeBodyReadMs)) bridgeBodyRead.add(bridgeBodyReadMs, metricTags);
+    if (Number.isFinite(responseBytes)) bridgeResponseBytes.add(responseBytes, metricTags);
     d1MetadataComplete.add(response.headers['X-Perf-Db-Metadata-Complete'] === 'true', metricTags);
   }
   check(response, {
@@ -142,7 +151,10 @@ export default function () {
         r.headers['X-Perf-Db-Duration-Ms'] !== undefined &&
         r.headers['X-Perf-Db-Calls'] !== undefined &&
         r.headers['X-Perf-Db-Rows-Read'] !== undefined &&
-        r.headers['X-Perf-Db-Metadata-Complete'] !== undefined),
+        r.headers['X-Perf-Db-Metadata-Complete'] !== undefined &&
+        r.headers['X-Perf-Bridge-Processing-Ms'] !== undefined &&
+        r.headers['X-Perf-Bridge-Body-Read-Ms'] !== undefined &&
+        r.headers['X-Perf-Response-Bytes'] !== undefined),
     'response contract': (r) => {
       try {
         if (type === 'summary') {
