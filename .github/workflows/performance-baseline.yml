@@ -198,7 +198,7 @@ jobs:
           else
             echo "The 500-VU / 10-second-think-time target met its p95/p99 thresholds."
           fi
-          for metric in k6_http_reqs_total k6_http_req_duration_p95 k6_worker_handler_duration_ms_p95 k6_d1_duration_ms_p95; do
+          for metric in k6_http_reqs_total k6_http_req_duration_p50 k6_http_req_duration_p95 k6_worker_handler_duration_ms_p50 k6_worker_handler_duration_ms_p95 k6_d1_duration_ms_p50 k6_d1_duration_ms_p95 k6_bridge_processing_duration_ms_p95 k6_bridge_body_read_duration_ms_p95 k6_bridge_response_bytes_p95; do
             found=false
             for attempt in $(seq 1 15); do
               if curl -fsSG --data-urlencode "query=count(${metric}{testid=\"${test_id}\"})" http://127.0.0.1:9090/api/v1/query \
