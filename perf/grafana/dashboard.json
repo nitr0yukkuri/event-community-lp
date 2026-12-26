@@ -78,7 +78,7 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "HTTP レイテンシ p95 / p99 (ms)",
+      "title": "HTTP duration p50 / p95 / p99 (ms)",
       "description": "k6 が見た応答時間。500 VU試験のシナリオを選んでください。",
       "datasource": {
         "type": "prometheus",
@@ -107,6 +107,11 @@
           "refId": "B",
           "expr": "k6_http_req_duration_p99{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
           "legendFormat": "p99 {{route}} ({{scenario}})"
+        },
+        {
+          "refId": "C",
+          "expr": "k6_http_req_duration_p50{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "p50 {{route}} ({{scenario}})"
         }
       ]
     },
@@ -143,7 +148,7 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "D1 処理時間 p95 / p99 (ms)",
+      "title": "D1 duration p50 / p95 / p99 (ms)",
       "description": "Site Worker のローカル D1処理時間。実D1の本番性能ではありません。",
       "datasource": {
         "type": "prometheus",
@@ -172,6 +177,11 @@
           "refId": "B",
           "expr": "k6_d1_duration_ms_p99{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
           "legendFormat": "D1 p99 {{route}} ({{scenario}})"
+        },
+        {
+          "refId": "C",
+          "expr": "k6_d1_duration_ms_p50{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "D1 p50 {{route}} ({{scenario}})"
         }
       ]
     },
@@ -274,7 +284,7 @@
     {
       "id": 7,
       "type": "timeseries",
-      "title": "Worker handler p95 / p99 (ms)",
+      "title": "Worker handler p50 / p95 / p99 (ms)",
       "description": "Site handler内部時間。HTTP全体との差が大きければbridge/queue、Worker時間が高くD1時間が低ければ非DB処理を調べます。",
       "datasource": {
         "type": "prometheus",
@@ -283,7 +293,7 @@
       "gridPos": {
         "h": 9,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 9
       },
       "fieldConfig": {
@@ -303,6 +313,91 @@
           "refId": "B",
           "expr": "k6_worker_handler_duration_ms_p99{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
           "legendFormat": "Worker p99 {{route}} ({{scenario}})"
+        },
+        {
+          "refId": "C",
+          "expr": "k6_worker_handler_duration_ms_p50{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "Worker p50 {{route}} ({{scenario}})"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Node bridge p50 / p95 / p99 (ms)",
+      "description": "Local Node bridge processing and response-body materialization. Compare with k6 HTTP duration; this is not a Cloudflare production measurement.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "k6_bridge_processing_duration_ms_p50{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "bridge p50 {{route}}"
+        },
+        {
+          "refId": "B",
+          "expr": "k6_bridge_processing_duration_ms_p95{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "bridge p95 {{route}}"
+        },
+        {
+          "refId": "C",
+          "expr": "k6_bridge_processing_duration_ms_p99{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "bridge p99 {{route}}"
+        },
+        {
+          "refId": "D",
+          "expr": "k6_bridge_body_read_duration_ms_p95{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "body read p95 {{route}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Response body size p95 / p99 (bytes)",
+      "description": "Bytes materialized by the local test bridge, grouped by route.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 36
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "k6_bridge_response_bytes_p95{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "body p95 {{route}}"
+        },
+        {
+          "refId": "B",
+          "expr": "k6_bridge_response_bytes_p99{testid=\"$testid\",scenario=~\"$scenario\",route=~\"$route\"}",
+          "legendFormat": "body p99 {{route}}"
         }
       ]
     }
