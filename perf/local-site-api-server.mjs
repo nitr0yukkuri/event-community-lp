@@ -98,6 +98,7 @@ const workerEnv = {
   PUBLIC_SITE_URL: 'https://community.example.net/',
   PUBLIC_DISCORD_INVITE_CODE: 'test-invite',
   NATURAL_SEARCH_ENABLED: 'false',
+  PERF_METRICS: process.env.PERF_METRICS || '',
   MEMBERS_KV: {
     get: async () => ({ count: 120, updatedAt: new Date().toISOString() }),
   },
@@ -117,7 +118,24 @@ server = createServer(async (incoming, outgoing) => {
       method: 'GET',
       headers: { accept: String(incoming.headers.accept || '*/*') },
     });
-    const response = await handleWeb(request, workerEnv);
+    const requestMetricsEnabled =
+      workerEnv.PERF_METRICS === 'true' &&
+      String(incoming.headers['x-perf-metrics'] || '').toLowerCase() === 'true';
+    const requestEnv = requestMetricsEnabled ? workerEnv : { ...workerEnv, PERF_METRICS: '' };
+    let perfRecord;
+    const response = await handleWeb(request, requestEnv, (line) => {
+      if (!requestMetricsEnabled) return;
+      try {
+        perfRecord = JSON.parse(line);
+      } catch {}
+    });
+    if (perfRecord) {
+      outgoing.setHeader('X-Perf-Worker-Duration-Ms', String(perfRecord.duration_ms));
+      outgoing.setHeader('X-Perf-Db-Duration-Ms', String(perfRecord.db_duration_ms));
+      outgoing.setHeader('X-Perf-Db-Calls', String(perfRecord.db_calls));
+      outgoing.setHeader('X-Perf-Db-Rows-Read', String(perfRecord.db_rows_read));
+      outgoing.setHeader('X-Perf-Db-Metadata-Complete', String(perfRecord.db_metadata_complete));
+    }
     outgoing.statusCode = response.status;
     for (const [name, value] of response.headers) outgoing.setHeader(name, value);
     outgoing.end(Buffer.from(await response.arrayBuffer()));
