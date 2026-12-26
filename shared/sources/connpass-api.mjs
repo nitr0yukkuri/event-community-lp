@@ -1,6 +1,7 @@
 const ENDPOINT = 'https://connpass.com/api/v2/events/';
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_EVENTS = 100;
+const USER_AGENT = 'event-community-lp/1.0';
 
 export class ConnpassApiError extends Error {
   constructor(code, { retryAfterMs = 0, diagnostic = null } = {}) {
@@ -121,7 +122,7 @@ export async function fetchConnpassEvents({
       redirect: 'error',
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'event-community-lp/1.0 (+https://github.com/nitr0yukkuri/event-community-lp)',
+        'User-Agent': USER_AGENT,
         'X-API-Key': apiKey,
       },
       signal: AbortSignal.timeout(10000),
