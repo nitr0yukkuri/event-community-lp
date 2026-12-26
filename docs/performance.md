@@ -78,7 +78,7 @@ Grafanaは `http://127.0.0.1:3000`、Prometheusは `http://127.0.0.1:9090` で�
 
 ChatGPTのGrafana MCP OAuth接続は、k6のremote-write認証には使えません。Grafana Cloud PortalのPrometheus/Metrics接続情報からremote-write URLとinstance IDを取得し、`metrics:write` だけを許可したAccess Policy tokenを作ります。トークンをリポジトリへ保存したり、コマンド引数へ書いたりしないでください。
 
-依存関係をインストールし、Bash環境（WSLなど）で次を実行します。URLとinstance IDはGrafana CloudのPrometheus card detailsから取得します。トークンはシェルの環境変数としてのみ読み込んでください。
+Node依存関係を `npm ci` で入れ、Bash環境（WSLなど）にk6 0.57.0以上を用意して実行します。URLとinstance IDはGrafana CloudのPrometheus card detailsから取得します。トークンはシェルの環境変数としてのみ読み込んでください。
 
 ```sh
 export K6_PROMETHEUS_RW_SERVER_URL='https://<grafana-cloud-metrics-host>.grafana.net/api/prom/push'
@@ -93,6 +93,8 @@ PERF_SEND_TO_GRAFANA_CLOUD=true PERF_PROFILE=smoke \\
 # 500 VUを1回だけ送るとき（120秒、約50 req/s）
 PERF_SEND_TO_GRAFANA_CLOUD=true PERF_PROFILE=users500 PERF_CONFIRM_500_VU=yes \\
   bash perf/grafana/run-cloud-test.sh
+
+unset K6_PROMETHEUS_RW_PASSWORD
 ```
 
 このスクリプトは合成イベント100件を作るローカルSite APIだけへアクセスします。Grafana Cloudへの送信は明示フラグ、HTTPSのGrafana Cloud endpoint、metrics:write tokenをすべて要求します。既定は小さいsmokeです。500 VUモデルは別途 `PERF_PROFILE=users500 PERF_CONFIRM_500_VU=yes` の指定がないと開始しません。これは120秒の約50 req/sの合成負荷をローカルAPIへ送信し、計測メトリクスだけをGrafana Cloudへ保存します。production/stagingへはリクエストしません。
