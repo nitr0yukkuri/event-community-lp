@@ -85,9 +85,13 @@ export K6_PROMETHEUS_RW_SERVER_URL='https://<grafana-cloud-metrics-host>.grafana
 export K6_PROMETHEUS_RW_USERNAME='<metrics-instance-id>'
 read -rs -p 'Grafana metrics:write token: ' K6_PROMETHEUS_RW_PASSWORD
 export K6_PROMETHEUS_RW_PASSWORD
-printf '\\n'
+printf '\n'
 
 PERF_SEND_TO_GRAFANA_CLOUD=true PERF_PROFILE=smoke \\
+  bash perf/grafana/run-cloud-test.sh
+
+# 500 VUを1回だけ送るとき（120秒、約50 req/s）
+PERF_SEND_TO_GRAFANA_CLOUD=true PERF_PROFILE=users500 PERF_CONFIRM_500_VU=yes \\
   bash perf/grafana/run-cloud-test.sh
 ```
 
