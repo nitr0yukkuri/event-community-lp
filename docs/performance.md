@@ -112,3 +112,8 @@ unset K6_PROMETHEUS_RW_PASSWORD
 - メタデータ完全性が1未満のルートでは、D1時間・rows_readの値が一部欠けている可能性があります。
 
 この測定は合成イベント100件、ローカルNode bridge、local workerd/D1、k6 runnerを通したものです。Cloudflare edge・本番D1・キャッシュ・実ユーザーの上限や無料枠消費を証明しません。Staging/本番の負荷試験はこのローカル結果と混同せず、環境所有者の許可・合成データ・明示したリクエスト予算を用意した後に別途行います。
+
+
+## Local bridge timing
+
+The local Site API harness records k6 HTTP duration, Worker handler duration, D1 duration, Node bridge processing duration, response-body materialization duration, and response bytes per route. These are local synthetic diagnostics and do not include Cloudflare production routing or remote D1. k6 Trend metrics export p50, p95, and p99 so the gap between layers can be compared without attributing local runner delay to D1.

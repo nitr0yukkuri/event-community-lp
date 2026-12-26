@@ -113,6 +113,7 @@ const workerEnv = {
 const internalOrigin = new URL(workerEnv.PUBLIC_SITE_URL).origin;
 server = createServer(async (incoming, outgoing) => {
   try {
+    const bridgeStartedAt = performance.now();
     const requestUrl = new URL(incoming.url || '/', internalOrigin);
     const request = new Request(requestUrl, {
       method: 'GET',
@@ -129,16 +130,25 @@ server = createServer(async (incoming, outgoing) => {
         perfRecord = JSON.parse(line);
       } catch {}
     });
+    const bodyReadStartedAt = performance.now();
+    const body = Buffer.from(await response.arrayBuffer());
+    const bridgeBodyReadMs = performance.now() - bodyReadStartedAt;
+    outgoing.statusCode = response.status;
+    for (const [name, value] of response.headers) outgoing.setHeader(name, value);
     if (perfRecord) {
       outgoing.setHeader('X-Perf-Worker-Duration-Ms', String(perfRecord.duration_ms));
       outgoing.setHeader('X-Perf-Db-Duration-Ms', String(perfRecord.db_duration_ms));
       outgoing.setHeader('X-Perf-Db-Calls', String(perfRecord.db_calls));
       outgoing.setHeader('X-Perf-Db-Rows-Read', String(perfRecord.db_rows_read));
       outgoing.setHeader('X-Perf-Db-Metadata-Complete', String(perfRecord.db_metadata_complete));
+      outgoing.setHeader(
+        'X-Perf-Bridge-Processing-Ms',
+        String(performance.now() - bridgeStartedAt),
+      );
+      outgoing.setHeader('X-Perf-Bridge-Body-Read-Ms', String(bridgeBodyReadMs));
+      outgoing.setHeader('X-Perf-Response-Bytes', String(body.byteLength));
     }
-    outgoing.statusCode = response.status;
-    for (const [name, value] of response.headers) outgoing.setHeader(name, value);
-    outgoing.end(Buffer.from(await response.arrayBuffer()));
+    outgoing.end(body);
   } catch {
     outgoing.statusCode = 500;
     outgoing.end('Local synthetic API error');
