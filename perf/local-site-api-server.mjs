@@ -141,7 +141,10 @@ server = createServer(async (incoming, outgoing) => {
       outgoing.setHeader('X-Perf-Db-Calls', String(perfRecord.db_calls));
       outgoing.setHeader('X-Perf-Db-Rows-Read', String(perfRecord.db_rows_read));
       outgoing.setHeader('X-Perf-Db-Metadata-Complete', String(perfRecord.db_metadata_complete));
-      outgoing.setHeader('X-Perf-Bridge-Processing-Ms', String(performance.now() - bridgeStartedAt));
+      outgoing.setHeader(
+        'X-Perf-Bridge-Processing-Ms',
+        String(performance.now() - bridgeStartedAt),
+      );
       outgoing.setHeader('X-Perf-Bridge-Body-Read-Ms', String(bridgeBodyReadMs));
       outgoing.setHeader('X-Perf-Response-Bytes', String(body.byteLength));
     }
