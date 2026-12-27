@@ -1,5 +1,7 @@
+import { AUDIENCES, TAGS } from '../shared/catalog/taxonomy.mjs';
+
 // Trusted static operator UI. Server data is assigned through DOM text/value APIs.
-function browser(csrf) {
+function browser(csrf, tagOptions, audienceOptions) {
   const $ = (id) => document.getElementById(id);
   const cmd = $('command'),
     out = $('result'),
@@ -13,7 +15,7 @@ function browser(csrf) {
     offset = 0,
     pending = null,
     selectedCandidate = null;
-  const paged = new Set(['reviews', 'observations', 'eventObservations']);
+  const paged = new Set(['reviews', 'observations', 'eventObservations', 'failedCandidates']);
   const mutating = new Set([
     'add',
     'edit',
@@ -23,19 +25,96 @@ function browser(csrf) {
     'unpublish',
     'resolve',
     'promote',
+    'promoteManual',
   ]);
   const editFields = [
     'name',
     'url',
     'start',
     'end',
+    'category',
+    'format',
+    'event_status',
     'location',
+    'organizer',
+    'venue_name',
+    'address_region',
+    'address_country',
     'description',
     'registration',
+    'deadline',
     'fee',
+    'fee_kind',
+    'networking',
+    'support',
+    'support_url',
+    'support_deadline',
+    'support_details',
     'source_checked_at',
+    'public_access',
+    'technical_relevance',
     'listing_permission',
   ];
+  const fieldNames = {
+    name: 'イベント名',
+    url: '公式URL',
+    start: '開催日時',
+    end: '終了日時',
+    category: 'カテゴリ',
+    format: '開催形式',
+    event_status: '開催状況',
+    location: '会場・開催地域',
+    organizer: '主催者',
+    venue_name: '会場名',
+    address_region: '都道府県',
+    address_country: '国コード（例：JP）',
+    description: '紹介文',
+    registration: '募集状況',
+    deadline: '応募期限',
+    fee: '参加費',
+    fee_kind: '参加費の区分',
+    networking: '懇親会',
+    support: '学生支援',
+    support_url: '学生支援の公式URL',
+    support_deadline: '学生支援の応募期限',
+    support_details: '学生支援の内容',
+    source_checked_at: '編集後に公式情報を確認した日時',
+    public_access: '一般公開対象',
+    technical_relevance: '技術イベント対象',
+    listing_permission: '外部掲載の許諾',
+  };
+  const choices = {
+    category: ['conference', 'hackathon', 'meetup', 'other'],
+    format: ['online', 'offline', 'hybrid'],
+    event_status: ['scheduled', 'postponed', 'cancelled', 'completed'],
+    registration: ['unknown', 'open', 'closed'],
+    fee_kind: ['unknown', 'free', 'paid'],
+    networking: ['unknown', 'yes', 'no'],
+    support: ['unknown', 'yes', 'no'],
+    public_access: ['unknown', 'yes', 'no'],
+    technical_relevance: ['unknown', 'yes', 'no'],
+    listing_permission: ['unknown', 'yes', 'no'],
+  };
+  const choiceLabels = {
+    unknown: '未確認',
+    yes: 'はい',
+    no: 'いいえ',
+    conference: 'カンファレンス',
+    hackathon: 'ハッカソン',
+    meetup: '勉強会・LT',
+    other: 'その他',
+    online: 'オンライン',
+    offline: '現地',
+    hybrid: '併用',
+    scheduled: '開催予定',
+    postponed: '延期',
+    cancelled: '中止',
+    completed: '終了',
+    open: '受付中',
+    closed: '受付終了',
+    free: '無料',
+    paid: '有料',
+  };
   const show = (parent, tag, text) => {
     const e = document.createElement(tag);
     e.textContent = text;
@@ -46,6 +125,25 @@ function browser(csrf) {
     cmd.value = JSON.stringify(a, null, 2);
     status.textContent = 'コマンドを準備しました。内容を確認して実行してください。';
   }
+  function multiFields(parent, key, title, options, selected, attribute) {
+    const details = document.createElement('details');
+    parent.append(details);
+    show(details, 'summary', title);
+    const group = document.createElement('fieldset');
+    details.append(group);
+    show(group, 'legend', title);
+    const chosen = new Set(Array.isArray(selected) ? selected : []);
+    for (const [value, text] of options) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = value;
+      input.dataset[attribute] = key;
+      input.checked = chosen.has(value);
+      label.append(input, document.createTextNode(text));
+      group.append(label);
+    }
+  }
   function renderPreview(p) {
     preview = p;
     fields.replaceChildren();
@@ -53,12 +151,37 @@ function browser(csrf) {
     $('preview-title').textContent = p.slug + ' / v' + p.version + ' / ' + p.state;
     if (p.state !== 'REVIEW') return;
     for (const key of editFields) {
-      const label = show(fields, 'label', key);
-      const input = document.createElement(key === 'description' ? 'textarea' : 'input');
+      const label = show(fields, 'label', fieldNames[key] ?? key);
+      const input = document.createElement(
+        choices[key] ? 'select' : key === 'description' ? 'textarea' : 'input',
+      );
       input.dataset.field = key;
-      input.value = p.event[key] ?? '';
+      if (choices[key])
+        for (const value of choices[key]) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = choiceLabels[value] ?? value;
+          input.append(option);
+        }
+      input.value =
+        key === 'source_checked_at'
+          ? ''
+          : String(p.event[key] ?? (choices[key]?.includes('unknown') ? 'unknown' : ''));
+      if (key === 'source_checked_at')
+        input.placeholder = '再確認後に入力（例：2027-01-20T10:00+09:00）';
       label.append(input);
+      if (key === 'source_checked_at' && p.event[key])
+        show(label, 'small', '前回の確認日時：' + p.event[key]);
     }
+    multiFields(fields, 'tags', '技術分野（複数選択可）', tagOptions, p.event.tags, 'fieldArray');
+    multiFields(
+      fields,
+      'audiences',
+      '参加対象（確認できたもの）',
+      audienceOptions,
+      p.event.audiences,
+      'fieldArray',
+    );
     for (const key of p.requiredEvidence) {
       const label = show(sources, 'label', key);
       const input = document.createElement('input');
@@ -68,7 +191,7 @@ function browser(csrf) {
       label.append(input);
     }
   }
-  function candidateForm(item, index, extracted) {
+  function candidateForm(item, index, extracted, manual = false) {
     selectedCandidate = { id: item.id, version: item.version, index };
     const section = $('candidate-form');
     section.replaceChildren();
@@ -76,7 +199,9 @@ function browser(csrf) {
     show(
       section,
       'p',
-      '抽出値は未確認です。公式ページで確認し、日時と必須項目を入力してください。この操作では公開されません。',
+      manual
+        ? '自動取得できなかった候補です。公式ページを確認して入力してください。掲載許諾は自動設定されず、この操作では公開されません。'
+        : '抽出値は未確認です。公式ページで確認し、日時と必須項目を入力してください。この操作では公開されません。',
     );
     try {
       const u = new URL(item.canonical_url);
@@ -141,6 +266,15 @@ function browser(csrf) {
       ['cancelled', '中止'],
       ['completed', '終了'],
     ]);
+    multiFields(section, 'tags', '技術分野（複数選択可）', tagOptions, [], 'candidateArray');
+    multiFields(
+      section,
+      'audiences',
+      '参加対象（確認できたもの）',
+      audienceOptions,
+      [],
+      'candidateArray',
+    );
     field('source_checked_at', '公式情報を確認した日時（タイムゾーン付き）');
     const button = show(section, 'button', '登録案を準備');
     button.type = 'button';
@@ -149,6 +283,12 @@ function browser(csrf) {
       for (const input of section.querySelectorAll('[data-candidate-field]')) {
         const v = input.value.trim();
         if (v) event[input.dataset.candidateField] = v;
+      }
+      for (const key of ['tags', 'audiences']) {
+        const values = [
+          ...section.querySelectorAll('[data-candidate-array="' + key + '"]:checked'),
+        ].map((input) => input.value);
+        if (values.length) event[key] = values;
       }
       if (
         !event.name ||
@@ -163,10 +303,10 @@ function browser(csrf) {
         return;
       }
       prepare({
-        action: 'promote',
+        action: manual ? 'promoteManual' : 'promote',
         id: selectedCandidate.id,
         version: selectedCandidate.version,
-        itemIndex: selectedCandidate.index,
+        ...(manual ? {} : { itemIndex: selectedCandidate.index }),
         event,
       });
     };
@@ -207,12 +347,43 @@ function browser(csrf) {
     }
     if (!rows.childElementCount) show(rows, 'p', '確認待ちの候補はありません');
   }
+  function renderFailedCandidates(data) {
+    const labels = {
+      unsupported: '自動取得の対象外',
+      no_event: 'イベント情報を抽出できません',
+      not_found: '公式ページが見つかりません',
+      forbidden: '取得を許可されていません',
+      rate_limited: '取得制限',
+      attempt_limit: '再試行の上限',
+      unavailable: '取得に失敗',
+      too_large: 'ページが大きすぎます',
+      result_too_large: '抽出結果が大きすぎます',
+      invalid_source: '取得元を確認できません',
+    };
+    for (const item of data) {
+      const row = show(
+        rows,
+        'div',
+        String(item.canonical_url ?? 'URL未確認') +
+          ' / ' +
+          (labels[item.error_code] ?? '取得に失敗'),
+      );
+      row.dataset.candidateId = String(item.id ?? '');
+      const button = show(row, 'button', '手動で確認');
+      button.type = 'button';
+      button.onclick = () => candidateForm(item, null, {}, true);
+    }
+  }
   function renderQueue(data) {
     rows.replaceChildren();
     if (!Array.isArray(data)) return;
     if (!data.length) show(rows, 'p', '該当項目なし');
     if (queue === 'candidates') {
       renderCandidates(data);
+      return;
+    }
+    if (queue === 'failedCandidates') {
+      renderFailedCandidates(data);
       return;
     }
     for (const item of data) {
@@ -250,6 +421,12 @@ function browser(csrf) {
         pending = null;
         if (a.action === 'preview') renderPreview(data.result);
         if (paged.has(a.action) || a.action === 'candidates') renderQueue(data.result);
+        if (a.action === 'promoteManual' && typeof data.result?.slug === 'string') {
+          $('slug').value = data.result.slug;
+          for (const row of rows.children) if (row.dataset.candidateId === a.id) row.remove();
+          $('candidate-form').replaceChildren();
+          status.textContent = '承認待ちの下書きを作成しました。プレビューして確認してください。';
+        }
       } else if (r.status >= 500 || r.status === 429) {
         pending = a;
       } else pending = null;
@@ -282,13 +459,32 @@ function browser(csrf) {
     const event = {};
     for (const input of fields.querySelectorAll('[data-field]')) {
       const key = input.dataset.field;
+      if (key === 'source_checked_at') continue;
       const v = input.value;
       if (v !== String(preview.event[key] ?? '')) event[key] = v === '' ? null : v;
     }
-    if (!Object.keys(event).length) {
+    for (const key of ['tags', 'audiences']) {
+      const values = [...fields.querySelectorAll('[data-field-array="' + key + '"]:checked')].map(
+        (input) => input.value,
+      );
+      const previous = Array.isArray(preview.event[key]) ? preview.event[key] : [];
+      if (values.length !== previous.length || values.some((value) => !previous.includes(value)))
+        event[key] = values;
+    }
+    const checked = fields.querySelector('[data-field="source_checked_at"]').value.trim();
+    if (!Object.keys(event).length && !checked) {
       status.textContent = '変更がありません';
       return;
     }
+    if (
+      !checked ||
+      !Number.isFinite(Date.parse(checked)) ||
+      !/(Z|[+-]\d{2}:\d{2})$/.test(checked)
+    ) {
+      status.textContent = '編集後に確認した日時をタイムゾーン付きISO形式で入力してください';
+      return;
+    }
+    event.source_checked_at = checked;
     prepare({ action: 'edit', slug: preview.slug, version: preview.version, event });
   };
   $('prepare-confirm').onclick = () => {
@@ -344,6 +540,7 @@ function browser(csrf) {
           'eventObservations',
           'preview',
           'candidates',
+          'failedCandidates',
         ].includes(a.action) &&
         !confirm('操作 ' + a.action + ' を実行しますか？')
       )
@@ -358,15 +555,24 @@ function browser(csrf) {
   };
 }
 export function editorPage(nonce, csrf) {
+  const inline = (value) =>
+    JSON.stringify(value)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
   return (
     '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Event Share 管理</title><style nonce="' +
     nonce +
-    '">body{font:16px system-ui;max-width:960px;margin:30px auto;padding:16px}button,input,select,textarea{font:inherit;margin:4px;padding:8px}textarea{width:95%;min-height:140px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eee;color:#111;padding:16px}label{display:block;margin-top:8px}label input{width:min(95%,640px);display:block}button{cursor:pointer}section{margin:24px 0}</style><h1>Event Share 管理</h1><p>ローカル専用。認証情報はブラウザに保存しません。必ず公式情報を確認してから承認してください。</p><section><h2>確認キュー</h2><button data-action="stats">概要</button><button data-action="reviews">承認待ち</button><button data-action="candidates">新規候補</button><button data-action="observations">学生支援の再確認</button><button data-action="eventObservations">イベント再確認</button><p><button id="prev" disabled>前へ</button><span id="page"></span><button id="next" disabled>次へ</button></p><div id="rows"></div><div id="candidate-form"></div></section><section><h2>イベントの確認</h2><label>slug <input id="slug" autocomplete="off"></label><button id="preview">プレビュー</button><p id="preview-title"></p><div id="fields"></div><button id="prepare-edit">編集を準備</button><h3>公式出典の確認</h3><p>すべての出典を実際に確認した場合だけ入力してください。</p><label>確認日時（例: 2026-12-10T15:00:00+09:00）<input id="checked"></label><div id="sources"></div><button id="prepare-confirm">確認操作を準備</button><button id="prepare-approve">承認を準備</button><button id="prepare-reject">却下を準備</button><button id="prepare-unpublish">公開停止を準備</button></section><section><h2>操作コマンド</h2><p>準備したJSONを確認し、実行を押してください。追加・複雑な編集はJSONで指定できます。自動承認はありません。</p><textarea id="command" spellcheck="false" aria-label="操作JSON">{"action":"stats"}</textarea><button id="run">実行</button><button id="retry" disabled>同一操作を再送</button><p id="status" role="status"></p><pre id="result"></pre></section><script nonce="' +
+    '">body{font:16px system-ui;max-width:960px;margin:30px auto;padding:16px}button,input,select,textarea{font:inherit;margin:4px;padding:8px}textarea{width:95%;min-height:140px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eee;color:#111;padding:16px}label{display:block;margin-top:8px}label input{width:min(95%,640px);display:block}label input[type=checkbox]{display:inline-block;width:auto}button{cursor:pointer}section{margin:24px 0}</style><h1>Event Share 管理</h1><p>ローカル専用。認証情報はブラウザに保存しません。必ず公式情報を確認してから承認してください。</p><section><h2>確認キュー</h2><button data-action="stats">概要</button><button data-action="reviews">承認待ち</button><button data-action="candidates">新規候補</button><button data-action="failedCandidates">自動取得できない候補</button><button data-action="observations">学生支援の再確認</button><button data-action="eventObservations">イベント再確認</button><p><button id="prev" disabled>前へ</button><span id="page"></span><button id="next" disabled>次へ</button></p><div id="rows"></div><div id="candidate-form"></div></section><section><h2>イベントの確認</h2><label>slug <input id="slug" autocomplete="off"></label><button id="preview">プレビュー</button><p id="preview-title"></p><div id="fields"></div><button id="prepare-edit">編集を準備</button><h3>公式出典の確認</h3><p>すべての出典を実際に確認した場合だけ入力してください。</p><label>確認日時（例: 2026-12-10T15:00:00+09:00）<input id="checked"></label><div id="sources"></div><button id="prepare-confirm">確認操作を準備</button><button id="prepare-approve">承認を準備</button><button id="prepare-reject">却下を準備</button><button id="prepare-unpublish">公開停止を準備</button></section><section><h2>操作コマンド</h2><p>準備したJSONを確認し、実行を押してください。追加・複雑な編集はJSONで指定できます。自動承認はありません。</p><textarea id="command" spellcheck="false" aria-label="操作JSON">{"action":"stats"}</textarea><button id="run">実行</button><button id="retry" disabled>同一操作を再送</button><p id="status" role="status"></p><pre id="result"></pre></section><script nonce="' +
     nonce +
     '">(' +
     browser.toString() +
     ')(' +
-    JSON.stringify(csrf) +
+    inline(csrf) +
+    ',' +
+    inline(Object.entries(TAGS)) +
+    ',' +
+    inline(Object.entries(AUDIENCES)) +
     ');</script></html>'
   );
 }
