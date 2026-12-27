@@ -54,11 +54,7 @@ see [deployment.md](deployment.md). Do not enable analytics on preview or stagin
 for this measurement plan. Do not change production flags or account settings
 as part of a report.
 
-The repository documentation records that no production origin or analytics
-property IDs are configured. Search Console property and sitemap notes are
-historical and need a current dashboard check. Therefore this runbook defines
-how to measure outcomes but provides no current traffic, conversion, attendance,
-or CWV result.
+The repository's Worker config does not set an indexable production origin or analytics IDs. A read-only live check on 2026-12-27 found `https://techsaba.pages.dev/` as the indexable Pages canonical, while the connected Search Console property is the separate noindex Worker host with an empty sitemap. Its reports are not a baseline for the Pages site. The Pages host is not listed in the connected Search Console account, so canonical-site search performance, conversions, attendance and field CWV remain unmeasured.
 
 ## Monthly readout template
 
