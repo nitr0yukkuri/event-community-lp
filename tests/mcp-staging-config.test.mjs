@@ -10,7 +10,7 @@ test('MCP staging config is fail-closed by default', () => {
   assert.match(result.config, /^MCP_ENABLED = "false"$/m);
   assert.match(result.config, /^MCP_RELEASE_APPROVED = "false"$/m);
   assert.match(result.config, /^MCP_DAILY_TOOL_LIMIT = "0"$/m);
-  assert.equal(result.origin, 'https://techsava-event-mcp-staging.nitr0yukkuri.workers.dev');
+  assert.equal(result.origin, 'https://techsava-event-mcp-staging.tsaba.workers.dev');
 });
 
 test('temporary MCP staging test has a fixed global daily budget', () => {
