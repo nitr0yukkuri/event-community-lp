@@ -19,46 +19,35 @@ test('mobile tab bar marks the destination for every site section', () => {
   ];
 
   for (const [path, expected] of cases) {
-    const nav = renderMobileTabBar(path, '/events/', true);
+    const nav = renderMobileTabBar(path, '/events/');
     assert.equal(currentTab(nav), expected, path);
+    assert.match(nav, /href="\/guides\/" data-tab="guides"/);
   }
 });
 
-test('mobile tab bar respects guide indexing and the home events anchor', () => {
-  const noOptionalTabs = renderMobileTabBar('/events/', '/#events');
-  assert.match(noOptionalTabs, /data-tab-count="3"/);
-  assert.doesNotMatch(noOptionalTabs, /data-tab="discord"/);
+test('mobile tab bar always shows Guides and preserves the home events anchor', () => {
+  const withoutInvite = renderMobileTabBar('/events/', '/#events');
+  assert.match(withoutInvite, /data-tab-count="4"/);
+  assert.match(withoutInvite, /href="\/guides\/" data-tab="guides"/);
+  assert.doesNotMatch(withoutInvite, /data-tab="discord"/);
+  assert.match(withoutInvite, /href="\/#events" data-tab="events" aria-current="page"/);
 
-  const guideOnly = renderMobileTabBar('/guides/participating/', '/events/', true);
-  assert.match(guideOnly, /data-tab-count="4"/);
-
-  const hiddenGuides = renderMobileTabBar(
-    '/events/',
-    '/#events',
-    false,
-    'https://discord.gg/test-code',
-  );
-  assert.match(hiddenGuides, /data-tab-count="4"/);
-  assert.doesNotMatch(hiddenGuides, /href="\/guides\/"/);
-  assert.match(hiddenGuides, /href="\/#events" data-tab="events" aria-current="page"/);
-  assert.match(
-    hiddenGuides,
-    /href="https:\/\/discord\.gg\/test-code" data-tab="discord" rel="noopener noreferrer"/,
-  );
-
-  const visibleGuides = renderMobileTabBar(
+  const withInvite = renderMobileTabBar(
     '/guides/participating/',
     '/events/',
-    true,
     'https://discord.gg/test-code',
   );
-  assert.match(visibleGuides, /data-tab-count="5"/);
-  assert.match(visibleGuides, /href="\/guides\/" data-tab="guides" aria-current="page"/);
-  assert.match(visibleGuides, /<script src="\/mobile-tabs\.js" defer><\/script>/);
+  assert.match(withInvite, /data-tab-count="5"/);
+  assert.match(withInvite, /href="\/guides\/" data-tab="guides" aria-current="page"/);
+  assert.match(
+    withInvite,
+    /href="https:\/\/discord\.gg\/test-code" data-tab="discord" rel="noopener noreferrer"/,
+  );
+  assert.match(withInvite, /<script src="\/mobile-tabs\.js" defer><\/script>/);
 });
 
 test('mobile tab bar escapes its external Discord invite attribute', () => {
-  const nav = renderMobileTabBar('/', '/events/', false, 'https://discord.gg/x" onclick="alert(1)');
+  const nav = renderMobileTabBar('/', '/events/', 'https://discord.gg/x" onclick="alert(1)');
   assert.match(
     nav,
     /href="https:\/\/discord\.gg\/x&quot; onclick=&quot;alert\(1\)" data-tab="discord"/,

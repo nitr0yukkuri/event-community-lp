@@ -105,7 +105,6 @@ export async function listPage(request, env, fixed = {}) {
         crumbs: crumbsFor(title, path),
         invite: c.invite,
         currentPath: path,
-        guidesEnabled: c.guidesIndexable,
       }),
       { index },
     );
@@ -247,7 +246,6 @@ export async function detailPage(request, env, slug) {
         crumbs: crumbsFor(e.name, pathFor(e.slug)),
         invite: c.invite,
         currentPath: pathFor(e.slug),
-        guidesEnabled: c.guidesIndexable,
       }),
       { index },
     );

@@ -43,6 +43,7 @@ Six evergreen guides and a guide hub provide direct answers, comparison criteria
 
 ## Guide indexing gate
 - Keep `PUBLIC_GUIDES_INDEXABLE=false` by default. Before opting in, review all seven allowlisted routes and verify their outbound sources and claims. The flag is subordinate to the verified production origin, valid invite and `PUBLIC_INDEXABLE=true`. The generated static sitemap, runtime sitemap, route robots metadata and homepage footer link share this gate.
+- The mobile tab bar always links to the guide hub so people can find it from the site. That navigation does not change page robots metadata or sitemap membership; those remain controlled by the indexing gate above.
 - Confirm all guides remain useful to a person, avoid event facts that have expired, and contain original instructions rather than keyword variants. Do not add publication/update dates unless an editor actually reviewed the page on that date.
 
 ## AI search launch gate and measurement (#13 #14)

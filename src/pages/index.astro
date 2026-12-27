@@ -80,7 +80,7 @@ const indexable = seo.indexable;
   </main>
 
   <footer class="site-footer"><span>イベント共有鯖</span><div>{seo.guidesIndexable && <a href="/guides/">イベントの探し方・参加ガイド</a>}<a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
-  <MobileTabBar currentPath="/" eventHref={catalogEnabled ? '/events/' : '/#events'} guidesEnabled={seo.guidesIndexable} invite={invite} />
+  <MobileTabBar currentPath="/" eventHref={catalogEnabled ? '/events/' : '/#events'} invite={invite} />
   {catalogEnabled && <script>import '../scripts/catalog-preview';</script>}
 </body>
 </html>

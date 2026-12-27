@@ -757,7 +757,7 @@ test('guide routes enter the runtime sitemap only with the explicit indexing fla
   }
 });
 
-test('mobile catalog navigation links to guides only when guides are indexable', async () => {
+test('mobile catalog navigation always links to guides independently from SEO indexing', async () => {
   const { db, sqlite } = database();
   try {
     const c = catalog(db),
@@ -797,7 +797,7 @@ test('mobile catalog navigation links to guides only when guides are indexable',
 
     const disabled = await (await listPage(req('/events/'), envFor(db))).text();
     const disabledNav = disabled.match(/<nav class="mobile-tabbar"[\s\S]*?<\/nav>/)?.[0] ?? '';
-    assert.doesNotMatch(disabledNav, /href="\/guides\/"/);
+    assert.match(disabledNav, /href="\/guides\/"/);
     assert.match(disabledNav, /href="\/about\/"/);
     assert.match(disabledNav, /href="https:\/\/discord\.gg\/test-code" data-tab="discord"/);
   } finally {

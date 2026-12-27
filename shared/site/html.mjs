@@ -19,7 +19,6 @@ export function renderPage({
   crumbs = null,
   invite = null,
   eventHref = '/events/',
-  guidesEnabled = false,
   currentPath = '/events/',
 }) {
   const breadcrumb = crumbs
@@ -90,7 +89,7 @@ export function renderPage({
         '" rel="noopener noreferrer">Discordコミュニティに参加する</a>'
       : '') +
     '<p>イベント共有鯖は、各イベントの主催者ではありません。</p></footer>' +
-    renderMobileTabBar(currentPath, eventHref, guidesEnabled, invite) +
+    renderMobileTabBar(currentPath, eventHref, invite) +
     '</body></html>'
   );
 }

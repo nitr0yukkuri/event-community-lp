@@ -18,12 +18,7 @@ const escapeAttribute = (value) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character],
   );
 
-export function renderMobileTabBar(
-  currentPath = '',
-  eventHref = '/events/',
-  guidesEnabled = false,
-  invite = null,
-) {
+export function renderMobileTabBar(currentPath = '', eventHref = '/events/', invite = null) {
   const current = currentTabForPath(String(currentPath ?? ''));
   const eventsLink = eventHref === '/#events' ? '/#events' : '/events/';
   const tab = (name, href, label, icon) =>
@@ -44,7 +39,7 @@ export function renderMobileTabBar(
     '<nav class="mobile-tabbar" aria-label="スマートフォン用ナビゲーション" data-current-tab="' +
     current +
     '" data-tab-count="' +
-    (3 + Number(Boolean(guidesEnabled)) + Number(Boolean(invite))) +
+    (4 + Number(Boolean(invite))) +
     '">' +
     tab(
       'home',
@@ -58,14 +53,12 @@ export function renderMobileTabBar(
       'イベント',
       '<svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><rect x="3.5" y="5" width="17" height="16" rx="2" /><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01" /></svg>',
     ) +
-    (guidesEnabled
-      ? tab(
-          'guides',
-          '/guides/',
-          'ガイド',
-          '<svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 5.5v16M8 7h8M8 10.5h8" /></svg>',
-        )
-      : '') +
+    tab(
+      'guides',
+      '/guides/',
+      'ガイド',
+      '<svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 5.5v16M8 7h8M8 10.5h8" /></svg>',
+    ) +
     tab(
       'about',
       '/about/',

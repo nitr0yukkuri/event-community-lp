@@ -48,6 +48,7 @@ test('mobile layout remains usable without horizontal overflow', async ({ page }
   await expect(page.getByRole('link', { name: 'Discordに参加する' })).toBeVisible();
   const mobileNav = page.getByRole('navigation', { name: 'スマートフォン用ナビゲーション' });
   await expect(mobileNav).toBeVisible();
+  await expect(mobileNav.getByRole('link', { name: 'ガイド' })).toHaveAttribute('href', '/guides/');
   await expect(mobileNav.getByRole('link', { name: 'ホーム' })).toHaveAttribute(
     'aria-current',
     'page',

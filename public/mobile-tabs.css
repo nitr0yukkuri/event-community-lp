@@ -26,10 +26,6 @@
     backdrop-filter: blur(14px);
   }
 
-  .mobile-tabbar[data-tab-count='3'] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .mobile-tabbar[data-tab-count='4'] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

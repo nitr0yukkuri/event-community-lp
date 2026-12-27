@@ -95,7 +95,6 @@ export async function naturalSearchPage(request, env) {
       index: false,
       invite: c.invite,
       currentPath: '/events/ai/',
-      guidesEnabled: c.guidesIndexable,
     }),
     { index: false },
   );

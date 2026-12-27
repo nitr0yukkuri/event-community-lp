@@ -49,7 +49,6 @@ export async function scholarshipReportPage(request, env) {
         index: false,
         invite: c.invite,
         currentPath: '/scholarships/report/',
-        guidesEnabled: c.guidesIndexable,
       }),
       { index: false },
     );
