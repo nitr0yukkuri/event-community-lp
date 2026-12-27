@@ -20,7 +20,7 @@ export function renderPage({
   invite = null,
   eventHref = '/events/',
   guidesEnabled = false,
-  currentPath = '',
+  currentPath = '/events/',
 }) {
   const breadcrumb = crumbs
     ? '<nav aria-label="パンくずリスト" class="breadcrumbs">' +
