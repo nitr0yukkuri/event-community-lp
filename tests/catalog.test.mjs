@@ -682,6 +682,207 @@ test('candidate promotion atomically creates an unpublished review revision and 
     sqlite.close();
   }
 });
+
+test('failed candidates can be manually promoted to review drafts with bounded evidence and replay safety', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    const policy = JSON.stringify([
+      { origin: 'https://events.example.net', pathPrefix: '/conference' },
+    ]);
+    const service = discovery(db, { policy, enabled: true });
+    const candidate = await service.enqueue('https://events.example.net/conference/manual');
+    await service.fail(await service.claim(), 'unsupported');
+    const [failed] = await service.failed();
+    assert.deepEqual(Object.keys(failed).sort(), [
+      'canonical_url',
+      'error_code',
+      'expires_at',
+      'id',
+      'version',
+    ]);
+    assert.equal(failed.error_code, 'unsupported');
+    assert.equal(failed.id, candidate.id);
+    await assert.rejects(service.failed({ limit: 51 }), InputError);
+    await assert.rejects(service.failed({ offset: -1 }), InputError);
+    const input = fixture({
+      url: failed.canonical_url,
+      source_checked_at: '2026-12-13T10:00+09:00',
+    });
+    const ctx = context();
+    await assert.rejects(
+      service.promoteManual(failed.id, failed.version, input, { ...ctx, capabilities: [] }),
+      InputError,
+    );
+    await assert.rejects(
+      service.promoteManual(
+        failed.id,
+        failed.version,
+        { ...input, url: 'https://events.example.net/conference/other' },
+        ctx,
+      ),
+      InputError,
+    );
+    await assert.rejects(
+      service.promoteManual(failed.id, failed.version, { ...input, source_checked_at: null }, ctx),
+      InputError,
+    );
+    const draft = await service.promoteManual(failed.id, failed.version, input, ctx);
+    assert.equal((await service.failed()).length, 0);
+    assert.equal((await catalog(db).preview(draft.slug)).state, 'REVIEW');
+    assert.equal(await catalog(db).get(draft.slug), null);
+    assert.deepEqual(await service.promoteManual(failed.id, failed.version, input, ctx), {
+      slug: draft.slug,
+      replayed: true,
+    });
+    await assert.rejects(
+      service.promoteManual(failed.id, failed.version, { ...input, name: '別のイベント' }, ctx),
+      InputError,
+    );
+    const evidence = sqlite.prepare('SELECT method,extraction_json FROM revision_evidence').get();
+    assert.equal(evidence.method, 'manual-editor');
+    assert.deepEqual(JSON.parse(evidence.extraction_json), { source_error: 'unsupported' });
+    const c = catalog(db);
+    await assert.rejects(c.action('approve', draft.slug, 1, context()), InputError);
+    await c.edit(
+      draft.slug,
+      1,
+      {
+        listing_permission: 'yes',
+        technical_relevance: 'yes',
+        public_access: 'yes',
+        source_checked_at: input.source_checked_at,
+      },
+      context(),
+    );
+    await approve(c, draft.slug, 2, context());
+    assert.ok(await c.get(draft.slug));
+    assert.equal(await catalog(db, { communityOnly: true }).get(draft.slug), null);
+    assert.equal((await catalog(db, { communityOnly: true }).list()).length, 0);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('failed candidate editor access is authenticated, opt-in, and bounded', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    const policy = JSON.stringify([
+      { origin: 'https://events.example.net', pathPrefix: '/conference' },
+    ]);
+    const service = discovery(db, { policy, enabled: true });
+    const item = await service.enqueue('https://events.example.net/conference/editor');
+    await service.fail(await service.claim(), 'unsupported');
+    const token = 'x'.repeat(43);
+    const env = {
+      EVENTS_DB: db,
+      EDITOR_ENABLED: 'true',
+      EDITOR_DISCOVERY_ENABLED: 'true',
+      EDITOR_ORIGIN: 'https://editor.example.net',
+      EDITOR_ACTOR_ID: '123456789012345678',
+      EDITOR_TOKEN: token,
+      EDITOR_RATE_LIMIT: { limit: async () => ({ success: true }) },
+      SOURCE_RULES: policy,
+    };
+    const call = (body, settings = env, auth = token) =>
+      handleEditor(
+        new Request(env.EDITOR_ORIGIN + '/editor', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+        settings,
+      );
+    assert.equal((await call({ action: 'failedCandidates' }, env, 'y'.repeat(43))).status, 401);
+    assert.equal(
+      (await call({ action: 'failedCandidates' }, { ...env, EDITOR_DISCOVERY_ENABLED: 'false' }))
+        .status,
+      400,
+    );
+    assert.equal((await call({ action: 'failedCandidates', limit: 51 })).status, 400);
+    const response = await call({ action: 'failedCandidates', limit: 20, offset: 0 });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).result[0].id, item.id);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('manual candidate promotion stays replay-safe across races and expiry', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    let now = Date.now();
+    const policy = JSON.stringify([
+      { origin: 'https://events.example.net', pathPrefix: '/conference' },
+    ]);
+    const service = discovery(db, { policy, enabled: true, clock: () => now });
+    const candidate = await service.enqueue('https://events.example.net/conference/race');
+    await service.fail(await service.claim(), 'unsupported');
+    const [failed] = await service.failed();
+    assert.equal(failed.id, candidate.id);
+    const input = fixture({ url: failed.canonical_url });
+    const ctx = context();
+    const retries = await Promise.all([
+      service.promoteManual(failed.id, failed.version, input, ctx),
+      service.promoteManual(failed.id, failed.version, input, ctx),
+    ]);
+    assert.equal(retries[0].slug, retries[1].slug);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM events').get().n, 1);
+    now += 8 * 86400000;
+    assert.equal(await service.purgeExpired(), 1);
+    assert.equal(
+      (await service.promoteManual(failed.id, failed.version, input, ctx)).slug,
+      retries[0].slug,
+    );
+
+    const next = await service.enqueue('https://events.example.net/conference/concurrent');
+    await service.fail(await service.claim(), 'unsupported');
+    const [failedNext] = await service.failed();
+    const competing = await Promise.allSettled([
+      service.promoteManual(
+        failedNext.id,
+        failedNext.version,
+        fixture({ url: failedNext.canonical_url }),
+        context(),
+      ),
+      service.promoteManual(
+        failedNext.id,
+        failedNext.version,
+        fixture({ url: failedNext.canonical_url }),
+        context(),
+      ),
+    ]);
+    assert.equal(competing.filter((result) => result.status === 'fulfilled').length, 1);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM events').get().n, 2);
+    assert.equal(next.state, 'DETECTED');
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('manual promotion of an existing event rolls back and leaves the failed candidate', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    const policy = JSON.stringify([
+      { origin: 'https://events.example.net', pathPrefix: '/conference' },
+    ]);
+    const service = discovery(db, { policy, enabled: true });
+    const input = fixture();
+    const existing = await catalog(db).add(input, context());
+    const candidate = await service.enqueue(input.url);
+    await service.fail(await service.claim(), 'unsupported');
+    const [failed] = await service.failed();
+    await assert.rejects(
+      service.promoteManual(failed.id, failed.version, input, context()),
+      InputError,
+    );
+    assert.equal((await service.failed())[0].id, candidate.id);
+    assert.equal((await catalog(db).preview(existing.slug)).state, 'REVIEW');
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM events').get().n, 1);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM discovery_promotions').get().n, 0);
+  } finally {
+    sqlite.close();
+  }
+});
 test('category pages and sitemap share explicit editorial index gates', async () => {
   const { db, sqlite } = database();
   try {
