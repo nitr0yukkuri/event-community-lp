@@ -24,6 +24,8 @@ The manifest, icons and service worker registration are included on the homepage
 ## Growth and measurement
 After verifying the production property, use Search Console to review queries, impressions, clicks, CTR, indexed URLs and submit the canonical sitemap. When GA4 is explicitly configured and enabled, it records page views, `discord_invite_click` and `official_event_click`; these count clicks, not Discord joins, event registrations or attendance. Analytics IDs default to empty. Compare dated member snapshots separately. Link from portfolio, GitHub and relevant original articles. No purchased links, keyword stuffing or mass generated pages. See [outcome measurement](outcome-measurement.md) for metric definitions and the privacy-safe monthly reporting template.
 
+As of 2026-12-27, the public Pages host `https://techsaba.pages.dev/` serves an indexable homepage with a self-canonical; `robots.txt` points to a sitemap containing nine URLs. The Worker host `https://event-community-lp.nitr0yukkuri.workers.dev/` currently has `noindex, follow`, a canonical pointing to the Pages host, and an empty sitemap. Search Console is connected to the Worker property, whose submitted sitemap reports “XML tag not specified” with zero discovered pages. Do not use that property's reports as the Pages site's search baseline. Add and verify the Pages URL-prefix property and submit its sitemap before drawing a Search Console baseline. These are dated observations; recheck them after deployment or canonical-host changes.
+
 ## Official references
 - https://developers.google.com/search/docs/fundamentals/seo-starter-guide
 - https://developers.google.com/search/docs/fundamentals/creating-helpful-content
