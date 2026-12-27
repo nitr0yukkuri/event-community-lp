@@ -123,5 +123,5 @@ test('official event clicks and Discord invite clicks are counted separately wit
     link_domain: 'discord.gg',
     page_location: 'https://community.example.net/events/example/',
   });
-  assert.doesNotMatch(JSON.stringify(events), /private=omit|invite-code|\\/event\\/123/);
+  assert.doesNotMatch(JSON.stringify(events), /private=omit|invite-code|\/event\/123/);
 });
