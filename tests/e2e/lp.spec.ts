@@ -46,8 +46,27 @@ test('mobile layout remains usable without horizontal overflow', async ({ page }
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Discordに参加する' })).toBeVisible();
+  const mobileNav = page.getByRole('navigation', { name: 'スマートフォン用ナビゲーション' });
+  await expect(mobileNav).toBeVisible();
+  await expect(mobileNav.getByRole('link', { name: 'ホーム' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(mobileNav.getByRole('link', { name: 'Discord' })).toHaveAttribute(
+    'href',
+    'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'TTcu3YN24'),
+  );
+  if (process.env.PUBLIC_CATALOG_ENABLED !== 'true') {
+    await mobileNav.getByRole('link', { name: 'イベント' }).click();
+    await expect(page).toHaveURL(/#events$/);
+    await expect(mobileNav.getByRole('link', { name: 'イベント' })).toHaveAttribute(
+      'aria-current',
+      'location',
+    );
+  }
+  await page.setViewportSize({ width: 320, height: 812 });
   await expect(page.getByRole('heading', { name: 'イベント情報' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test('homepage does not fetch member statistics or start the graphics worker', async ({ page }) => {
