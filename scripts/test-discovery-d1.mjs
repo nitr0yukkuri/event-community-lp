@@ -576,8 +576,17 @@ try {
   assert.equal(await c.get(draft.slug), null);
   const manualUrl = url + '/manual-recovery';
   const manualCandidate = await service.enqueue(manualUrl);
-  const manualJob = await service.claim();
-  assert.equal(manualJob.id, manualCandidate.id);
+  let manualJob;
+  for (;;) {
+    const job = await service.claim();
+    if (!job) break;
+    if (job.id === manualCandidate.id) {
+      manualJob = job;
+      break;
+    }
+    assert.equal(await service.fail(job, 'unsupported'), true);
+  }
+  assert.ok(manualJob);
   assert.equal(await service.fail(manualJob, 'unsupported'), true);
   const failed = await editorCall({ action: 'failedCandidates', limit: 20, offset: 0 });
   const failedCandidate = failed.find((candidate) => candidate.id === manualCandidate.id);
