@@ -90,7 +90,7 @@ export function renderPage({
         '" rel="noopener noreferrer">Discordコミュニティに参加する</a>'
       : '') +
     '<p>イベント共有鯖は、各イベントの主催者ではありません。</p></footer>' +
-    renderMobileTabBar(currentPath, eventHref, guidesEnabled) +
+    renderMobileTabBar(currentPath, eventHref, guidesEnabled, invite) +
     '</body></html>'
   );
 }
