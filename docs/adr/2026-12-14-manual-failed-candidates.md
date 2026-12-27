@@ -1,0 +1,9 @@
+# Decision: recover failed discovery candidates manually
+
+Status: proposed. A candidate can fail without a fetch when an official source prohibits crawling or requires a separately approved API. Hiding failed candidates leaves operators unaware of URLs they could review manually.
+
+The authenticated, explicitly enabled editor may list unexpired failed candidates and use a versioned operation to create a single unpublished review draft for one. The candidate, draft, promotion receipt and evidence record change in a single D1 batch. Concurrent refresh or promotion, a different URL, a stale version, expiry and an existing event identity fail without creating a second draft. Identical operation retries return the receipt; changed inputs or actor do not. Existing promotion receipt retention applies.
+
+Manual promotion has no extracted event facts. Evidence records the official URL, the operator-supplied check time and the original bounded failure code with method `manual-editor`; it does not assert that an automated fetch occurred. The receipt reserves `item_index=-1` for manual conversion; automatically extracted discovery items remain numbered 0 through 9. No schema migration is required for the current promotions table. Future constraints or consumers of that field must preserve the reserved value.
+
+Promotion alone does not publish, verify a source or grant listing permission. The operator must enter facts, explicitly set eligibility and permission, check each required official source, confirm the exact revision and approve it. A shared URL and approved revision must still satisfy the community publication boundary. The manual path creates one event per failed candidate; if a page represents several distinct events, additional events need separate manual review and registration. Source terms, Discord consent, and production enablement are separate prerequisites.

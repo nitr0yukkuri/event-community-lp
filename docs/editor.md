@@ -22,8 +22,19 @@ Confirmation receipts persist the original evidence and expiry atomically with t
 
 Legacy support observations compare with the immediately preceding approved revision's hash when the official support URL is identical and no current baseline exists. This is a conservative comparison, not evidence of accuracy or continuous coverage, and may flag a change already incorporated by the editor. A first observation without any comparable hash remains a baseline only.
 
-The loopback UI supports paginated review queues, selecting a draft, editing common fields, and preparing explicit source confirmation/approval/rejection/unpublish commands. Evidence fields must be filled by the operator; no inferred source attestation. Commands are shown as JSON before execution; mutation IDs are generated once and exact failed/uncertain requests can be retried. Complex additions and edits still use JSON. The UI does not publish or approve automatically.
+The loopback UI supports paginated review queues, selecting a draft, editing common fields, and preparing explicit source confirmation/approval/rejection/unpublish commands. Evidence fields must be filled by the operator; no inferred source attestation. Commands are shown as JSON before execution; mutation IDs are generated once and exact failed/uncertain requests can be retried. Some complex fields, including individual scholarship program records, still require JSON. The UI does not publish or approve automatically.
 
 When AUDIT_RETENTION_DAYS is explicitly enabled, old confirmation and observation resolution actors are redacted and expired old review authorizations removed. Redacted receipts preserve their IDs and evidence but are no longer replayable by the original actor. Source evidence and other retained identifiers still require a documented retention policy.
 
 The local UI can select an individual discovery candidate and prepare a promotion command using a form. Extracted fields are unverified; the operator must open the official source and enter the actual confirmation time. Promotion only creates a review draft, never approval or publication. Listing permission and technical relevance remain unknown until explicitly reviewed. Complex fields still require the JSON command.
+
+
+## 自動取得できない候補の手動確認
+
+Discovery編集が明示的に有効な場合、ローカル管理画面の「自動取得できない候補」から、期限内の取得失敗を確認できる。失敗理由は取得の状態であり、イベントの有無や掲載許諾を意味しない。URLを開く前に取得元の利用条件を守り、公式ページを人が確認する。connpassは汎用クローラーで取得しない。2026-12-16時点の[公式ガイド](https://help.connpass.com/api/)では、フリーAPIは個人・コミュニティ向けで申請・審査が必要、業務利用は不可、12秒につき1回かつ1日100回まで。公開サービスとしての利用目的が許されるかは[API規約](https://help.connpass.com/api/api-term)を確認し、必要な承認を取得する。APIキーの申請・外部通信・課金をこの機能は行わない。
+
+「手動で確認」で、イベント名・日時・種類・形式・状況・実際に確認した日時を入力し、確認できた場合だけ技術タグや参加対象を選ぶ。「登録案を準備」→内容確認→実行で作成されるのは承認待ちの下書きであり、自動取得の成功、掲載許諾、技術イベント対象、公開を意味しない。同じ候補の版を同時に処理したり、URL・日時が既存のイベントと重複した場合はエラーになる。正確な再送には同じ操作IDを使う。
+
+下書きのプレビューでは開催情報、参加費、懇親会、学生支援、国・地域、技術タグなどの共通項目を編集できる。編集するときは、変更後に実際に公式情報を再確認した日時を入力する。外部掲載の許諾・技術イベント対象・一般公開対象は、それぞれの根拠が確認できた場合だけ明示する。個別の学生支援制度など複雑な項目には引き続きJSON入力が必要。その後、項目ごとの出典と確認日時を入力し、確認操作と承認操作を別々に行う。共有済みURLの条件も引き続き必要である。
+
+失敗候補は従来どおり保持期限を過ぎると削除される。手動復旧は一候補につき一件の下書きを作る。複数イベントを含むページは残りを別途登録・審査する。送信前のDiscord掲載許諾、取得元の条件、本番設定と実機確認はこの機能を追加しただけでは完了しない。詳細な設計上の制約は [ADR](adr/2026-12-14-manual-failed-candidates.md) を参照。

@@ -15,6 +15,31 @@ const iso = (n) => new Date(n).toISOString();
 const dbSession = (db) =>
   typeof db?.withSession === 'function' ? db.withSession('first-primary') : db;
 const q = (d, sql, ...args) => d.prepare(sql).bind(...args);
+const MANUAL_ITEM_INDEX = -1;
+const promotionDigest = async (event) =>
+  Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(event))),
+    ),
+    (byte) => byte.toString(16).padStart(2, '0'),
+  ).join('');
+async function promotionReceipt(d, ctx, id, version, itemIndex, digest) {
+  const receipt = await q(
+    d,
+    'SELECT p.candidate_id,p.candidate_version,p.item_index,p.actor_id,p.input_hash,e.slug FROM discovery_promotions p JOIN events e ON e.id=p.event_id WHERE p.operation_id=?',
+    ctx.operationId,
+  ).first();
+  if (!receipt) return null;
+  if (
+    receipt.candidate_id !== id ||
+    receipt.candidate_version !== version ||
+    receipt.item_index !== itemIndex ||
+    receipt.actor_id !== ctx.actorId ||
+    receipt.input_hash !== digest
+  )
+    throw new InputError('操作IDが別の変換に使用されています');
+  return { slug: receipt.slug, replayed: true };
+}
 const finalize = (d, id, version, at) =>
   q(
     d,
@@ -351,6 +376,135 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
           ).all()
         ).results ?? []
       );
+    },
+    async failed({ limit = 20, offset = 0 } = {}) {
+      if (!enabled) throw new InputError('discovery disabled');
+      if (
+        !Number.isSafeInteger(limit) ||
+        limit < 1 ||
+        limit > 50 ||
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        offset > 10000
+      )
+        throw new InputError('invalid page');
+      return (
+        (
+          await q(
+            d,
+            "SELECT id,canonical_url,version,error_code,expires_at FROM discovery_candidates WHERE state='FAILED' AND expires_at>? ORDER BY updated_at DESC,id LIMIT ? OFFSET ?",
+            iso(clock()),
+            limit,
+            offset,
+          ).all()
+        ).results ?? []
+      );
+    },
+    async promoteManual(id, version, input, ctx) {
+      if (!enabled) throw new InputError('discovery disabled');
+      if (
+        typeof id !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
+        !Number.isSafeInteger(version) ||
+        version < 1 ||
+        !validActorId(ctx?.operationId) ||
+        !validActorId(ctx?.actorId)
+      )
+        throw new InputError('invalid review context');
+      requireCapability(ctx, 'catalog:review');
+      const event = validateEvent(input);
+      const digest = await promotionDigest(event);
+      const replay = () => promotionReceipt(d, ctx, id, version, MANUAL_ITEM_INDEX, digest);
+      const prior = await replay();
+      if (prior) return prior;
+      const existing = await q(
+        d,
+        "SELECT canonical_url,error_code FROM discovery_candidates WHERE id=? AND version=? AND state='FAILED' AND expires_at>?",
+        id,
+        version,
+        iso(clock()),
+      ).first();
+      if (!existing) throw new InputError('candidate changed or expired');
+      if (
+        reviewCandidateUrl(event.url, policy) !== existing.canonical_url ||
+        !event.source_checked_at
+      )
+        throw new InputError('reviewed official URL and confirmation time required');
+      const at = iso(clock()),
+        eventId = crypto.randomUUID(),
+        slug = 'event-' + eventId;
+      const guard = "id=? AND version=? AND state='FAILED' AND expires_at>?";
+      try {
+        await d.batch([
+          q(
+            d,
+            'INSERT INTO events(id,slug,updated_at) SELECT ?,?,? FROM discovery_candidates WHERE ' +
+              guard,
+            eventId,
+            slug,
+            at,
+            id,
+            version,
+            at,
+          ),
+          q(
+            d,
+            'INSERT INTO event_revisions(event_id,version,payload,identity_key,category,start_at,deadline_at,support_status,created_at,operation_id,actor_id) SELECT id,1,?,?,?,?,?,?,?,?,? FROM events WHERE id=?',
+            JSON.stringify(event),
+            identityKey(event),
+            event.category,
+            event.start_at,
+            event.deadline_at,
+            event.support,
+            at,
+            ctx.operationId,
+            ctx.actorId,
+            eventId,
+          ),
+          q(
+            d,
+            'INSERT INTO discovery_promotions(operation_id,candidate_id,candidate_version,actor_id,input_hash,item_index,created_at,event_id) SELECT ?,?,?,?,?,?,?,id FROM events WHERE id=?',
+            ctx.operationId,
+            id,
+            version,
+            ctx.actorId,
+            digest,
+            MANUAL_ITEM_INDEX,
+            at,
+            eventId,
+          ),
+          q(
+            d,
+            'INSERT INTO revision_evidence(event_id,version,source_url,checked_at,method,extraction_json) SELECT id,1,?,?,?,? FROM events WHERE id=?',
+            existing.canonical_url,
+            event.source_checked_at,
+            'manual-editor',
+            JSON.stringify({ source_error: existing.error_code }),
+            eventId,
+          ),
+          q(
+            d,
+            "UPDATE discovery_candidates SET state='PROMOTED',promoted_event_id=?,version=version+1,result_json=NULL,updated_at=? WHERE " +
+              guard +
+              ' AND EXISTS(SELECT 1 FROM events WHERE id=?)',
+            eventId,
+            at,
+            id,
+            version,
+            at,
+            eventId,
+          ),
+        ]);
+      } catch (err) {
+        const saved = await replay();
+        if (saved) return saved;
+        if (/identity conflict|UNIQUE constraint failed/i.test(String(err)))
+          throw new InputError('existing event or operation conflict; review manually');
+        throw err;
+      }
+      const saved = await replay();
+      if (!saved) throw new InputError('candidate changed or expired');
+      return { ...saved, replayed: false };
     },
     // Trusted editorial boundary: the caller must authenticate and authorize reviewer.
     // Promotion creates REVIEW only, never updates the public pointer.

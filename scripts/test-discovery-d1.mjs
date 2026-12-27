@@ -530,6 +530,8 @@ try {
       EDITOR_ACTOR_ID: 'local-operator',
       EDITOR_TOKEN: editorToken,
       EDITOR_RATE_LIMIT: limiter,
+      EDITOR_DISCOVERY_ENABLED: 'true',
+      SOURCE_RULES: policy,
     };
   const editorCall = async (body) => {
     const res = await handleEditor(
@@ -572,6 +574,50 @@ try {
   assert.equal((await c.get(draft.slug)).name, 'Editor integration');
   await editorCall({ action: 'unpublish', operationId: 'editor-stop', slug: draft.slug });
   assert.equal(await c.get(draft.slug), null);
+  const manualUrl = url + '/manual-recovery';
+  const manualCandidate = await service.enqueue(manualUrl);
+  let manualJob;
+  for (;;) {
+    const job = await service.claim();
+    if (!job) break;
+    if (job.id === manualCandidate.id) {
+      manualJob = job;
+      break;
+    }
+    assert.equal(await service.fail(job, 'unsupported'), true);
+  }
+  assert.ok(manualJob);
+  assert.equal(await service.fail(manualJob, 'unsupported'), true);
+  const failed = await editorCall({ action: 'failedCandidates', limit: 20, offset: 0 });
+  const failedCandidate = failed.find((candidate) => candidate.id === manualCandidate.id);
+  assert.ok(failedCandidate);
+  const manualDraft = await editorCall({
+    action: 'promoteManual',
+    operationId: 'editor-manual-promote',
+    id: manualCandidate.id,
+    version: failedCandidate.version,
+    event: {
+      ...event,
+      url: manualUrl,
+      source_checked_at: '2026-12-13T10:00+09:00',
+      public_access: 'unknown',
+      technical_relevance: 'unknown',
+      listing_permission: 'unknown',
+    },
+  });
+  assert.equal((await c.preview(manualDraft.slug)).state, 'REVIEW');
+  assert.equal(await c.get(manualDraft.slug), null);
+  assert.equal(
+    (
+      await db
+        .prepare(
+          'SELECT method FROM revision_evidence WHERE event_id=(SELECT id FROM events WHERE slug=?)',
+        )
+        .bind(manualDraft.slug)
+        .first()
+    ).method,
+    'manual-editor',
+  );
   console.log('Private editor with real local D1: draft, exact review, approval and stop passed.');
   await proxy.dispose();
   proxy = undefined;
