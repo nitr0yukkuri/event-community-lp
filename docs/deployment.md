@@ -64,4 +64,4 @@ The homepage does not display a member count; the member snapshot API remains se
 ## Production resources (configured)
 - D1 event-community-catalog: migrations through 0015 were previously recorded as applied; migration 0016 is a proposed change and must be verified in staging before any production application. Catalog and natural search remain disabled until community consent, trusted sharing, review, production abuse controls and recovery are verified.
 - KV event-community-members: shared by the site and the scheduled event-community-member-count Worker. Deploy workers/member-count/wrangler.production.toml and verify /api/members after releases.
-- The production site remains noindex until the search launch gate is verified.
+- The root Worker's checked-in production config remains noindex until its search launch gate is verified. As of 2026-12-27, the separate `https://techsaba.pages.dev/` Pages deployment is live and indexable; its intended production status and relationship to the Worker have not been confirmed. Reconcile the canonical host and Search Console property before changing production flags.
