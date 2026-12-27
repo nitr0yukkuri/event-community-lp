@@ -4,6 +4,7 @@ This Worker keeps the Event Publisher bot online through one SQLite-backed Durab
 
 ## Runtime design
 
+- The current Worker URL is `https://event-community-gateway.tsaba.workers.dev`. The Cloudflare account subdomain was migrated, so older Worker hostnames no longer route. The public site canonical remains `https://techsaba.pages.dev/`.
 - A one-time authenticated `/start` request starts the named Durable Object. An authenticated `/status` request reports its state and also recovers a missing connection.
 - The Durable Object calls Discord's `Get Gateway Bot` endpoint, connects to the returned URL, sends an online presence, follows Discord heartbeats, resumes sessions after recoverable disconnects, and reconnects with jittered backoff after other failures.
 - Before a fresh Identify, it checks Discord's session-start allowance and waits for the reset when no Identify attempts remain. It also respects Discord's `Retry-After` response on HTTP 429.

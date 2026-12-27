@@ -14,7 +14,7 @@ CATALOG_ENABLED = "true"
 PUBLIC_INDEXABLE = "true"
 PUBLIC_SITE_URL = "https://techsaba.pages.dev/"
 PUBLIC_DISCORD_INVITE_CODE = "ZUzsuH3cuA"
-MCP_PUBLIC_ORIGIN = "https://techsava-event-mcp-staging.nitr0yukkuri.workers.dev"
+MCP_PUBLIC_ORIGIN = "https://techsava-event-mcp-staging.tsaba.workers.dev"
 MCP_ALLOWED_ORIGINS = ""
 
 [[d1_databases]]
