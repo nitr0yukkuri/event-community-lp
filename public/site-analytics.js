@@ -45,9 +45,17 @@
       const isInvite =
         host === 'discord.gg' ||
         (host === 'discord.com' && destination.pathname.startsWith('/invite/'));
-      if (!isInvite) return;
+      const isOfficialEvent =
+        link.dataset.analyticsEvent === 'official-event' &&
+        destination.origin !== window.location.origin;
+      const eventName = isInvite
+        ? 'discord_invite_click'
+        : isOfficialEvent
+          ? 'official_event_click'
+          : '';
+      if (!eventName) return;
 
-      window.gtag('event', 'discord_invite_click', {
+      window.gtag('event', eventName, {
         link_domain: host,
         page_location: window.location.origin + window.location.pathname,
       });
