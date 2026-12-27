@@ -1528,6 +1528,7 @@ test('search refinements preserve and expose every active condition', async () =
     assert.match(detail, /募集状況/);
     assert.match(detail, /参加費<\/dt><dd>未確認/);
     assert.match(detail, /公式サイトで詳細を確認/);
+    assert.match(detail, /data-analytics-event="official-event"/);
     const post = new Request('https://community.example.net/events/ai/', {
       method: 'POST',
       headers: {
