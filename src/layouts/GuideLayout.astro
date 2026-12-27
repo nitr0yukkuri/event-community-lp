@@ -54,6 +54,6 @@ const relatedCatalog=({'/guides/student-support/':'/scholarships/','/guides/stud
   {invite && <a class="cta" href={invite} rel="noopener noreferrer">Discordコミュニティに参加する</a>}
   <p>イベントの最新情報と参加条件は、主催者の公式サイトで確認してください。</p>
 </footer>
-<MobileTabBar currentPath={path} eventHref={catalogEnabled ? '/events/' : '/#events'} guidesEnabled={site.guidesIndexable} />
+<MobileTabBar currentPath={path} eventHref={catalogEnabled ? '/events/' : '/#events'} guidesEnabled={site.guidesIndexable} invite={invite} />
 </body>
 </html>
