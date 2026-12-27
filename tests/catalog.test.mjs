@@ -789,6 +789,8 @@ test('mobile catalog navigation links to guides only when guides are indexable',
       const nav = page.match(/<nav class="mobile-tabbar"[\s\S]*?<\/nav>/)?.[0] ?? '';
       assert.match(nav, /href="\/guides\/"/);
       assert.match(nav, /href="\/about\/"/);
+      assert.match(nav, /href="https:\/\/discord\.gg\/test-code" data-tab="discord"/);
+      assert.match(nav, /rel="noopener noreferrer"/);
       assert.match(nav, /data-tab="events" aria-current="page"/);
       assert.match(page, /<script src="\/mobile-tabs\.js" defer><\/script>/);
     }
@@ -797,6 +799,7 @@ test('mobile catalog navigation links to guides only when guides are indexable',
     const disabledNav = disabled.match(/<nav class="mobile-tabbar"[\s\S]*?<\/nav>/)?.[0] ?? '';
     assert.doesNotMatch(disabledNav, /href="\/guides\/"/);
     assert.match(disabledNav, /href="\/about\/"/);
+    assert.match(disabledNav, /href="https:\/\/discord\.gg\/test-code" data-tab="discord"/);
   } finally {
     sqlite.close();
   }
