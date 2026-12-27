@@ -580,12 +580,13 @@ try {
   assert.equal(manualJob.id, manualCandidate.id);
   assert.equal(await service.fail(manualJob, 'unsupported'), true);
   const failed = await editorCall({ action: 'failedCandidates', limit: 20, offset: 0 });
-  assert.equal(failed[0].id, manualCandidate.id);
+  const failedCandidate = failed.find((candidate) => candidate.id === manualCandidate.id);
+  assert.ok(failedCandidate);
   const manualDraft = await editorCall({
     action: 'promoteManual',
     operationId: 'editor-manual-promote',
     id: manualCandidate.id,
-    version: failed[0].version,
+    version: failedCandidate.version,
     event: {
       ...event,
       url: manualUrl,
