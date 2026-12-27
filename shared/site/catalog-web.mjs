@@ -104,6 +104,7 @@ export async function listPage(request, env, fixed = {}) {
         index,
         crumbs: crumbsFor(title, path),
         invite: c.invite,
+        currentPath: path,
       }),
       { index },
     );
@@ -244,6 +245,7 @@ export async function detailPage(request, env, slug) {
         schema: eventSchema(e, canonical),
         crumbs: crumbsFor(e.name, pathFor(e.slug)),
         invite: c.invite,
+        currentPath: pathFor(e.slug),
       }),
       { index },
     );

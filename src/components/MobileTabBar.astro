@@ -1,0 +1,7 @@
+---
+import { renderMobileTabBar } from '../../shared/site/mobile-tabs.mjs';
+
+const { currentPath = '', eventHref = '/events/', invite = null } = Astro.props;
+---
+
+<Fragment set:html={renderMobileTabBar(currentPath, eventHref, invite)} />

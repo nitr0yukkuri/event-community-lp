@@ -757,6 +757,54 @@ test('guide routes enter the runtime sitemap only with the explicit indexing fla
   }
 });
 
+test('mobile catalog navigation always links to guides independently from SEO indexing', async () => {
+  const { db, sqlite } = database();
+  try {
+    const c = catalog(db),
+      event = await c.add(fixture(), context());
+    await approve(c, event.slug, 1, context());
+    const enabled = { ...envFor(db), PUBLIC_GUIDES_INDEXABLE: 'true' };
+    const pageResponses = [
+      await listPage(req('/events/'), enabled),
+      await detailPage(req('/events/' + event.slug + '/'), enabled, event.slug),
+      await naturalSearchPage(
+        new Request('https://community.example.net/events/ai/', {
+          method: 'POST',
+          headers: {
+            Origin: 'https://community.example.net',
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: new URLSearchParams({ query: '大阪でGoの勉強会' }),
+        }),
+        { ...enabled, NATURAL_SEARCH_ENABLED: 'true' },
+      ),
+      await scholarshipReportPage(req('/scholarships/report/'), {
+        ...enabled,
+        SCHOLARSHIP_REPORT_ENABLED: 'true',
+      }),
+    ];
+    for (const [index, response] of pageResponses.entries()) {
+      assert.equal(response.status, 200, 'page ' + index);
+      const page = await response.text();
+      const nav = page.match(/<nav class="mobile-tabbar"[\s\S]*?<\/nav>/)?.[0] ?? '';
+      assert.match(nav, /href="\/guides\/"/);
+      assert.match(nav, /href="\/about\/"/);
+      assert.match(nav, /href="https:\/\/discord\.gg\/test-code" data-tab="discord"/);
+      assert.match(nav, /rel="noopener noreferrer"/);
+      assert.match(nav, /data-tab="events" aria-current="page"/);
+      assert.match(page, /<script src="\/mobile-tabs\.js" defer><\/script>/);
+    }
+
+    const disabled = await (await listPage(req('/events/'), envFor(db))).text();
+    const disabledNav = disabled.match(/<nav class="mobile-tabbar"[\s\S]*?<\/nav>/)?.[0] ?? '';
+    assert.match(disabledNav, /href="\/guides\/"/);
+    assert.match(disabledNav, /href="\/about\/"/);
+    assert.match(disabledNav, /href="https:\/\/discord\.gg\/test-code" data-tab="discord"/);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('publication requires explicit listing permission, exact version review and reviewer identity', async () => {
   const { db, sqlite } = database();
   try {
