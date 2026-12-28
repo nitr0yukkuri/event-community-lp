@@ -54,7 +54,7 @@ see [deployment.md](deployment.md). Do not enable analytics on preview or stagin
 for this measurement plan. Do not change production flags or account settings
 as part of a report.
 
-The repository's Worker config does not set an indexable production origin or analytics IDs. A read-only live check on 2026-12-27 found `https://techsaba.pages.dev/` as the indexable Pages canonical, while the connected Search Console property is the separate noindex Worker host with an empty sitemap. Its reports are not a baseline for the Pages site. The Pages host is not listed in the connected Search Console account, so canonical-site search performance, conversions, attendance and field CWV remain unmeasured.
+A read-only check on 2026-12-27 found `https://techsaba.pages.dev/` as the indexable Pages canonical. The Cloudflare Worker subdomain later changed to `tsaba.workers.dev`; the connected Search Console property still names the former `event-community-lp.nitr0yukkuri.workers.dev` host, which no longer routes. The current root Worker is `https://event-community-lp.tsaba.workers.dev/`, with `PUBLIC_INDEXABLE=false` and an empty sitemap; its build-time `PUBLIC_SITE_URL` points to Pages. Reports from the old Worker property are not a baseline for the Pages site. The Pages host is not listed in the connected Search Console account, so canonical-site search performance, conversions, attendance and field CWV remain unmeasured.
 
 ## Monthly readout template
 
