@@ -54,11 +54,7 @@ see [deployment.md](deployment.md). Do not enable analytics on preview or stagin
 for this measurement plan. Do not change production flags or account settings
 as part of a report.
 
-The repository documentation records that no production origin or analytics
-property IDs are configured. Search Console property and sitemap notes are
-historical and need a current dashboard check. Therefore this runbook defines
-how to measure outcomes but provides no current traffic, conversion, attendance,
-or CWV result.
+A read-only check on 2026-12-27 found `https://techsaba.pages.dev/` as the indexable Pages canonical. The Cloudflare Worker subdomain later changed to `tsaba.workers.dev`; the connected Search Console property still names the former `event-community-lp.nitr0yukkuri.workers.dev` host, which no longer routes. The current root Worker is `https://event-community-lp.tsaba.workers.dev/`, with `PUBLIC_INDEXABLE=false` and an empty sitemap; its build-time `PUBLIC_SITE_URL` points to Pages. Reports from the old Worker property are not a baseline for the Pages site. The Pages host is not listed in the connected Search Console account, so canonical-site search performance, conversions, attendance and field CWV remain unmeasured.
 
 ## Monthly readout template
 
