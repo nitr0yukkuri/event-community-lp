@@ -1,6 +1,7 @@
 import { discovery } from '../../shared/discovery/candidates.mjs';
 import { processOne } from '../../shared/discovery/extract.mjs';
 import { pollConnpass } from './connpass.mjs';
+import { discoveryHealth } from '../../shared/discovery/health.mjs';
 export async function tick(env, request = fetch) {
   const discoveryEnabled = env.DISCOVERY_ENABLED === 'true';
   const connpassEnabled = env.CONNPASS_API_ENABLED === 'true';
@@ -9,8 +10,8 @@ export async function tick(env, request = fetch) {
     enabled: discoveryEnabled || connpassEnabled,
     policy: env.SOURCE_RULES,
   });
-  await service.purgeExpired();
-  if (!discoveryEnabled && !connpassEnabled) return { status: 'disabled' };
+  const purged = await service.purgeExpired();
+  if (!discoveryEnabled && !connpassEnabled) return { status: 'disabled', purged };
 
   const outcomes = [];
   if (connpassEnabled) {
@@ -25,13 +26,13 @@ export async function tick(env, request = fetch) {
   } else {
     outcomes.push('connpass_disabled');
   }
-  if (!discoveryEnabled) return { status: outcomes.join(',') };
+  if (!discoveryEnabled) return { status: outcomes.join(','), purged };
   for (let i = 0; i < 3; i++) {
     const result = await processOne(service, { policy: env.SOURCE_RULES, request });
     outcomes.push(result.status);
     if (result.status === 'idle') break;
   }
-  return { status: outcomes.join(',') };
+  return { status: outcomes.join(','), purged };
 }
 export default {
   fetch() {
@@ -40,7 +41,21 @@ export default {
   scheduled(event, env, ctx) {
     ctx.waitUntil(
       tick(env, fetch)
-        .then((r) => console.log('discovery_tick', r.status))
+        .then(async (r) => {
+          console.log('discovery_tick', r.status, { purged: r.purged ?? null });
+          // No additional DB reads while both discovery modes are stopped.
+          if (
+            !env.EVENTS_DB ||
+            (env.DISCOVERY_ENABLED !== 'true' && env.CONNPASS_API_ENABLED !== 'true')
+          )
+            return;
+          try {
+            console.log('discovery_health', await discoveryHealth(env.EVENTS_DB));
+          } catch {
+            // Telemetry failure must not turn successful processing into a retry.
+            console.warn('discovery_health_failed');
+          }
+        })
         .catch(() => console.warn('discovery_tick_failed')),
     );
   },
