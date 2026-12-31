@@ -112,3 +112,11 @@ unset K6_PROMETHEUS_RW_PASSWORD
 - メタデータ完全性が1未満のルートでは、D1時間・rows_readの値が一部欠けている可能性があります。
 
 この測定は合成イベント100件、ローカルNode bridge、local workerd/D1、k6 runnerを通したものです。Cloudflare edge・本番D1・キャッシュ・実ユーザーの上限や無料枠消費を証明しません。Staging/本番の負荷試験はこのローカル結果と混同せず、環境所有者の許可・合成データ・明示したリクエスト予算を用意した後に別途行います。
+
+## ローカルbridgeの診断（明示的な計測のみ）
+
+合成Site APIの `PERF_METRICS=true` とリクエストの `X-Perf-Metrics: true` が両方有効な場合だけ、ローカルNode bridgeの処理時間（リクエスト組み立てから応答送信直前まで）、response bodyをBufferへ読み込む時間、bodyのBufferバイト数を計測する。転送・待ち行列や本番Cloudflare edge時間は含まない。Worker/D1計測が無い場合はbridge計測も有効値として出さない。既存のcapacity profileでは時計を一度も読まず、計測レスポンスヘッダーも追加しない（`node --test perf/local-site-api-bridge.test.mjs` で確認）。
+
+診断プロファイルではローカルPrometheusへHTTP/Worker/D1/bridge/body/bytesのp50/p95/p99を保存し、Grafanaで比較する。capacity profileの既存p95/p99出力は変更しない。bodyサイズは転送時の圧縮やHTTPヘッダーを含まない。Node bridge計測が小さくHTTP時間が大きい場合は、待ち行列や負荷生成runnerなど追加調査が必要であり、差分を即CPU・D1・ネットワークの原因と断定しない。20/40 VUの必須ゲートと500 VUの診断扱いは従来通りであり、本番stagingへの負荷・Grafana Cloudへの自動送信は行わない。
+
+比較は同じNode/k6バージョン・CPU割当・合成100件・同じリクエスト順序/待機時間で、未変更mainと変更版を交互に実行し、複数回のp95/p99と失敗率を比較する。異なるGitHub runnerの単発結果や500 VUの計測有無を混在させず、runner差とコードの回帰を区別する。単体テストは時計・ヘッダーの無効性を保証するが、実測レイテンシの同一性は保証しない。

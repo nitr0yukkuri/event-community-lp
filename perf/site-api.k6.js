@@ -7,6 +7,12 @@ const d1Duration = new Trend('d1_duration_ms', true);
 const d1Calls = new Counter('d1_calls');
 const d1RowsRead = new Counter('d1_rows_read');
 const d1MetadataComplete = new Rate('d1_metadata_complete');
+const numericHeader = (r, name) => {
+  const raw = r.headers[name];
+  if (typeof raw !== 'string' || raw.trim() === '') return NaN;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : NaN;
+};
 
 const origin = __ENV.PERF_ORIGIN || 'http://127.0.0.1:8788';
 if (origin !== 'http://127.0.0.1:8788')
@@ -18,6 +24,12 @@ if (!/^event-[a-f0-9-]{36}$/i.test(eventSlug))
   throw new Error('PERF_EVENT_SLUG must come from the local synthetic fixture');
 const profile = __ENV.PERF_PROFILE || 'smoke';
 if (!['smoke', 'capacity', 'users500'].includes(profile)) throw new Error('Invalid PERF_PROFILE');
+// Ordinary capacity testing does not allocate or record any new bridge trends.
+const bridgeProcessing =
+  profile === 'capacity' ? null : new Trend('bridge_processing_duration_ms', true);
+const bridgeBodyRead =
+  profile === 'capacity' ? null : new Trend('bridge_body_read_duration_ms', true);
+const bridgeResponseBytes = profile === 'capacity' ? null : new Trend('bridge_response_bytes');
 
 const paths = [
   ['summary', '/api/events/summary', 'summary'],
@@ -132,6 +144,12 @@ export default function () {
     if (Number.isFinite(dbDuration)) d1Duration.add(dbDuration, metricTags);
     if (Number.isFinite(dbCalls)) d1Calls.add(dbCalls, metricTags);
     if (Number.isFinite(dbRowsRead)) d1RowsRead.add(dbRowsRead, metricTags);
+    const processingMs = numericHeader(response, 'X-Perf-Bridge-Processing-Ms');
+    const bodyReadMs = numericHeader(response, 'X-Perf-Bridge-Body-Read-Ms');
+    const responseBytes = numericHeader(response, 'X-Perf-Response-Bytes');
+    if (Number.isFinite(processingMs)) bridgeProcessing.add(processingMs, metricTags);
+    if (Number.isFinite(bodyReadMs)) bridgeBodyRead.add(bodyReadMs, metricTags);
+    if (Number.isSafeInteger(responseBytes)) bridgeResponseBytes.add(responseBytes, metricTags);
     d1MetadataComplete.add(response.headers['X-Perf-Db-Metadata-Complete'] === 'true', metricTags);
   }
   check(response, {
@@ -142,7 +160,12 @@ export default function () {
         r.headers['X-Perf-Db-Duration-Ms'] !== undefined &&
         r.headers['X-Perf-Db-Calls'] !== undefined &&
         r.headers['X-Perf-Db-Rows-Read'] !== undefined &&
-        r.headers['X-Perf-Db-Metadata-Complete'] !== undefined),
+        r.headers['X-Perf-Db-Metadata-Complete'] !== undefined &&
+        Number.isFinite(numericHeader(r, 'X-Perf-Bridge-Processing-Ms')) &&
+        Number.isFinite(numericHeader(r, 'X-Perf-Bridge-Body-Read-Ms')) &&
+        numericHeader(r, 'X-Perf-Bridge-Processing-Ms') >=
+          numericHeader(r, 'X-Perf-Bridge-Body-Read-Ms') &&
+        Number.isSafeInteger(numericHeader(r, 'X-Perf-Response-Bytes'))),
     'response contract': (r) => {
       try {
         if (type === 'summary') {
