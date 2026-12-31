@@ -115,8 +115,8 @@ unset K6_PROMETHEUS_RW_PASSWORD
 
 ## ローカルbridgeの診断（明示的な計測のみ）
 
-合成Site APIの `PERF_METRICS=true` とリクエストの `X-Perf-Metrics: true` が両方有効な場合だけ、ローカルNode bridgeの処理時間（リクエスト組み立てから応答送信直前まで）、response bodyをBufferへ読み込む時間、bodyのBufferバイト数を計測する。転送・待ち行列や本番Cloudflare edge時間は含まない。Worker/D1計測が無い場合はbridge計測も有効値として出さない。既存のcapacity profileでは時計を一度も読まず、計測レスポンスヘッダーも追加しない（`node --test perf/local-site-api-bridge.test.mjs` で確認）。
+合成Site APIの `PERF_METRICS=true` とリクエストの `X-Perf-Metrics: true` が両方有効な場合だけ、ローカルNode bridgeの処理時間（リクエスト組み立てから応答送信直前まで）、response bodyをBufferへ読み込む時間、bodyのBufferバイト数を計測する。転送・待ち行列や本番Cloudflare edge時間は含まない。Worker/D1計測が無い場合はbridge計測も有効値として出さない。既存のcapacity profileでは今回追加したNode bridge計測用の時計を一度も読まず、追加bridge計測レスポンスヘッダーも送らない。既存のWorker/webアダプター（`workers/web/index.mjs`）のタイミング取得等は今回変更していない。これはシステム全体の時計取得がゼロという意味ではない（`node --test perf/local-site-api-bridge.test.mjs` で確認）。
 
-診断プロファイルではローカルPrometheusへHTTP/Worker/D1/bridge/body/bytesのp50/p95/p99を保存し、Grafanaで比較する。capacity profileの既存p95/p99出力は変更しない。bodyサイズは転送時の圧縮やHTTPヘッダーを含まない。Node bridge計測が小さくHTTP時間が大きい場合は、待ち行列や負荷生成runnerなど追加調査が必要であり、差分を即CPU・D1・ネットワークの原因と断定しない。20/40 VUの必須ゲートと500 VUの診断扱いは従来通りであり、本番stagingへの負荷・Grafana Cloudへの自動送信は行わない。
+診断プロファイルではローカルPrometheusへHTTP/Worker/D1/bridge/body/bytesのp50/p95/p99を保存し、Grafanaで比較する。capacity profileの既存p95/p99出力は変更しない。bodyサイズは転送時の圧縮やHTTPヘッダーを含まない。bridge/body/bytesの3値がすべて妥当なレスポンスだけを共通の観測母数にし、各route/scenarioで観測件数と欠損件数（timeout等を含む）を記録する。HTTP p95・エラー率は全リクエストを含むため、bridge p95との母数が異なる。欠損率が高ければtailの原因を断定しない。Grafanaの観測・欠損件数は試験IDの累積値で、全試験時間を表示範囲に選んで確認する。CIは500 VU summary JSONにp99/countを残し、その診断のroute/scenario別HTTP総数・bridge観測数・欠損数をPrometheusから3つのJSON artifactに保存する。HTTP総数と観測+欠損の合計が不一致なら、その差も未観測として扱う（途中中断等）。欠損を成功扱いにしない。Node bridge計測が小さくHTTP時間が大きい場合は、待ち行列や負荷生成runnerなど追加調査が必要であり、差分を即CPU・D1・ネットワークの原因と断定しない。20/40 VUの必須ゲートと500 VUの診断扱いは従来通りであり、本番stagingへの負荷・Grafana Cloudへの自動送信は行わない。
 
-比較は同じNode/k6バージョン・CPU割当・合成100件・同じリクエスト順序/待機時間で、未変更mainと変更版を交互に実行し、複数回のp95/p99と失敗率を比較する。異なるGitHub runnerの単発結果や500 VUの計測有無を混在させず、runner差とコードの回帰を区別する。単体テストは時計・ヘッダーの無効性を保証するが、実測レイテンシの同一性は保証しない。
+比較は同じNode/k6バージョン・CPU割当・合成100件・同じリクエスト順序/待機時間で、未変更mainと変更版を交互に実行し、複数回のp95/p99と失敗率を比較する。異なるGitHub runnerの単発結果や500 VUの計測有無を混在させず、runner差とコードの回帰を区別する。単体テストは追加Node bridge時計・追加bridgeヘッダーの無効性を保証するが、実測レイテンシの同一性は保証しない。

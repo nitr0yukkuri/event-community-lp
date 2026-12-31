@@ -1,19 +1,13 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
+import { bridgeSample } from './bridge-sample.mjs';
 
 const workerDuration = new Trend('worker_handler_duration_ms', true);
 const d1Duration = new Trend('d1_duration_ms', true);
 const d1Calls = new Counter('d1_calls');
 const d1RowsRead = new Counter('d1_rows_read');
 const d1MetadataComplete = new Rate('d1_metadata_complete');
-const numericHeader = (r, name) => {
-  const raw = r.headers[name];
-  if (typeof raw !== 'string' || raw.trim() === '') return NaN;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? value : NaN;
-};
-
 const origin = __ENV.PERF_ORIGIN || 'http://127.0.0.1:8788';
 if (origin !== 'http://127.0.0.1:8788')
   throw new Error('This synthetic API capacity test is local-only');
@@ -30,6 +24,8 @@ const bridgeProcessing =
 const bridgeBodyRead =
   profile === 'capacity' ? null : new Trend('bridge_body_read_duration_ms', true);
 const bridgeResponseBytes = profile === 'capacity' ? null : new Trend('bridge_response_bytes');
+const bridgeObserved = profile === 'capacity' ? null : new Counter('bridge_diagnostics_observed');
+const bridgeMissing = profile === 'capacity' ? null : new Counter('bridge_diagnostics_missing');
 
 const paths = [
   ['summary', '/api/events/summary', 'summary'],
@@ -134,6 +130,7 @@ export default function () {
     timeout: '5s',
     redirects: 0,
   });
+  let bridge = null;
   if (profile !== 'capacity') {
     const metricTags = { route: name };
     const workerDurationMs = Number(response.headers['X-Perf-Worker-Duration-Ms']);
@@ -144,12 +141,14 @@ export default function () {
     if (Number.isFinite(dbDuration)) d1Duration.add(dbDuration, metricTags);
     if (Number.isFinite(dbCalls)) d1Calls.add(dbCalls, metricTags);
     if (Number.isFinite(dbRowsRead)) d1RowsRead.add(dbRowsRead, metricTags);
-    const processingMs = numericHeader(response, 'X-Perf-Bridge-Processing-Ms');
-    const bodyReadMs = numericHeader(response, 'X-Perf-Bridge-Body-Read-Ms');
-    const responseBytes = numericHeader(response, 'X-Perf-Response-Bytes');
-    if (Number.isFinite(processingMs)) bridgeProcessing.add(processingMs, metricTags);
-    if (Number.isFinite(bodyReadMs)) bridgeBodyRead.add(bodyReadMs, metricTags);
-    if (Number.isSafeInteger(responseBytes)) bridgeResponseBytes.add(responseBytes, metricTags);
+    bridge = bridgeSample(response.headers);
+    bridgeObserved.add(bridge ? 1 : 0, metricTags);
+    bridgeMissing.add(bridge ? 0 : 1, metricTags);
+    if (bridge) {
+      bridgeProcessing.add(bridge.processingMs, metricTags);
+      bridgeBodyRead.add(bridge.bodyReadMs, metricTags);
+      bridgeResponseBytes.add(bridge.responseBytes, metricTags);
+    }
     d1MetadataComplete.add(response.headers['X-Perf-Db-Metadata-Complete'] === 'true', metricTags);
   }
   check(response, {
@@ -161,11 +160,7 @@ export default function () {
         r.headers['X-Perf-Db-Calls'] !== undefined &&
         r.headers['X-Perf-Db-Rows-Read'] !== undefined &&
         r.headers['X-Perf-Db-Metadata-Complete'] !== undefined &&
-        Number.isFinite(numericHeader(r, 'X-Perf-Bridge-Processing-Ms')) &&
-        Number.isFinite(numericHeader(r, 'X-Perf-Bridge-Body-Read-Ms')) &&
-        numericHeader(r, 'X-Perf-Bridge-Processing-Ms') >=
-          numericHeader(r, 'X-Perf-Bridge-Body-Read-Ms') &&
-        Number.isSafeInteger(numericHeader(r, 'X-Perf-Response-Bytes'))),
+        bridge !== null),
     'response contract': (r) => {
       try {
         if (type === 'summary') {

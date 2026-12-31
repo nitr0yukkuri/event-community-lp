@@ -92,6 +92,7 @@ test_id="site-api-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 set +e
 K6_PROMETHEUS_RW_TREND_STATS='p(50),p(95),p(99)' \
   k6 run -o experimental-prometheus-rw \
+  --summary-trend-stats='avg,min,med,max,p(50),p(95),p(99),count' \
   --env PERF_MODE=site-api \
   --env PERF_PROFILE="$profile" \
   --env PERF_ORIGIN=http://127.0.0.1:8788 \

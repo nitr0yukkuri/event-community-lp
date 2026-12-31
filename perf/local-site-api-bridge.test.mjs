@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createLocalSiteBridge } from './local-site-api-bridge.mjs';
+import { bridgeSample } from './bridge-sample.mjs';
 
 const text = 'イベント';
 const fixture = {
@@ -56,7 +57,7 @@ async function invoke({ envFlag, header, hasRecord = true, clockValues = [] }) {
   return { reads, clockCalls, envMetrics, headers, outgoing };
 }
 
-test('normal capacity requests do not read any clock or add diagnostics, even with server opt-in', async () => {
+test('normal capacity requests do not read the added bridge clock or add bridge diagnostics, even with server opt-in', async () => {
   for (const [envFlag, header] of [
     ['true', undefined],
     ['true', 'false'],
@@ -97,4 +98,32 @@ test('an absent Worker measurement never appears as valid bridge or D1 metrics',
   assert.equal(r.outgoing.statusCode, 200);
   assert.equal(r.reads, 1);
   assert.deepEqual([...r.headers.keys()], ['content-type']);
+});
+
+test('only a complete, nonnegative and ordered bridge sample contributes to all diagnostic trends', () => {
+  const headers = {
+    'X-Perf-Bridge-Processing-Ms': '21',
+    'X-Perf-Bridge-Body-Read-Ms': '3',
+    'X-Perf-Response-Bytes': '12',
+  };
+  assert.deepEqual(bridgeSample(headers), { processingMs: 21, bodyReadMs: 3, responseBytes: 12 });
+  for (const x of [
+    undefined,
+    {},
+    { ...headers, 'X-Perf-Bridge-Body-Read-Ms': '' },
+    { ...headers, 'X-Perf-Response-Bytes': '-1' },
+    { ...headers, 'X-Perf-Response-Bytes': '1.5' },
+    { ...headers, 'X-Perf-Bridge-Processing-Ms': '1' },
+    { ...headers, 'X-Perf-Bridge-Body-Read-Ms': 'NaN' },
+    { ...headers, 'X-Perf-Bridge-Processing-Ms': 'Infinity' },
+  ])
+    assert.equal(bridgeSample(x), null);
+  assert.deepEqual(
+    bridgeSample({
+      'X-Perf-Bridge-Processing-Ms': '0',
+      'X-Perf-Bridge-Body-Read-Ms': '0',
+      'X-Perf-Response-Bytes': '0',
+    }),
+    { processingMs: 0, bodyReadMs: 0, responseBytes: 0 },
+  );
 });
