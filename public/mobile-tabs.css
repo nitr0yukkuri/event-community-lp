@@ -22,8 +22,8 @@
     gap: 0;
     flex-wrap: nowrap;
     padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid #d6e0d8;
-    background: #f6f8f5;
+    border-top: 1px solid var(--line, #dedee2);
+    background: var(--white, #fff);
     font-family: inherit;
   }
 
@@ -40,7 +40,7 @@
     justify-content: center;
     gap: 3px;
     border-radius: 5px;
-    color: #52655e;
+    color: var(--muted, #62626b);
     font-size: 11px;
     font-weight: 650;
     line-height: 1.2;
@@ -60,14 +60,15 @@
 
   .mobile-tabbar__item[aria-current='page'],
   .mobile-tabbar__item[aria-current='location'] {
-    color: #17635a;
-    background: #e4efe6;
+    color: var(--accent, #234bd4);
+    background: var(--tint, #f3f3f4);
+    box-shadow: inset 0 2px 0 var(--accent, #234bd4);
   }
 
   .mobile-tabbar__item:focus-visible {
     position: relative;
     z-index: 1;
-    outline: 3px solid #17635a;
+    outline: 3px solid var(--accent, #234bd4);
     outline-offset: -3px;
   }
 }
