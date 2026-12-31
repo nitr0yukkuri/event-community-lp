@@ -1,15 +1,15 @@
 import { siteConfigForRequest } from '../runtime-config.mjs';
 import { errorPage, html } from './http.mjs';
-import { interpretForNaturalSearch, completionOn } from '../../search/intent-completion.mjs';
+import {
+  interpretForNaturalSearch,
+  completionOn,
+  legacyJudgeOn,
+} from '../../search/intent-completion.mjs';
 import { escapeHtml as esc, renderPage } from '../html.mjs';
 import { queryNames, queryValue } from './markup.mjs';
 import { intentQuery } from '../../search/intent.mjs';
 
-const llmOn = (env) =>
-  env.LLM_COMPLETION_ENABLED !== 'true' &&
-  env.LLM_INTENT_ENABLED === 'true' &&
-  typeof env.AI?.run === 'function' &&
-  typeof env.LLM_RATE_LIMIT?.limit === 'function';
+const llmOn = legacyJudgeOn;
 const completionOptIn = (env, checked = false) =>
   completionOn(env)
     ? '<label class="completion-opt-in"><input type="checkbox" name="aiCompletion" value="1"' +
@@ -48,6 +48,11 @@ function completionPreview(intent) {
           .join('') +
         '</ul>'
       : '<p>確実な候補はありません。</p>') +
+    (c.rejectedEvidence.length
+      ? '<p class="warning">意味の対応を確認できなかった語句：「' +
+        esc(c.rejectedEvidence.join('」、 「')) +
+        '」。このAI提案は検索条件に採用しません。</p>'
+      : '') +
     (c.unresolved
       ? '<p class="warning">未解釈の条件：「' +
         esc(c.unresolved) +

@@ -211,6 +211,9 @@ test('explicit unsupported or ambiguous requests retain reasons and never call A
       '学生限定ミートアップ',
       '一般交通費補助のミートアップ',
       'ミートアップかもくもく会',
+      'もくもく会又はミートアップ',
+      'ミートアップ若しくは輪読会',
+      '親子同伴の勉強会',
       '行きやすいミートアップ',
       '家から近いイベント',
       '大阪で夜のミートアップ',
@@ -242,7 +245,6 @@ test('schema, output length, overwrite, made-up location/evidence and incompatib
   const bad = [
     { proposals: [], question: 'none', sql: 'SELECT *' },
     answer([p('q', 'random', 'ミートアップ')]),
-    answer([p('region', 'kansai', 'ミートアップ')]),
     answer([p('category', 'unknown', 'ミートアップ')]),
     answer([p('tag', 'go', 'ミートアップ')]),
     answer([p('category', 'meetup', '存在しない根拠')]),
@@ -268,9 +270,13 @@ test('schema, output length, overwrite, made-up location/evidence and incompatib
     }
   }
   assert.equal(
-    validateCompletion({ response: answer([p('format', 'online', 'リモート')]) }, 'リモート', {
-      prefecture: '大阪府',
-    }),
+    validateCompletion(
+      { response: answer([p('format', 'online', 'リモート参加')]) },
+      'リモート参加',
+      {
+        prefecture: '大阪府',
+      },
+    ),
     null,
   );
 });
@@ -389,5 +395,108 @@ test('real HTML preview is no-store/noindex; search only by voluntary structured
     assert.equal(h.calls.length, before);
   } finally {
     h.close();
+  }
+});
+
+test('semantic evidence cannot invent a field match or consume multiple meaningful conditions', async () => {
+  for (const [query, reply, missing] of [
+    [baseQuery, answer([p('category', 'hackathon', 'ミートアップ')]), 'ミートアップ'],
+    [baseQuery, answer([p('region', 'kansai', 'ミートアップ')]), 'ミートアップ'],
+    [
+      'ビギナーのミートアップ',
+      answer([p('audience', 'beginner', 'ビギナーのミートアップ')]),
+      'ビギナーのミートアップ',
+    ],
+    [
+      '開発基盤づくりの勉強会',
+      answer([p('topic', 'security', '開発基盤づくり')]),
+      '開発基盤づくり',
+    ],
+    ['音声処理のミートアップ', answer([p('tag', 'security', '音声処理')]), '音声処理'],
+    [
+      'リモート参加のミートアップ',
+      answer([p('format', 'offline', 'リモート参加')]),
+      'リモート参加',
+    ],
+  ]) {
+    const h = harness(reply);
+    try {
+      const r = await run(query, h.env);
+      assert.equal(r.status, 'clarify', query);
+      assert.equal(r.source, 'completion', query);
+      assert.equal(r.completion.canConfirm, false, query);
+      assert.deepEqual(r.completion.args, interpret(query, now).args, query);
+      assert.deepEqual(r.completion.rejectedEvidence, [missing], query);
+      assert.ok(r.completion.unresolved.includes(missing), query);
+      assert.equal(r.completion.proposals.length, 0, query);
+      const html = await (await naturalSearchPage(post(query), h.env)).text();
+      assert.match(html, /意味の対応を確認できなかった語句/);
+      assert.doesNotMatch(html, /AI候補を採用して検索する/);
+    } finally {
+      h.close();
+    }
+  }
+  const forged = validateCompletion(
+    { response: answer([p('tag', 'security', '親子同伴')]) },
+    '親子同伴',
+    { category: 'meetup' },
+  );
+  assert.equal(forged.canConfirm, false);
+  assert.deepEqual(forged.args, { category: 'meetup' });
+  assert.equal(forged.unresolved, '親子同伴');
+
+  // Individually valid spans may be proposed together; a partial answer
+  // cannot silently discard the other meaningful condition.
+  const one = harness(answer([p('audience', 'beginner', 'ビギナー')]));
+  const both = harness(
+    answer([p('audience', 'beginner', 'ビギナー'), p('category', 'meetup', 'ミートアップ')]),
+  );
+  try {
+    const query = 'ビギナーのミートアップ';
+    const partial = await run(query, one.env);
+    assert.equal(partial.completion.canConfirm, false);
+    assert.match(partial.completion.unresolved, /ミートアップ/);
+    const complete = await run(query, both.env);
+    assert.equal(complete.completion.canConfirm, true);
+    assert.deepEqual(complete.completion.args, { audience: 'beginner', category: 'meetup' });
+  } finally {
+    one.close();
+    both.close();
+  }
+});
+
+test('new experiment shutdown never silently re-enables the legacy judge', async () => {
+  const utterance = '広島あたりでRustの勉強会ってある？';
+  const disabled = harness({ verdict: 'filler' }, { LLM_COMPLETION_ENABLED: 'false' });
+  const old = harness({ verdict: 'filler' }, { LLM_COMPLETION_ENABLED: undefined });
+  const explicit = harness(
+    { verdict: 'filler' },
+    { LLM_COMPLETION_ENABLED: 'false', LLM_LEGACY_FILLER_ENABLED: 'true' },
+  );
+  const emergency = harness(
+    { verdict: 'filler' },
+    {
+      LLM_COMPLETION_ENABLED: 'false',
+      LLM_LEGACY_FILLER_ENABLED: 'true',
+      LLM_INTENT_ENABLED: 'false',
+    },
+  );
+  try {
+    assert.equal((await run(utterance, disabled.env, false)).status, 'clarify');
+    assert.equal(disabled.calls.length, 0);
+    assert.equal((await run(utterance, old.env, false)).source, 'llm');
+    assert.equal(old.calls.length, 1);
+    assert.equal(old.reservations.length, 0);
+    assert.equal((await run(utterance, explicit.env, false)).source, 'llm');
+    assert.equal(explicit.calls.length, 1);
+    assert.equal((await run(utterance, emergency.env, false)).status, 'clarify');
+    assert.equal(emergency.calls.length, 0);
+    const page = await (await naturalSearchPage(post(utterance, false), disabled.env)).text();
+    assert.match(page, /LLMは使用しません/);
+  } finally {
+    disabled.close();
+    old.close();
+    explicit.close();
+    emergency.close();
   }
 });
