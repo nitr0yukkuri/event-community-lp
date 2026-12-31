@@ -55,6 +55,8 @@ const commands = {
   unpublish: ['slug', 'operationId'],
   resolve: ['slug', 'version', 'observation', 'operationId'],
   candidates: ['limit'],
+  failedCandidates: ['limit', 'offset'],
+  promoteManual: ['id', 'version', 'event', 'operationId'],
   enqueue: ['url'],
   promote: ['id', 'version', 'itemIndex', 'event', 'operationId'],
   rejectCandidate: ['id', 'version', 'itemIndex'],
@@ -68,6 +70,7 @@ const mutations = new Set([
   'unpublish',
   'resolve',
   'promote',
+  'promoteManual',
 ]);
 export async function handleEditor(req, env) {
   let expected;
@@ -166,6 +169,10 @@ export async function handleEditor(req, env) {
           throw new InputError('Discovery editor disabled');
         const service = discovery(env.EVENTS_DB, { policy: env.SOURCE_RULES, enabled: true });
         if (a.action === 'candidates') value = await service.review(a.limit ?? 5);
+        else if (a.action === 'failedCandidates')
+          value = await service.failed({ limit: a.limit ?? 20, offset: a.offset ?? 0 });
+        else if (a.action === 'promoteManual')
+          value = await service.promoteManual(a.id, a.version, a.event, ctx);
         else if (a.action === 'enqueue') value = await service.enqueue(a.url);
         else if (a.action === 'promote')
           value = await service.promoteItem(a.id, a.version, a.itemIndex, a.event, ctx);

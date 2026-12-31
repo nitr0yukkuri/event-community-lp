@@ -1,7 +1,7 @@
 ---
 import '../styles/home.css';
 import SiteAnalytics from '../components/SiteAnalytics.astro';
-import { mobileNav } from '../../shared/site/html.mjs';
+import MobileTabBar from '../components/MobileTabBar.astro';
 import { siteConfigFromEnv, SITE_NAME, TITLE, DESCRIPTION, websiteSchema } from '../../shared/site/seo.mjs';
 
 const seo = siteConfigFromEnv(import.meta.env);
@@ -16,12 +16,12 @@ const indexable = seo.indexable;
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="/mobile-tabs.css" />
   <meta name="description" content={DESCRIPTION} />
   <meta name="robots" content={indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />
   <link rel="icon" href="/icons/tech-community-192.png" type="image/png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/icons/tech-community-192.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/mobile-nav.css" />
   <script is:inline src="/pwa-register.js" defer></script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -80,7 +80,7 @@ const indexable = seo.indexable;
   </main>
 
   <footer class="site-footer"><span>イベント共有鯖</span><div>{seo.guidesIndexable && <a href="/guides/">イベントの探し方・参加ガイド</a>}<a href="/about/">運営・掲載について</a><a href="https://github.com/nitr0yukkuri/event-community-lp">GitHub</a></div></footer>
-  <Fragment set:html={mobileNav({ invite, guidesEnabled: seo.guidesIndexable, active: 'home', eventsHref: catalogEnabled ? '/events/' : '/#events' })} />
+  <MobileTabBar currentPath="/" eventHref={catalogEnabled ? '/events/' : '/#events'} invite={invite} />
   {catalogEnabled && <script>import '../scripts/catalog-preview';</script>}
 </body>
 </html>

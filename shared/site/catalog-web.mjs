@@ -104,6 +104,7 @@ export async function listPage(request, env, fixed = {}) {
         index,
         crumbs: crumbsFor(title, path),
         invite: c.invite,
+        currentPath: path,
       }),
       { index },
     );
@@ -229,7 +230,7 @@ export async function detailPage(request, env, slug) {
       esc(e.source_checked_at?.slice(0, 10) ?? '未確認') +
       ' · イベント共有鯖は主催者ではありません。</p><p><a class="cta" href="' +
       esc(e.url) +
-      '" rel="noopener noreferrer">公式サイトで詳細を確認</a></p>' +
+      '" data-analytics-event="official-event" rel="noopener noreferrer">公式サイトで詳細を確認</a></p>' +
       (historyHtml
         ? '<details><summary>掲載情報の更新履歴</summary>' + historyHtml + '</details>'
         : '');
@@ -244,6 +245,7 @@ export async function detailPage(request, env, slug) {
         schema: eventSchema(e, canonical),
         crumbs: crumbsFor(e.name, pathFor(e.slug)),
         invite: c.invite,
+        currentPath: pathFor(e.slug),
       }),
       { index },
     );

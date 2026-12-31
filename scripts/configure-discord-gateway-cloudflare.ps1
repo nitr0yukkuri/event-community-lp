@@ -4,8 +4,8 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $wranglerConfig = Join-Path $repositoryRoot 'workers\gateway\wrangler.jsonc'
 $stateDirectory = Join-Path $env:LOCALAPPDATA 'DiscordEventPublisher'
 $storedTokenPath = Join-Path $stateDirectory 'discord-bot-token.dpapi'
-$startUrl = 'https://event-community-gateway.nitr0yukkuri.workers.dev/start'
-$statusUrl = 'https://event-community-gateway.nitr0yukkuri.workers.dev/status'
+$startUrl = 'https://event-community-gateway.tsaba.workers.dev/start'
+$statusUrl = 'https://event-community-gateway.tsaba.workers.dev/status'
 if (-not (Test-Path -LiteralPath $wranglerConfig -PathType Leaf)) {
     throw "Gateway configuration not found: $wranglerConfig"
 }

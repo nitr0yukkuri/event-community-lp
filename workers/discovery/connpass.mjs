@@ -142,7 +142,8 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     const diagnostic =
       error instanceof ConnpassApiError &&
       (['transport', 'timeout', 'fetch_type_error'].includes(error.diagnostic) ||
-        (typeof error.diagnostic === 'string' && /^http_5\d{2}$/.test(error.diagnostic)))
+        (typeof error.diagnostic === 'string' &&
+          /^http_(?:401|403|5\d{2})$/.test(error.diagnostic)))
         ? error.diagnostic
         : null;
     return diagnostic ? { status: code, diagnostic } : { status: code };

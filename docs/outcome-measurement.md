@@ -22,6 +22,7 @@ operator effort, and performance as separate measures.
 | Is the site appearing in search? | Impressions, clicks, CTR, indexed canonical URLs, and query groups by intent | Search Console for a verified production property. Record date range and property. Search clicks do not prove participation. |
 | Are people using the site? | Aggregate page views and visits by route | Cloudflare Web Analytics when configured. Treat as site activity, not unique people across services. |
 | Do visitors use the community link? | `discord_invite_click` count, grouped by source page | GA4 only after the deployment privacy gate is complete. This is a click count, not a join count. The current custom event omits the invite code. |
+| Do visitors open official event pages? | `official_event_click` count, grouped by source page and destination hostname | GA4 only after the same privacy gate. This is a source-link click, not registration or attendance; the destination URL is not recorded. |
 | Is community size changing? | Dated total member snapshots and absolute change | Discord/operator snapshot. It is not attributable to the site and does not identify individual joins. |
 | Do people attend events? | Optional count of self-reported attendance in a defined period | Aggregate voluntary report only. Keep it separate from official registration clicks and do not collect names for this metric. |
 | Is event discovery useful? | Task completion, exact-source correctness, constraint coverage, and unknown-value errors | Fixed evaluation tasks and official-source fixtures; record the fixture date and conditions. Link product experiments to #62 and Skills/MCP comparisons to #73. |
@@ -34,8 +35,8 @@ operator effort, and performance as separate measures.
    which sources were actually available.
 2. Review Search Console query groups, impressions, clicks, CTR, and index state.
    Keep brand and non-brand intent separate when counts permit.
-3. Review aggregate route activity and invite clicks if the relevant analytics
-   are enabled. Mark disabled or unavailable sources as missing; do not fill
+3. Review aggregate route activity, community-invite clicks and official-event
+   link clicks if the relevant analytics are enabled. Mark disabled or unavailable sources as missing; do not fill
    gaps with estimates.
 4. Record one dated Discord member snapshot separately from web activity.
 5. Summarize optional attendance reports and operator effort only when the
@@ -53,11 +54,7 @@ see [deployment.md](deployment.md). Do not enable analytics on preview or stagin
 for this measurement plan. Do not change production flags or account settings
 as part of a report.
 
-The repository documentation records that no production origin or analytics
-property IDs are configured. Search Console property and sitemap notes are
-historical and need a current dashboard check. Therefore this runbook defines
-how to measure outcomes but provides no current traffic, conversion, attendance,
-or CWV result.
+A read-only check on 2026-12-27 found `https://techsaba.pages.dev/` as the indexable Pages canonical. The Cloudflare Worker subdomain later changed to `tsaba.workers.dev`; the connected Search Console property still names the former `event-community-lp.nitr0yukkuri.workers.dev` host, which no longer routes. The current root Worker is `https://event-community-lp.tsaba.workers.dev/`, with `PUBLIC_INDEXABLE=false` and an empty sitemap; its build-time `PUBLIC_SITE_URL` points to Pages. Reports from the old Worker property are not a baseline for the Pages site. The Pages host is not listed in the connected Search Console account, so canonical-site search performance, conversions, attendance and field CWV remain unmeasured.
 
 ## Monthly readout template
 
@@ -68,6 +65,7 @@ or CWV result.
 - Search: impressions / clicks / CTR / indexed URLs / query groups:
 - Site activity: route views / visits:
 - Community: invite clicks / dated member snapshot:
+- Event interest: official event-page clicks by source page and destination hostname:
 - Participation: optional reports / denominator / collection method:
 - Discovery quality: tasks / exact-source accuracy / constraint coverage /
   unsupported or incorrect claims:

@@ -1,6 +1,7 @@
 const ENDPOINT = 'https://connpass.com/api/v2/events/';
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_EVENTS = 100;
+const USER_AGENT = 'event-community-lp/1.0';
 
 export class ConnpassApiError extends Error {
   constructor(code, { retryAfterMs = 0, diagnostic = null } = {}) {
@@ -119,7 +120,11 @@ export async function fetchConnpassEvents({
     response = await request(url, {
       method: 'GET',
       redirect: 'error',
-      headers: { Accept: 'application/json', 'X-API-Key': apiKey },
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': USER_AGENT,
+        'X-API-Key': apiKey,
+      },
       signal: AbortSignal.timeout(10000),
     });
   } catch (error) {
@@ -137,7 +142,10 @@ export async function fetchConnpassEvents({
     void response.body?.cancel().catch(() => {});
     const delay = retryDelay(response.headers.get('retry-after'));
     if (response.status === 401 || response.status === 403)
-      throw new ConnpassApiError('unauthorized', { retryAfterMs: 86400000 });
+      throw new ConnpassApiError('unauthorized', {
+        retryAfterMs: 86400000,
+        diagnostic: `http_${response.status}`,
+      });
     if (response.status === 429)
       throw new ConnpassApiError('rate_limited', { retryAfterMs: delay || 86400000 });
     if (response.status >= 500)
