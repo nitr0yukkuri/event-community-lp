@@ -15,23 +15,33 @@ const err = (id, code, message, status = 200) =>
 const plain = (status, extra = {}) =>
   new Response(null, { status, headers: { ...headers, ...extra } });
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-async function boundedBody(req) {
+class BodyDeadlineError extends Error {}
+class PilotInactiveError extends Error {}
+const bodyReadLimitMs = 4000;
+async function boundedBody(req, maxWaitMs = bodyReadLimitMs) {
   const reader = req.body?.getReader();
   if (!reader) throw Error('body');
-  let total = 0;
+  let total = 0,
+    reads = 0,
+    timer;
   const chunks = [];
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new BodyDeadlineError('body deadline')), maxWaitMs);
+  });
   try {
     while (true) {
-      const { value, done } = await reader.read();
+      const { value, done } = await Promise.race([reader.read(), deadline]);
       if (done) break;
       total += value.byteLength;
-      if (total > 16384) {
-        void reader.cancel().catch(() => {});
-        throw new RangeError('body');
-      }
+      if (++reads > 16384 || total > 16384) throw new RangeError('body');
       chunks.push(value);
     }
+  } catch (e) {
+    // A deadline or oversized body must not leave an unbounded reader pending.
+    void reader.cancel().catch(() => {});
+    throw e;
   } finally {
+    clearTimeout(timer);
     reader.releaseLock();
   }
   const bytes = new Uint8Array(total);
@@ -66,7 +76,10 @@ function result(value, error = false) {
     return result({ error: 'response too large; reduce limit' }, true);
   return payload;
 }
-export async function executeTool(name, args, db, origin) {
+export async function executeTool(name, args, db, origin, mayRead = () => true) {
+  const assertReadable = () => {
+    if (!mayRead()) throw new PilotInactiveError('pilot inactive');
+  };
   if (!tools.some((t) => t.name === name)) throw new InputError('Unknown tool');
   const opts = validateArgs(name, args);
   const c = catalog(db, { communityOnly: true });
@@ -78,18 +91,21 @@ export async function executeTool(name, args, db, origin) {
         ]
       : LIMITATIONS;
   if (name === 'get_event_details') {
+    assertReadable();
     const e = await c.get(opts.slug);
-    return e && e.address_country === 'JP'
-      ? result({
-          event: project(e, origin),
-          changes: await c.changes(e.slug, e.revision),
-          limitations,
-        })
-      : result({ error: 'event not found' }, true);
+    assertReadable();
+    if (!e || e.address_country !== 'JP') return result({ error: 'event not found' }, true);
+    // History is a second SQL statement: expiration while the first query was
+    // in flight must never start it.
+    const changes = await c.changes(e.slug, e.revision);
+    assertReadable();
+    return result({ event: project(e, origin), changes, limitations });
   }
   const { page, pageSize, ...filters } = opts;
   const now = Date.now();
+  assertReadable();
   const events = await c.list({ ...filters, now });
+  assertReadable();
   return result({
     events: events.slice(0, pageSize).map((e) => project(e, origin, filters, now)),
     page,
@@ -103,12 +119,13 @@ export async function handleMcp(req, env) {
   const site = siteConfigFromEnv(env, { defaultInvite: false });
   const pilot = env.MCP_ACCESS_MODE === PILOT_MODE;
   const anonymous = env.MCP_ACCESS_MODE === 'anonymous' && !env.MCP_PILOT_TOKEN;
+  const active = () => !pilot || pilotActive(env);
   if (
     env.MCP_ENABLED !== 'true' ||
     env.MCP_RELEASE_APPROVED !== 'true' ||
     env.CATALOG_ENABLED !== 'true' ||
     !(anonymous || pilot) ||
-    (pilot ? !pilotActive(env) || !effectiveBudgetLimit(env) : !site.indexable) ||
+    (pilot ? !active() || !effectiveBudgetLimit(env) : !site.indexable) ||
     !env.EVENTS_DB
   )
     return plain(404);
@@ -145,6 +162,7 @@ export async function handleMcp(req, env) {
       return plain(503);
     }
   }
+  if (!active()) return plain(404);
   if (req.method !== 'POST') return plain(405, { Allow: 'POST' });
   if (req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     return plain(415);
@@ -160,13 +178,20 @@ export async function handleMcp(req, env) {
   } catch {
     return plain(503);
   }
+  if (!active()) return plain(404);
   if (Number(req.headers.get('content-length')) > 16384) return plain(413);
   let msg;
   try {
-    msg = await boundedBody(req);
+    const waitMs = pilot
+      ? Math.min(bodyReadLimitMs, Date.parse(env.MCP_PILOT_EXPIRES_AT) - Date.now())
+      : bodyReadLimitMs;
+    if (waitMs <= 0) return plain(404);
+    msg = await boundedBody(req, waitMs);
   } catch (e) {
+    if (e instanceof BodyDeadlineError) return plain(408);
     return e instanceof RangeError ? plain(413) : err(null, -32700, 'Parse error', 400);
   }
+  if (!active()) return plain(404);
   if (
     !object(msg) ||
     msg.jsonrpc !== '2.0' ||
@@ -214,7 +239,10 @@ export async function handleMcp(req, env) {
             annotations: t.annotations,
           },
           async (args) => {
+            const inactive = () => result({ error: 'Private pilot inactive' }, true);
+            if (!active()) return inactive();
             const admission = await admitTool(env);
+            if (!active()) return inactive();
             if (admission !== 204)
               return result(
                 {
@@ -226,10 +254,19 @@ export async function handleMcp(req, env) {
                 true,
               );
             try {
-              return await withDeadline(() =>
-                executeTool(t.name, args, env.EVENTS_DB, pilot ? null : site.url),
+              const toolDeadline = Date.now() + 4000;
+              const response = await withDeadline(() =>
+                executeTool(
+                  t.name,
+                  args,
+                  env.EVENTS_DB,
+                  pilot ? null : site.url,
+                  () => active() && Date.now() < toolDeadline,
+                ),
               );
+              return active() ? response : inactive();
             } catch (e) {
+              if (!active() || (pilot && e instanceof PilotInactiveError)) return inactive();
               return result(
                 {
                   error:
@@ -254,6 +291,10 @@ export async function handleMcp(req, env) {
   );
   try {
     const response = await handler.fetch(req, { parsedBody: msg });
+    if (!active()) {
+      void response.body?.cancel().catch(() => {});
+      return plain(404);
+    }
     const h = new Headers(response.headers);
     for (const [key, value] of Object.entries(headers)) h.set(key, value);
     return new Response(response.body, { status: response.status, headers: h });

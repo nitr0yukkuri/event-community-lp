@@ -3351,3 +3351,53 @@ test('private MCP pilot requires dedicated auth and only returns approved, share
     sqlite.close();
   }
 });
+
+test('private pilot expiration during the detail read never starts history SQL', async (t) => {
+  const { executeTool } = await import('../shared/mcp/server.mjs');
+  const { db, sqlite } = database();
+  try {
+    const c = catalog(db);
+    const visible = await c.add(fixture(), context());
+    await approve(c, visible.slug, 1, context());
+    const expires = Date.parse('2027-01-05T00:00:00Z');
+    let now = expires - 1000,
+      sqlReads = 0;
+    t.mock.method(Date, 'now', () => now);
+    const delayed = {
+      withSession() {
+        return delayed;
+      },
+      prepare(sql) {
+        return {
+          bind(...args) {
+            return {
+              first: async () => {
+                sqlReads++;
+                const row = await db
+                  .prepare(sql)
+                  .bind(...args)
+                  .first();
+                now = expires;
+                return row;
+              },
+              all: async () => {
+                sqlReads++;
+                return db
+                  .prepare(sql)
+                  .bind(...args)
+                  .all();
+              },
+            };
+          },
+        };
+      },
+    };
+    await assert.rejects(
+      executeTool('get_event_details', { slug: visible.slug }, delayed, null, () => now < expires),
+      /pilot inactive/,
+    );
+    assert.equal(sqlReads, 1);
+  } finally {
+    sqlite.close();
+  }
+});
