@@ -1,7 +1,7 @@
 import { validSlug, InputError } from '../catalog/domain.mjs';
 import { searchProperties, validateSearch } from '../search/contract.mjs';
 export { PREFECTURES, jstDate } from '../search/contract.mjs';
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 const props = searchProperties;
 const shape = (properties, required = []) => ({
   type: 'object',
