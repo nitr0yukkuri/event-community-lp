@@ -2,6 +2,7 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import { bridgeSample } from './bridge-sample.mjs';
+import { siteApiRoutes } from './site-api-routes.mjs';
 
 const workerDuration = new Trend('worker_handler_duration_ms', true);
 const d1Duration = new Trend('d1_duration_ms', true);
@@ -27,24 +28,7 @@ const bridgeResponseBytes = profile === 'capacity' ? null : new Trend('bridge_re
 const bridgeObserved = profile === 'capacity' ? null : new Counter('bridge_diagnostics_observed');
 const bridgeMissing = profile === 'capacity' ? null : new Counter('bridge_diagnostics_missing');
 
-const paths = [
-  ['summary', '/api/events/summary', 'summary'],
-  ['members', '/api/members', 'members'],
-  ['list', '/api/events', 'list'],
-  ['tag', '/api/events?tag=go', 'list'],
-  ['keyword', '/api/events?q=Go', 'list'],
-  ['combined', '/api/events?category=conference&tag=go&support=deadline_future', 'list'],
-  ['deadline', '/api/events?sort=deadline', 'list'],
-  ['page', '/api/events?page=2', 'list'],
-  ['no_match', '/api/events?q=not-found-synthetic', 'list'],
-  ['detail_api', '/api/events/' + eventSlug, 'detail'],
-  ['list_html', '/events/', 'html'],
-  ['category_html', '/conferences/', 'html'],
-  ['detail_html', '/events/' + eventSlug + '/', 'html'],
-  ['rss', '/events.xml', 'rss'],
-  ['calendar', '/events.ics', 'calendar'],
-  ['sitemap', '/sitemap.xml', 'sitemap'],
-];
+const paths = siteApiRoutes(eventSlug);
 
 const targetVUs = [5, 10, 20, 40, 80, 160];
 const measuredVUs = [20, 40, 80, 160];
