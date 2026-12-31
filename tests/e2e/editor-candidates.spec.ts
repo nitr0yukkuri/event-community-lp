@@ -113,3 +113,52 @@ test('price without currency is not copied as a confirmed fee', async ({ page })
   await expect(page.locator('[data-candidate-field="fee"]')).toHaveValue('');
   await expect(page.locator('#candidate-form')).toContainText('通貨は未確認');
 });
+
+test('operator can inspect reserved occurrences before preparing a promotion', async ({ page }) => {
+  const candidate = await actualCandidate('JPY');
+  const commands: any[] = [];
+  await page.route('http://editor.test/**', async (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ contentType: 'text/html', body: editorPage('nonce', 'csrf') });
+    const command = route.request().postDataJSON();
+    commands.push(command);
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        result:
+          command.action === 'identityMatches'
+            ? {
+                requested_start_at: '2027-01-21T01:00:00.000Z',
+                truncated: false,
+                matches: [
+                  {
+                    slug: 'event-fixture',
+                    state: 'UNPUBLISHED',
+                    match: 'same_url',
+                    reserved_start_at: '2027-01-20T01:00:00.000Z',
+                    head_version: 1,
+                    head_start_at: '2027-01-20T01:00:00.000Z',
+                    published_version: null,
+                    published_start_at: null,
+                  },
+                ],
+              }
+            : [candidate],
+      }),
+    });
+  });
+  await page.goto('http://editor.test/');
+  await page.getByRole('button', { name: '新規候補' }).click();
+  await page.getByRole('button', { name: '候補を確認' }).click();
+  await page.locator('[data-candidate-field="start"]').fill('2027-01-21T10:00:00+09:00');
+  await page.getByRole('button', { name: '同じ公式URLの登録済み開催回を確認' }).click();
+  await expect(page.locator('#result')).toContainText('UNPUBLISHED');
+  await expect(page.locator('#status')).toContainText('自動統合・変更は行っていません');
+  expect(commands).toEqual([
+    { action: 'candidates' },
+    { action: 'identityMatches', url: candidate.canonical_url, start: '2027-01-21T10:00:00+09:00' },
+  ]);
+  // The read does not generate an operation ID or prepare/execute a mutation.
+  expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({ action: 'stats' });
+});
