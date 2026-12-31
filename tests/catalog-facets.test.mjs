@@ -275,6 +275,55 @@ test('canonical roles, Web/manual and Discord combined filters query only approv
         assert.ok(body.includes('value="' + value + '" selected'), key + '=' + value);
       assert.equal((await listApi(req('/api/events?' + query), env)).status, 400);
     }
+    // A completion from the same user-facing POST must only propose conditions,
+    // never query or generate events. Clicking its structured link produces
+    // the existing public shared results, including strict country scope.
+    const completionEnv = {
+      ...env,
+      LLM_INTENT_ENABLED: 'true',
+      LLM_COMPLETION_ENABLED: 'true',
+      ACK_LLM_COMPLETION_PRIVACY: 'true',
+      LLM_COMPLETION_DAILY_LIMIT: '1',
+      LLM_RATE_LIMIT: { limit: async () => ({ success: true }) },
+      LLM_COMPLETION_BUDGET_DB: {
+        prepare: () => ({ bind: () => ({ first: async () => ({ calls: 1 }) }) }),
+      },
+      AI: {
+        run: async () => ({
+          response: {
+            proposals: [{ field: 'category', value: 'meetup', evidence: 'ミートアップ' }],
+            question: 'none',
+          },
+        }),
+      },
+    };
+    const completionResponse = await naturalSearchPage(
+      new Request('https://community.example.net/events/ai/', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://community.example.net',
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({ query: '関西でインフラのミートアップ', aiCompletion: '1' }),
+      }),
+      completionEnv,
+    );
+    const completionHtml = await completionResponse.text();
+    assert.match(completionHtml, /AIの補完候補（未確定）/);
+    const completionLink = completionHtml
+      .match(/href="([^"]+)">AI候補を採用して検索する/)[1]
+      .replaceAll('&amp;', '&');
+    const completionResult = await get(
+      new URL(completionLink, 'https://community.example.net').searchParams.toString(),
+    );
+    assert.deepEqual(
+      completionResult.events.map((e) => e.slug).sort(),
+      payload.events.map((e) => e.slug).sort(),
+    );
+    const completionWeb = await (await listPage(req(completionLink), env)).text();
+    assert.match(completionWeb, /osaka-azure/);
+    assert.match(completionWeb, /kyoto-sre/);
+    assert.doesNotMatch(completionWeb, /osaka-country-unconfirmed|not-shared|wrong-region/);
     assert.deepEqual(Object.keys(FACET_LABELS.region).length, 9);
     assert.equal(ROLE_HINTS.length, 19);
 

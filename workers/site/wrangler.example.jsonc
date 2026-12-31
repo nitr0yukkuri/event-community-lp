@@ -31,6 +31,9 @@
     "PUBLIC_GUIDES_INDEXABLE": "false",
     "NATURAL_SEARCH_ENABLED": "false",
     "LLM_INTENT_ENABLED": "false",
+    "LLM_COMPLETION_ENABLED": "false",
+    "ACK_LLM_COMPLETION_PRIVACY": "false",
+    "LLM_COMPLETION_DAILY_LIMIT": "0",
     "SCHOLARSHIP_REPORT_ENABLED": "false",
     "PUBLIC_SITE_URL": "",
     "PUBLIC_DISCORD_INVITE_CODE": ""
@@ -46,6 +49,13 @@
       "binding": "EVENTS_DB",
       "database_name": "event-community-catalog",
       "database_id": "00000000-0000-0000-0000-000000000000"
+    },
+    // Dedicated aggregate counter DB; never bind this to the event catalog.
+    {
+      "binding": "LLM_COMPLETION_BUDGET_DB",
+      "database_name": "event-community-search-completion-budget",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "../../config/search-completion-budget"
     }
   ],
   "kv_namespaces": [

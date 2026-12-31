@@ -1,23 +1,82 @@
 import { siteConfigForRequest } from '../runtime-config.mjs';
 import { errorPage, html } from './http.mjs';
-import { interpretWithLlm } from '../../search/llm-intent.mjs';
+import { interpretForNaturalSearch, completionOn } from '../../search/intent-completion.mjs';
 import { escapeHtml as esc, renderPage } from '../html.mjs';
 import { queryNames, queryValue } from './markup.mjs';
 import { intentQuery } from '../../search/intent.mjs';
 
 const llmOn = (env) =>
+  env.LLM_COMPLETION_ENABLED !== 'true' &&
   env.LLM_INTENT_ENABLED === 'true' &&
   typeof env.AI?.run === 'function' &&
   typeof env.LLM_RATE_LIMIT?.limit === 'function';
+const completionOptIn = (env, checked = false) =>
+  completionOn(env)
+    ? '<label class="completion-opt-in"><input type="checkbox" name="aiCompletion" value="1"' +
+      (checked ? ' checked' : '') +
+      '>AI補完も利用する（未解釈部分と必要最小限の検索条件をCloudflare Workers AIへ送信。すべて未解釈の場合は入力全体が対象。個人情報は入力しないでください）</label>'
+    : '';
+const conditionsMarkup = (args) =>
+  '<dl>' +
+  Object.entries(args)
+    .map(
+      ([k, v]) =>
+        '<dt>' + esc(queryNames[k] ?? k) + '</dt><dd>' + esc(queryValue(k, String(v))) + '</dd>',
+    )
+    .join('') +
+  '</dl>';
+
+function completionPreview(intent) {
+  const c = intent.completion;
+  if (!c) return '';
+  return (
+    '<section class="completion-preview" aria-label="AI補完候補"><h3>AIの補完候補（未確定）</h3>' +
+    '<p>AIは検索条件の候補だけを提案しました。元の条件を置き換えず、イベント情報は生成しません。</p>' +
+    (c.proposals.length
+      ? '<ul>' +
+        c.proposals
+          .map(
+            (p) =>
+              '<li>「' +
+              esc(p.evidence) +
+              '」から <strong>' +
+              esc(queryNames[p.field] ?? p.field) +
+              '：' +
+              esc(queryValue(p.field, p.value)) +
+              '</strong> を提案</li>',
+          )
+          .join('') +
+        '</ul>'
+      : '<p>確実な候補はありません。</p>') +
+    (c.unresolved
+      ? '<p class="warning">未解釈の条件：「' +
+        esc(c.unresolved) +
+        '」。この条件を勝手に外して検索しません。</p>'
+      : '') +
+    (c.message ? '<p>' + esc(c.message) + '</p>' : '') +
+    (c.canConfirm
+      ? '<p>以下は検索に使う全条件です。候補が元の意味より広い場合があります。細かい希望は公式ページで確認してください。</p>' +
+        conditionsMarkup(c.args) +
+        '<p>対象国：日本と確認済みの公開イベント</p><p><a class="cta" href="/events/?' +
+        esc(intentQuery(c.args)) +
+        '">AI候補を採用して検索する</a> ／ <a href="#query">入力を書き直す</a></p>'
+      : '') +
+    '</section>'
+  );
+}
 // Same-origin POST never exposes the raw sentence in the URL. Runtime flag controls this UI.
 export function naturalSearchEntry(env) {
   if (env.NATURAL_SEARCH_ENABLED !== 'true') return '';
   return (
     '<section class="natural-entry" aria-labelledby="natural-entry-title"><h2 id="natural-entry-title">文章でイベントを探す</h2><p>' +
-    (llmOn(env)
-      ? '検索条件の解釈を補助するAI判定があります。'
-      : 'ルールで検索条件を抽出します。AIは使いません。') +
-    '検索前に条件をご確認ください。</p><form method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea><button type="submit">条件を確認する</button></form></section>'
+    (completionOn(env)
+      ? 'ルールで検索条件を抽出し、未解釈の条件は任意のAI補完で候補を確認できます。'
+      : llmOn(env)
+        ? '検索条件の解釈を補助するAI判定があります。'
+        : 'ルールで検索条件を抽出します。AIは使いません。') +
+    '検索前に条件をご確認ください。</p><form method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea>' +
+    completionOptIn(env) +
+    '<button type="submit">条件を確認する</button></form></section>'
   );
 }
 export async function naturalSearchPage(request, env) {
@@ -26,7 +85,8 @@ export async function naturalSearchPage(request, env) {
     return errorPage(404, 'ページが見つかりません');
   const title = '自然言語で技術イベントを探す（試験）';
   let formText = '',
-    analysis = '';
+    analysis = '',
+    consent = false;
   if (request.method === 'POST') {
     const origin = request.headers.get('Origin');
     if (origin !== new URL(request.url).origin) return errorPage(403, '検索元が不正です');
@@ -53,11 +113,17 @@ export async function naturalSearchPage(request, env) {
       reader.releaseLock();
     }
     const params = new URLSearchParams(body);
-    if (params.getAll('query').length !== 1 || [...params.keys()].some((k) => k !== 'query'))
+    if (
+      params.getAll('query').length !== 1 ||
+      params.getAll('aiCompletion').length > 1 ||
+      (params.has('aiCompletion') && params.get('aiCompletion') !== '1') ||
+      [...params.keys()].some((k) => !['query', 'aiCompletion'].includes(k))
+    )
       return errorPage(400, '入力が不正です');
+    consent = params.get('aiCompletion') === '1';
     formText = params.get('query');
     if (formText.length > 240) return errorPage(413, '入力が長すぎます');
-    const intent = await interpretWithLlm(formText, env);
+    const intent = await interpretForNaturalSearch(formText, env, { consent });
     analysis =
       '<section aria-live="polite"><h2>検索条件の解釈</h2>' +
       (intent.status === 'ready'
@@ -83,19 +149,32 @@ export async function naturalSearchPage(request, env) {
           '">この条件で検索する</a></p>'
         : '<p>条件を完全に解釈できませんでした。条件を勝手に緩和しません。</p><ul>' +
           intent.reasons.map((x) => '<li>' + esc(x) + '</li>').join('') +
-          '</ul><p>地域・技術・開催日などを短く書き直してください。参加資格や募集状況は公式情報も確認してください。</p><p><a href="#query">入力を書き直す</a> ／ <a href="/events/">通常検索を開く</a></p>') +
+          '</ul>' +
+          (Object.keys(intent.args).length
+            ? '<h3>ルールで確認できた条件</h3>' + conditionsMarkup(intent.args)
+            : '') +
+          (intent.completionQuestion ? '<p>' + esc(intent.completionQuestion) + '</p>' : '') +
+          (intent.completionState
+            ? '<p>現在AI補完を利用できません。条件を書き直すか通常検索を利用してください。</p>'
+            : '') +
+          completionPreview(intent) +
+          '<p>地域・技術・開催日などを短く書き直してください。参加資格や募集状況は公式情報も確認してください。</p><p><a href="#query">入力を書き直す</a> ／ <a href="/events/">通常検索を開く</a></p>') +
       '</section>';
   }
   const content =
     '<h1>' +
     title +
     '</h1><p>対応する条件をルールで抽出します。' +
-    (llmOn(env)
-      ? 'ルールで解釈しきれず短い語句が残った場合に限り、その語句だけ（入力全体ではありません）を、言い回しか検索条件かの判定のためにCloudflare Workers AIへ送信することがあります。条件はAIではなくルールが抽出し、検索前に必ず確認します。'
-      : 'LLMは使用しません。') +
+    (completionOn(env)
+      ? 'AI補完を選択した場合だけ、ルールで解釈できなかった短い語句と必要最小限の検索条件をCloudflare Workers AIへ送信します。全て未解釈の場合は短い入力全体が対象になります。候補と根拠を確認し、自分で条件を採用してください。不明な条件は残します。'
+      : llmOn(env)
+        ? 'ルールで解釈しきれず短い語句が残った場合に限り、その語句だけ（入力全体ではありません）を、言い回しか検索条件かの判定のためにCloudflare Workers AIへ送信することがあります。条件はAIではなくルールが抽出し、検索前に必ず確認します。'
+        : 'LLMは使用しません。') +
     '未対応の条件があるときは通常検索・公式情報で確認してください。</p><form method="post" action="/events/ai/"><label for="query">探したいイベント</label><textarea id="query" name="query" rows="3" maxlength="240" required>' +
     esc(formText) +
-    '</textarea><button type="submit">条件を確認する</button></form><p>例：来週大阪でGoの勉強会 ／ 学生支援と交通費支援のあるカンファレンス</p>' +
+    '</textarea>' +
+    completionOptIn(env, consent) +
+    '<button type="submit">条件を確認する</button></form><p>例：来週大阪でGoの勉強会 ／ 学生支援と交通費支援のあるカンファレンス</p>' +
     analysis +
     '<p><a href="/events/">通常検索へ戻る</a></p>';
   return html(
