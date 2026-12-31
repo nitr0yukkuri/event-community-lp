@@ -1871,6 +1871,83 @@ test('private editor authenticates and separates exact review from publication',
   }
 });
 
+test('event source checks reserve one oldest slot and prioritize due deadlines', async () => {
+  const { db, sqlite } = database();
+  try {
+    const c = catalog(db);
+    const now = Date.parse('2089-12-01T00:00:00Z');
+    const origin = 'https://events.example.net';
+    const byName = (name) => origin + '/conference/' + name;
+    const near = '2089-12-05T23:59+09:00';
+    const add = async (name, ageHours, extra = {}, publish = true) => {
+      const v = await c.add(
+        fixture({
+          name,
+          url: byName(name),
+          support: 'no',
+          support_url: null,
+          support_deadline: null,
+          ...extra,
+        }),
+        context(),
+      );
+      if (!publish) return;
+      await approve(c, v.slug, 1, context());
+      sqlite
+        .prepare(
+          "INSERT INTO source_checks(event_id,revision,checked_at,result) SELECT id,published_version,?,'match' FROM events WHERE slug=?",
+        )
+        .run(new Date(now - ageHours * 3600000).toISOString(), v.slug);
+    };
+    for (let i = 0; i < 5; i++) await add('normal-' + i, 100 - i);
+    await add('registration', 52, { deadline: near });
+    await add('legacy-support', 51, {
+      support: 'yes',
+      support_url: byName('legacy-support'),
+      support_deadline: near,
+    });
+    await add('program-support', 50, {
+      support: 'yes',
+      scholarship_programs: [
+        { id: 'p1', name: 'Program', url: byName('program-support'), deadline: near },
+      ],
+    });
+    await add('urgent-4', 49, { deadline: near });
+    await add('urgent-5', 48, { deadline: near });
+    await add('urgent-6', 47, { deadline: near });
+    await add('fresh', 1, { deadline: near });
+    await add('draft', 99, { deadline: near }, false);
+    const env = {
+      EVENTS_DB: db,
+      SOURCE_FETCH_ENABLED: 'true',
+      SOURCE_CRON_ENABLED: 'true',
+      SOURCE_RULES: JSON.stringify([{ origin, pathPrefix: '/conference' }]),
+    };
+    const requested = [];
+    const upstream = async (url) => {
+      const name = new URL(url).pathname.split('/').at(-1);
+      requested.push(name);
+      return Response.json({ '@type': 'Event', name, startDate: '2090-01-20T10:00+09:00' });
+    };
+    assert.deepEqual(await checkSources(env, upstream, now), Array(5).fill('match'));
+    assert.deepEqual(requested, [
+      'normal-0',
+      'registration',
+      'legacy-support',
+      'program-support',
+      'urgent-4',
+    ]);
+    requested.length = 0;
+    await checkSources(env, upstream, now);
+    assert.deepEqual(requested, ['normal-1', 'urgent-5', 'urgent-6', 'normal-2', 'normal-3']);
+    requested.length = 0;
+    await checkSources(env, upstream, now);
+    assert.deepEqual(requested, ['normal-4']);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('oldest-due reservation prevents distant scholarship starvation', async () => {
   const { db, sqlite } = database();
   try {

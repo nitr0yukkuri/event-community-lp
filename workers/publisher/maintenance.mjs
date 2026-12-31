@@ -113,18 +113,23 @@ export async function checkSources(env, request = fetch, now = Date.now()) {
   if (env.SOURCE_CRON_ENABLED !== 'true' || env.SOURCE_FETCH_ENABLED !== 'true') return [];
   const db = primary(env.EVENTS_DB),
     cutoff = new Date(now - 24 * 3600000).toISOString(),
-    at = new Date(now).toISOString();
+    at = new Date(now).toISOString(),
+    soon = new Date(now + 7 * 86400000).toISOString();
+  // As with scholarship checks, keep one oldest-due slot for fairness and
+  // use the other slots for upcoming application deadlines.
   const rows =
     (
       await prepare(
         db,
-        `SELECT e.id,e.published_version,r.payload,c.checked_at,c.support_hash FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.published_version IS NOT NULL AND EXISTS(SELECT 1 FROM public_events p WHERE p.slug=e.slug) AND coalesce(json_extract(r.payload,'$.end_at'),r.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?) ORDER BY coalesce(c.checked_at,''),CASE WHEN (r.deadline_at BETWEEN ? AND ?) OR (json_extract(r.payload,'$.support_deadline_at') BETWEEN ? AND ?) THEN 0 ELSE 1 END,coalesce(c.checked_at,''),r.start_at LIMIT 5`,
+        `WITH due AS (SELECT e.id,e.published_version,r.payload,c.checked_at,c.support_hash,r.start_at,coalesce(c.checked_at,'') AS last_checked,CASE WHEN (r.deadline_at BETWEEN ? AND ?) OR (json_extract(r.payload,'$.support_deadline_at') BETWEEN ? AND ?) OR EXISTS(SELECT 1 FROM json_each(r.payload,'$.scholarship_programs') j WHERE json_extract(j.value,'$.deadline_at') BETWEEN ? AND ?) THEN 0 ELSE 1 END AS priority FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.published_version IS NOT NULL AND EXISTS(SELECT 1 FROM public_events p WHERE p.slug=e.slug) AND coalesce(json_extract(r.payload,'$.end_at'),r.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?)), ranked AS (SELECT *,row_number() OVER(ORDER BY last_checked,start_at,id) AS oldest FROM due) SELECT * FROM ranked ORDER BY CASE WHEN oldest=1 THEN 0 ELSE 1 END,priority,last_checked,start_at,id LIMIT 5`,
+        at,
+        soon,
+        at,
+        soon,
+        at,
+        soon,
         at,
         cutoff,
-        at,
-        new Date(now + 7 * 86400000).toISOString(),
-        at,
-        new Date(now + 7 * 86400000).toISOString(),
       ).all()
     ).results ?? [];
   const results = [];
