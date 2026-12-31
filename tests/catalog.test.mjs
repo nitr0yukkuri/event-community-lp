@@ -43,6 +43,7 @@ const schema = [
   '0016_community_shared_url_lookup.sql',
   '0017_connpass_review_ingest.sql',
   '0018_connpass_import_state.sql',
+  '0019_community_role_hints.sql',
 ]
   .map((name) => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
   .join('\n');
@@ -2434,6 +2435,262 @@ test('community matching uses the published revision canonical URL without track
 });
 
 import { handleCommunityShare } from '../workers/community-ingress/index.mjs';
+
+import { recordRoleHints, roleHintSuggestions } from '../shared/discovery/role-hints.mjs';
+import { ROLE_HINTS } from '../shared/catalog/facets.mjs';
+import { pollConnpass } from '../workers/discovery/connpass.mjs';
+
+test('opt-in role hints merge with independently fetched classification only in private review', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    assert.equal(ROLE_HINTS.length, 19);
+    const url = 'https://events.example.net/azure-meetup';
+    const env = {
+      EVENTS_DB: db,
+      SHARE_ENABLED: 'true',
+      SHARE_ORIGIN: 'https://share.example.net',
+      SHARE_GUILD_ID: '123456789012345678',
+      SHARE_CHANNEL_IDS: '123456789012345679',
+      SHARE_TOKEN: 'x'.repeat(43),
+      SHARE_RATE_LIMIT: { limit: async () => ({ success: true }) },
+      SOURCE_RULES: JSON.stringify([{ origin: 'https://events.example.net', pathPrefix: '/' }]),
+      SHARE_ROLE_HINTS_ENABLED: 'true',
+      ACK_COMMUNITY_ROLE_HINTS: 'true',
+    };
+    const body = {
+      guild_id: env.SHARE_GUILD_ID,
+      channel_id: env.SHARE_CHANNEL_IDS,
+      url,
+      hints: ['region:kansai', 'topic:infrastructure', 'category:conference', 'support:yes'],
+    };
+    const post = (patch = {}, settings = env) =>
+      handleCommunityShare(
+        new Request(env.SHARE_ORIGIN + '/share', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + env.SHARE_TOKEN,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ...body, ...patch }),
+        }),
+        settings,
+      );
+    assert.equal((await post({}, { ...env, SHARE_ROLE_HINTS_ENABLED: 'false' })).status, 403);
+    assert.equal((await post({}, { ...env, ACK_COMMUNITY_ROLE_HINTS: 'false' })).status, 403);
+    assert.equal((await post({ hints: ['role:123456789012345678'] })).status, 422);
+    assert.equal((await post({ hints: ['topic:unknown'] })).status, 422);
+    assert.equal((await post({ message: 'PRIVATE', role_id: '123456789012345678' })).status, 403);
+    assert.equal((await post({ url: 'https://unsafe.example.net/event' })).status, 422);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_role_hints').get().n, 0);
+    assert.deepEqual(await (await post({ url: url + '?utm_source=discord' })).json(), {
+      accepted: true,
+      duplicate: false,
+    });
+    assert.deepEqual(
+      await (await post({ hints: [...body.hints, 'topic:infrastructure'] })).json(),
+      { accepted: true, duplicate: true },
+    );
+    assert.deepEqual(
+      sqlite
+        .prepare('SELECT hint FROM community_role_hints ORDER BY hint')
+        .all()
+        .map((x) => x.hint),
+      [...body.hints].sort(),
+    );
+    assert.deepEqual(
+      sqlite
+        .prepare('PRAGMA table_info(community_role_hints)')
+        .all()
+        .map((x) => x.name),
+      ['canonical_url', 'hint', 'observed_at', 'expires_at'],
+    );
+
+    const service = discovery(db, { policy: env.SOURCE_RULES, enabled: true });
+    const outcome = await processOne(service, {
+      policy: env.SOURCE_RULES,
+      request: async (requestUrl) => {
+        assert.equal(requestUrl, url);
+        return Response.json({
+          '@type': 'Event',
+          name: 'Azure Meetup',
+          description: 'Kubernetes and security discussion',
+          startDate: '2090-01-20T10:00+09:00',
+        });
+      },
+    });
+    assert.equal(outcome.status, 'review');
+    const [review] = await service.review(),
+      [suggestion] = review.classification_suggestions;
+    assert.deepEqual(suggestion.officialCategories, ['meetup']);
+    assert.deepEqual(suggestion.candidateCategories, ['conference', 'meetup']);
+    assert.deepEqual(suggestion.officialTags, ['azure', 'cloud', 'kubernetes', 'security']);
+    assert.ok(suggestion.candidateTopics.includes('infrastructure'));
+    assert.ok(suggestion.candidateTopics.includes('security')); // no security role was mentioned
+    assert.equal(suggestion.categoryConflict, true);
+    assert.equal(suggestion.requiresReview, true);
+    assert.ok(suggestion.roleHints.some((h) => h.hint === 'support:yes'));
+    assert.equal(JSON.parse(review.result_json).candidates[0].fields.support, undefined);
+    assert.equal(JSON.parse(review.result_json).candidates[0].fields.address_region, undefined);
+    assert.equal((await catalog(db, { communityOnly: true }).list()).length, 0);
+    assert.equal(
+      roleHintSuggestions(JSON.parse(review.result_json).candidates[0], body.hints, {
+        ambiguous: true,
+      }).roleHints.length,
+      0,
+    );
+
+    // Only reviewer-confirmed fields reach a revision, even if a role claims otherwise.
+    const event = fixture({
+      url,
+      name: 'Azure Meetup',
+      category: 'meetup',
+      tags: ['azure', 'security'],
+      support: 'no',
+      support_url: null,
+      support_deadline: null,
+      address_region: '大阪府',
+    });
+    const promoted = await service.promote(review.id, review.version, event, context());
+    const c = catalog(db, { communityOnly: true });
+    assert.equal((await c.list()).length, 0);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_role_hints').get().n, 0);
+    await approve(c, promoted.slug, 1, context());
+    const [published] = await c.list();
+    assert.equal(published.support, 'no');
+    assert.equal(published.category, 'meetup');
+    assert.deepEqual(published.tags, ['azure', 'security']);
+    assert.doesNotMatch(
+      JSON.stringify(published),
+      /discord-role-mention|roleHints|categoryConflict|region:kansai/,
+    );
+    assert.equal((await post({ hints: ['topic:mobile'] })).status, 200);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_role_hints').get().n, 0);
+    assert.deepEqual((await c.get(promoted.slug)).tags, ['azure', 'security']);
+
+    const pending = url + '-pending';
+    assert.equal((await post({ url: pending })).status, 200);
+    const at = Date.now();
+    await recordRoleHints(db, pending, ['topic:mobile'], at - 8 * 86400000);
+    // Explicit observation of an expired hint can renew it, a simple replay cannot boost it.
+    assert.equal(
+      sqlite
+        .prepare('SELECT count(*) AS n FROM community_role_hints WHERE canonical_url=?')
+        .get(pending).n,
+      5,
+    );
+    await service.purgeExpired();
+    assert.equal(
+      sqlite
+        .prepare('SELECT count(*) AS n FROM community_role_hints WHERE canonical_url=?')
+        .get(pending).n,
+      4,
+    );
+    sqlite.prepare('DELETE FROM community_shared_urls WHERE canonical_url=?').run(pending);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_role_hints').get().n, 0);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('Connpass shared URL hints use scheduled API review, not generic fetch or unapproved discovery', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    const url = 'https://connpass.com/event/123/';
+    const legacy = 'https://connpass.com/event/456/';
+    const env = {
+      EVENTS_DB: db,
+      SHARE_ENABLED: 'true',
+      SHARE_ORIGIN: 'https://share.example.net',
+      SHARE_GUILD_ID: '123456789012345678',
+      SHARE_CHANNEL_IDS: '123456789012345679',
+      SHARE_TOKEN: 'x'.repeat(43),
+      SHARE_RATE_LIMIT: { limit: async () => ({ success: true }) },
+      SOURCE_RULES: JSON.stringify([{ origin: 'https://connpass.com', pathPrefix: '/event' }]),
+      SHARE_ROLE_HINTS_ENABLED: 'true',
+      ACK_COMMUNITY_ROLE_HINTS: 'true',
+      CONNPASS_API_ENABLED: 'true',
+      CONNPASS_API_KEY: 'fixture-only',
+    };
+    const body = {
+      guild_id: env.SHARE_GUILD_ID,
+      channel_id: env.SHARE_CHANNEL_IDS,
+      url: url.slice(0, -1),
+      hints: ['topic:infrastructure', 'region:kansai'],
+    };
+    const post = (patch = {}) =>
+      handleCommunityShare(
+        new Request(env.SHARE_ORIGIN + '/share', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + env.SHARE_TOKEN,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ...body, ...patch }),
+        }),
+        env,
+      );
+    assert.equal((await post({ url: 'https://connpass.com/event/not-an-id' })).status, 422);
+    assert.equal((await post()).status, 200);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM discovery_candidates').get().n, 0);
+    assert.equal(
+      sqlite.prepare('SELECT canonical_url FROM community_shared_urls').get().canonical_url,
+      url,
+    );
+    const service = discovery(db, { policy: env.SOURCE_RULES, enabled: true });
+    // Recover a legacy, untouched pending candidate by exact official URL.
+    await service.enqueue(legacy);
+    assert.equal((await post({ url: legacy })).status, 200);
+    const pending = sqlite
+      .prepare('SELECT id FROM discovery_candidates WHERE canonical_url=?')
+      .get(legacy);
+    let requests = 0;
+    const response = await pollConnpass(service, env, {
+      request: async (requestUrl) => {
+        requests++;
+        const target = new URL(requestUrl);
+        assert.equal(target.origin, 'https://connpass.com');
+        assert.equal(target.pathname, '/api/v2/events/');
+        assert.deepEqual(target.searchParams.get('event_id').split(',').sort(), ['123', '456']);
+        return Response.json({
+          events: [
+            {
+              url,
+              title: 'Azure Meetup',
+              started_at: '2090-01-20T10:00+09:00',
+              catch: 'Kubernetes',
+            },
+            {
+              url: legacy,
+              title: 'Go 勉強会',
+              started_at: '2090-01-22T10:00+09:00',
+              catch: 'バックエンド',
+            },
+          ],
+          results_available: 2,
+        });
+      },
+    });
+    assert.equal(response.status, 'imported');
+    assert.equal(response.imported, 2);
+    assert.equal(requests, 1);
+    const rows = await service.review();
+    assert.equal(rows.length, 2);
+    assert.equal(rows.find((r) => r.canonical_url === legacy).id, pending.id);
+    assert.equal(
+      JSON.parse(rows.find((r) => r.canonical_url === legacy).items_json)[0].state,
+      'REVIEW',
+    );
+    assert.equal(
+      rows.find((r) => r.canonical_url === url).classification_suggestions[0].roleHints.length,
+      2,
+    );
+    assert.deepEqual(await service.sharedConnpassEventIds(), []);
+    assert.equal((await catalog(db, { communityOnly: true }).list()).length, 0);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('Discord ingress accepts only opt-in guild/channel and official source, deduplicates, and never auto-publishes', async () => {
   const { db, sqlite } = database({ syntheticShared: false });
   try {
