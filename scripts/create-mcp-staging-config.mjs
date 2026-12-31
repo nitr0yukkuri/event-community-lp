@@ -10,6 +10,7 @@ export function renderMcpStagingConfig(template, enabled) {
   for (const required of [
     'name = "techsava-event-mcp-staging"',
     'workers_dev = true',
+    'MCP_ACCESS_MODE = "anonymous"',
     'database_name = "event-community-catalog-staging"',
   ]) {
     if (!template.includes(required)) throw new Error('Unexpected MCP staging config profile.');

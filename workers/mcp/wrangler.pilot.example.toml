@@ -1,0 +1,49 @@
+# An independently deployed production MCP pilot, disabled by default.
+# Never set MCP_PILOT_TOKEN in a file; use a unique Wrangler secret.
+name = "event-community-mcp-pilot"
+main = "index.mjs"
+compatibility_date = "2026-12-09"
+workers_dev = false
+preview_urls = false
+
+[vars]
+MCP_ACCESS_MODE = "private_bearer"
+MCP_ENABLED = "false"
+MCP_RELEASE_APPROVED = "false"
+MCP_SKILLS_ENABLED = "false"
+MCP_SKILLS_LICENSE_APPROVED = "false"
+MCP_DAILY_TOOL_LIMIT = "0"
+MCP_PILOT_EXPIRES_AT = ""
+CATALOG_ENABLED = "false"
+PUBLIC_INDEXABLE = "false"
+PUBLIC_SITE_URL = ""
+PUBLIC_DISCORD_INVITE_CODE = ""
+MCP_PUBLIC_ORIGIN = ""
+MCP_ALLOWED_ORIGINS = ""
+
+[[d1_databases]]
+binding = "EVENTS_DB"
+database_name = "event-community-catalog"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "../../migrations"
+
+[[ratelimits]]
+name = "MCP_RATE_LIMIT"
+namespace_id = "73013"
+[ratelimits.simple]
+limit = 15
+period = 60
+
+[[ratelimits]]
+name = "MCP_CLIENT_LIMIT"
+namespace_id = "73014"
+[ratelimits.simple]
+limit = 10
+period = 60
+
+[[durable_objects.bindings]]
+name = "MCP_BUDGET"
+class_name = "McpBudget"
+[[migrations]]
+tag = "mcp-budget-v1"
+new_sqlite_classes = ["McpBudget"]

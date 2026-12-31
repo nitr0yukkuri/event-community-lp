@@ -25,6 +25,7 @@ workers/discovery/wrangler.toml
 
 workers/mcp/wrangler.toml
 workers/mcp/wrangler.staging.generated.toml
+workers/mcp/wrangler.pilot.generated.toml
 
 workers/editor/wrangler.toml
 *.local.json

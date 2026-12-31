@@ -125,6 +125,6 @@ export function project(e, origin, filters = null, now = Date.now()) {
     stale: e.stale,
     official_url: e.url,
     official_support_url: e.support_url,
-    canonical_url: new URL('/events/' + e.slug + '/', origin).href,
+    canonical_url: origin === null ? null : new URL('/events/' + e.slug + '/', origin).href,
   };
 }

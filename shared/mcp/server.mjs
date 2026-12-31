@@ -1,5 +1,6 @@
 import { skillCatalog } from './skill-catalog.mjs';
-import { admitTool } from './budget.mjs';
+import { admitTool, effectiveBudgetLimit } from './budget.mjs';
+import { PILOT_MODE, pilotActive, matchesPilotToken } from './pilot.mjs';
 import { createMcpHandler, McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
 import { catalog } from '../catalog/repository.mjs';
 import { siteConfigFromEnv } from '../site/seo.mjs';
@@ -69,13 +70,20 @@ export async function executeTool(name, args, db, origin) {
   if (!tools.some((t) => t.name === name)) throw new InputError('Unknown tool');
   const opts = validateArgs(name, args);
   const c = catalog(db, { communityOnly: true });
+  const limitations =
+    origin === null
+      ? [
+          ...LIMITATIONS,
+          'Private pilot: site detail links are unavailable; use official_url and official_support_url.',
+        ]
+      : LIMITATIONS;
   if (name === 'get_event_details') {
     const e = await c.get(opts.slug);
     return e && e.address_country === 'JP'
       ? result({
           event: project(e, origin),
           changes: await c.changes(e.slug, e.revision),
-          limitations: LIMITATIONS,
+          limitations,
         })
       : result({ error: 'event not found' }, true);
   }
@@ -87,17 +95,20 @@ export async function executeTool(name, args, db, origin) {
     page,
     hasNext: events.length > pageSize && page < 20,
     truncated: events.length > pageSize && page === 20,
-    limitations: LIMITATIONS,
+    limitations,
   });
 }
 export async function handleMcp(req, env) {
   const url = new URL(req.url);
   const site = siteConfigFromEnv(env, { defaultInvite: false });
+  const pilot = env.MCP_ACCESS_MODE === PILOT_MODE;
+  const anonymous = env.MCP_ACCESS_MODE === 'anonymous' && !env.MCP_PILOT_TOKEN;
   if (
     env.MCP_ENABLED !== 'true' ||
     env.MCP_RELEASE_APPROVED !== 'true' ||
     env.CATALOG_ENABLED !== 'true' ||
-    !site.indexable ||
+    !(anonymous || pilot) ||
+    (pilot ? !pilotActive(env) || !effectiveBudgetLimit(env) : !site.indexable) ||
     !env.EVENTS_DB
   )
     return plain(404);
@@ -126,13 +137,22 @@ export async function handleMcp(req, env) {
       .includes(origin)
   )
     return plain(403);
+  if (pilot) {
+    try {
+      if (!(await matchesPilotToken(req, env.MCP_PILOT_TOKEN)))
+        return plain(401, { 'WWW-Authenticate': 'Bearer realm="event-share-mcp"' });
+    } catch {
+      return plain(503);
+    }
+  }
   if (req.method !== 'POST') return plain(405, { Allow: 'POST' });
   if (req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     return plain(415);
   if (req.headers.has('Mcp-Session-Id')) return plain(400);
   if (!env.MCP_RATE_LIMIT || !env.MCP_CLIENT_LIMIT) return plain(503);
   try {
-    const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
+    // The pilot has one credential: rate-limit the credential, not shared IPs.
+    const ip = pilot ? 'pilot' : (req.headers.get('CF-Connecting-IP') ?? 'unknown');
     const global = await env.MCP_RATE_LIMIT.limit({ key: 'all' });
     if (!global.success) return plain(429, { 'Retry-After': '60' });
     if (!(await env.MCP_CLIENT_LIMIT.limit({ key: ip })).success)
@@ -156,7 +176,7 @@ export async function handleMcp(req, env) {
     return err(null, -32600, 'Invalid request', 400);
   // No long-lived streams, server-initiated actions, or arbitrary methods.
   const serveSkills =
-    env.MCP_SKILLS_ENABLED === 'true' && env.MCP_SKILLS_LICENSE_APPROVED === 'true';
+    !pilot && env.MCP_SKILLS_ENABLED === 'true' && env.MCP_SKILLS_LICENSE_APPROVED === 'true';
   if (
     ![
       'initialize',
@@ -206,7 +226,9 @@ export async function handleMcp(req, env) {
                 true,
               );
             try {
-              return await withDeadline(() => executeTool(t.name, args, env.EVENTS_DB, site.url));
+              return await withDeadline(() =>
+                executeTool(t.name, args, env.EVENTS_DB, pilot ? null : site.url),
+              );
             } catch (e) {
               return result(
                 {
