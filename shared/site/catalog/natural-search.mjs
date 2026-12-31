@@ -14,7 +14,7 @@ const completionOptIn = (env, checked = false) =>
   completionOn(env)
     ? '<label class="completion-opt-in"><input type="checkbox" name="aiCompletion" value="1"' +
       (checked ? ' checked' : '') +
-      '><span><strong>AI補完も利用する</strong><small>未解釈部分と必要最小限の検索条件をCloudflare Workers AIへ送信します。すべて未解釈の場合は入力全体が対象です。個人情報は入力しないでください。</small></span></label>'
+      '><span><strong>AI補完も利用する</strong><small>未解釈の語句と必要最小限の条件（すべて未解釈なら入力全文）をCloudflare Workers AIへ送信します。個人情報は入力しないでください。</small></span></label>'
     : '';
 const conditionsMarkup = (args) =>
   '<dl class="condition-list">' +
@@ -73,13 +73,13 @@ function completionPreview(intent) {
 export function naturalSearchEntry(env) {
   if (env.NATURAL_SEARCH_ENABLED !== 'true') return '';
   return (
-    '<section class="natural-entry" aria-labelledby="natural-entry-title"><div class="search-heading"><p class="eyebrow">NATURAL SEARCH</p><h2 id="natural-entry-title">文章でイベントを探す</h2></div><p class="search-hint">' +
+    '<section class="natural-entry" aria-labelledby="natural-entry-title"><div class="search-heading"><p class="eyebrow">NATURAL SEARCH</p><h2 id="natural-entry-title"><span>行きたいイベントを、</span><span>言葉で。</span></h2></div><p class="search-hint">' +
     (completionOn(env)
-      ? 'ルールで検索条件を抽出し、未解釈の条件は任意のAI補完で候補を確認できます。'
+      ? '地域や技術など、短い文章から検索条件を整理します。AI補完は任意です。'
       : llmOn(env)
-        ? '検索条件の解釈を補助するAI判定があります。'
-        : 'ルールで検索条件を抽出します。AIは使いません。') +
-    '検索前に条件をご確認ください。</p><form class="natural-form" method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea>' +
+        ? '地域や技術などの検索条件を整理し、AIが解釈を補助します。'
+        : 'AIは使わず、地域や技術などの検索条件を整理します。') +
+    '検索前に確認できます。</p><form class="natural-form" method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea>' +
     completionOptIn(env) +
     '<div class="natural-actions"><button type="submit">条件を確認する <span aria-hidden="true">→</span></button></div></form></section>'
   );

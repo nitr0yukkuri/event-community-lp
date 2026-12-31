@@ -6,15 +6,71 @@ import { TAGS, AUDIENCES } from '../../catalog/taxonomy.mjs';
 import { categoryRoutes } from '../routes.mjs';
 import { categoryContent, guidePath } from '../editorial.mjs';
 
+// Read the source's calendar fields without converting the event to the viewer's
+// timezone. Preserve the authoritative UTC instant and original offset on <time>.
+function calendarParts(original) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$/.exec(
+    original,
+  );
+  if (!m) return null;
+  const [, year, month, day, clock, seconds, offset] = m;
+  const weekday = '日月火水木金土'[
+    new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).getUTCDay()
+  ];
+  return {
+    year,
+    month: Number(month),
+    day: Number(day),
+    weekday,
+    clock: clock + (seconds && seconds !== '00' ? ':' + seconds : ''),
+    offset,
+  };
+}
+
+function displayTime(
+  original,
+  utc,
+  { includeDate = true, relativeYear = null, japan = false } = {},
+) {
+  const d = calendarParts(original);
+  if (!d || !utc) return localTime(original, utc);
+  const zone =
+    japan && d.offset === '+09:00'
+      ? 'JST'
+      : d.offset === 'Z' || d.offset === '+00:00'
+        ? 'UTC'
+        : 'UTC' + d.offset;
+  const date = includeDate
+    ? (d.year === relativeYear ? '' : d.year + '年') +
+      d.month +
+      '/' +
+      d.day +
+      '(' +
+      d.weekday +
+      ') '
+    : '';
+  return (
+    '<time datetime="' +
+    esc(utc) +
+    '" title="' +
+    esc(original) +
+    '">' +
+    esc(date + d.clock + ' ' + zone) +
+    '</time>'
+  );
+}
+
 export function card(e) {
-  const date = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(e.start);
+  const date = calendarParts(e.start);
+  const region = e.address_region;
+  const firstLocationToken = (e.location ?? '').trim().split(/[・·、,\s／/]+/, 1)[0];
+  const regionAlreadyShown =
+    firstLocationToken === region ||
+    (e.address_country === 'JP' &&
+      PREFECTURES.includes(region) &&
+      firstLocationToken === region.replace(/[都府県]$/, ''));
   const place = [
-    e.address_region &&
-    e.address_country &&
-    e.format !== 'online' &&
-    !(e.location ?? '').includes(e.address_region)
-      ? e.address_region
-      : null,
+    region && e.address_country && e.format !== 'online' && !regionAlreadyShown ? region : null,
     e.location,
     formats[e.format] ?? '開催形式未確認',
   ]
@@ -23,7 +79,9 @@ export function card(e) {
   const topicTags = e.tags.map((t) => TAGS[t]).filter(Boolean);
   const support =
     e.support === 'yes'
-      ? '<span class="support-badge">学生支援あり</span><span>' +
+      ? '<span class="support-badge' +
+        (e.support_state === 'closed' ? ' support-closed' : '') +
+        '">学生支援あり</span><span>' +
         esc(
           {
             deadline_future: '支援期限前（受付は公式情報で確認）',
@@ -53,11 +111,13 @@ export function card(e) {
     '">' +
     (date
       ? '<span>' +
-        Number(date[2]) +
+        date.month +
         '月</span><strong>' +
-        Number(date[3]) +
-        '<span>日</span></strong><span>' +
-        esc(date[1]) +
+        date.day +
+        '<span>日</span></strong><span class="event-weekday">' +
+        esc(date.weekday) +
+        '曜日</span><span>' +
+        esc(date.year) +
         '年</span>'
       : '<strong>—</strong><span>日程未確認</span>') +
     '</time></div><div class="event-copy"><div class="event-kicker"><span>' +
@@ -70,9 +130,9 @@ export function card(e) {
     esc(place) +
     ' · ' +
     esc(e.fee_kind === 'free' ? '無料' : e.fee_kind === 'paid' ? '有料' : '参加費未確認') +
-    '</p><p class="event-start">開催日時：' +
-    localTime(e.start, e.start_at) +
-    '</p>' +
+    ' <span class="event-start">' +
+    displayTime(e.start, e.start_at, { includeDate: !date, japan: e.address_country === 'JP' }) +
+    '</span></p>' +
     (topicTags.length
       ? '<p class="event-topics">' +
         topicTags
@@ -82,9 +142,14 @@ export function card(e) {
         (topicTags.length > 3 ? '<span>他' + (topicTags.length - 3) + '件（詳細へ）</span>' : '') +
         '</p>'
       : '') +
-    '<div class="event-status-line"><span>募集期限：' +
-    localTime(e.deadline, e.deadline_at) +
-    '</span><span>' +
+    '<div class="event-status-line"><span>募集期限 <strong>' +
+    displayTime(e.deadline, e.deadline_at, {
+      relativeYear: date?.year,
+      japan: e.address_country === 'JP',
+    }) +
+    '</strong></span><span class="registration-status"' +
+    (e.registration_state === 'open' ? ' data-open' : '') +
+    '>' +
     esc(reg) +
     '</span></div>' +
     (support ? '<div class="event-status-line">' + support + '</div>' : '') +
