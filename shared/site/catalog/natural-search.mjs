@@ -14,10 +14,10 @@ const completionOptIn = (env, checked = false) =>
   completionOn(env)
     ? '<label class="completion-opt-in"><input type="checkbox" name="aiCompletion" value="1"' +
       (checked ? ' checked' : '') +
-      '>AI補完も利用する（未解釈部分と必要最小限の検索条件をCloudflare Workers AIへ送信。すべて未解釈の場合は入力全体が対象。個人情報は入力しないでください）</label>'
+      '><span><strong>AI補完も利用する</strong><small>未解釈部分と必要最小限の検索条件をCloudflare Workers AIへ送信します。すべて未解釈の場合は入力全体が対象です。個人情報は入力しないでください。</small></span></label>'
     : '';
 const conditionsMarkup = (args) =>
-  '<dl>' +
+  '<dl class="condition-list">' +
   Object.entries(args)
     .map(
       ([k, v]) =>
@@ -73,15 +73,15 @@ function completionPreview(intent) {
 export function naturalSearchEntry(env) {
   if (env.NATURAL_SEARCH_ENABLED !== 'true') return '';
   return (
-    '<section class="natural-entry" aria-labelledby="natural-entry-title"><h2 id="natural-entry-title">文章でイベントを探す</h2><p>' +
+    '<section class="natural-entry" aria-labelledby="natural-entry-title"><div class="search-heading"><p class="eyebrow">NATURAL SEARCH</p><h2 id="natural-entry-title">文章でイベントを探す</h2></div><p class="search-hint">' +
     (completionOn(env)
       ? 'ルールで検索条件を抽出し、未解釈の条件は任意のAI補完で候補を確認できます。'
       : llmOn(env)
         ? '検索条件の解釈を補助するAI判定があります。'
         : 'ルールで検索条件を抽出します。AIは使いません。') +
-    '検索前に条件をご確認ください。</p><form method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea>' +
+    '検索前に条件をご確認ください。</p><form class="natural-form" method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea>' +
     completionOptIn(env) +
-    '<button type="submit">条件を確認する</button></form></section>'
+    '<div class="natural-actions"><button type="submit">条件を確認する <span aria-hidden="true">→</span></button></div></form></section>'
   );
 }
 export async function naturalSearchPage(request, env) {
@@ -130,7 +130,7 @@ export async function naturalSearchPage(request, env) {
     if (formText.length > 240) return errorPage(413, '入力が長すぎます');
     const intent = await interpretForNaturalSearch(formText, env, { consent });
     analysis =
-      '<section aria-live="polite"><h2>検索条件の解釈</h2>' +
+      '<section class="search-review" aria-live="polite"><p class="eyebrow">REVIEW</p><h2>検索条件の解釈</h2>' +
       (intent.status === 'ready'
         ? '<p>条件を確認してから検索してください。' +
           (intent.source === 'llm'
@@ -167,19 +167,19 @@ export async function naturalSearchPage(request, env) {
       '</section>';
   }
   const content =
-    '<h1>' +
+    '<div class="catalog-heading"><p class="eyebrow">NATURAL SEARCH</p><h1>' +
     title +
-    '</h1><p>対応する条件をルールで抽出します。' +
+    '</h1></div><section class="natural-entry review-entry"><p class="search-hint">対応する条件をルールで抽出します。' +
     (completionOn(env)
       ? 'AI補完を選択した場合だけ、ルールで解釈できなかった短い語句と必要最小限の検索条件をCloudflare Workers AIへ送信します。全て未解釈の場合は短い入力全体が対象になります。候補と根拠を確認し、自分で条件を採用してください。不明な条件は残します。'
       : llmOn(env)
         ? 'ルールで解釈しきれず短い語句が残った場合に限り、その語句だけ（入力全体ではありません）を、言い回しか検索条件かの判定のためにCloudflare Workers AIへ送信することがあります。条件はAIではなくルールが抽出し、検索前に必ず確認します。'
         : 'LLMは使用しません。') +
-    '未対応の条件があるときは通常検索・公式情報で確認してください。</p><form method="post" action="/events/ai/"><label for="query">探したいイベント</label><textarea id="query" name="query" rows="3" maxlength="240" required>' +
+    '未対応の条件があるときは通常検索・公式情報で確認してください。</p><form class="natural-form" method="post" action="/events/ai/"><label for="query">探したいイベント</label><textarea id="query" name="query" rows="3" maxlength="240" required>' +
     esc(formText) +
     '</textarea>' +
     completionOptIn(env, consent) +
-    '<button type="submit">条件を確認する</button></form><p>例：来週大阪でGoの勉強会 ／ 学生支援と交通費支援のあるカンファレンス</p>' +
+    '<div class="natural-actions"><button type="submit">条件を確認する <span aria-hidden="true">→</span></button></div></form><p class="small search-examples">例：来週大阪でGoの勉強会 ／ 学生支援と交通費支援のあるカンファレンス</p></section>' +
     analysis +
     '<p><a href="/events/">通常検索へ戻る</a></p>';
   return html(

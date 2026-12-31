@@ -36,7 +36,7 @@ const indexable = seo.indexable;
   <meta name="twitter:card" content={socialImage ? 'summary_large_image' : 'summary'} />
   <meta name="twitter:title" content={TITLE} />
   <meta name="twitter:description" content={DESCRIPTION} />
-  <meta name="theme-color" content="#f7f7f5" />
+  <meta name="theme-color" content="#f6f8f5" />
   {indexable && <script type="application/ld+json" set:html={schemaJson} />}
   <SiteAnalytics searchConsoleVerification />
   <title>{TITLE}</title>
@@ -45,24 +45,47 @@ const indexable = seo.indexable;
   <header class="site-header">
     <a class="brand" href="/">イベント共有鯖</a>
     <nav class="header-nav" aria-label="メインナビゲーション">
-      <a href="#events">イベント情報</a>
+      <a href={catalogEnabled ? '/events/' : '#events'}>イベント情報</a>
     </nav>
   </header>
 
   <main>
-        <section class="hero" aria-labelledby="hero-title">
-      <p class="hero-label">技術イベントの情報共有コミュニティ</p>
-      <h1 id="hero-title">学生エンジニア向け<br />テック系Discord</h1>
-      <p class="hero-description">カンファレンスや勉強会・LT、ハッカソンなど<br class="desktop-break" />技術イベントの情報を共有しています。見るだけでも気軽にどうぞ。</p>
-      <div class="hero-actions">
-        {catalogEnabled && <a class="button" href="/events/">イベントを探す</a>}
-        {invite ? <a class={catalogEnabled ? 'button button-secondary' : 'button'} href={invite} rel="noopener noreferrer">Discordに参加する</a> : <p class="invite-unavailable">招待リンク準備中</p>}
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-intro">
+        <div>
+          <p class="hero-label"><span class="edition-dot" aria-hidden="true"></span> 学生エンジニア向け <span class="hero-divider" aria-hidden="true">/</span> TECH EVENT INDEX</p>
+          <h1 id="hero-title">次の技術イベントを、<br />見つけよう。</h1>
+        </div>
+        <div class="hero-description">
+          <p>勉強会、カンファレンス、ハッカソン。<br class="desktop-break" />技術を学ぶきっかけを、コミュニティから。</p>
+          {invite ? <a class={catalogEnabled ? 'community-link' : 'button'} href={invite} rel="noopener noreferrer">Discordに参加する <span aria-hidden="true">↗</span></a> : <p class="invite-unavailable">招待リンク準備中</p>}
+        </div>
       </div>
+      {catalogEnabled ? (
+        <div class="home-search">
+          <form class="home-search-form" action="/events/" method="get">
+            <label for="home-query">キーワードで探す</label>
+            <div class="home-search-box">
+              <div class="search-input"><span class="search-icon" aria-hidden="true"></span><input id="home-query" name="q" type="search" maxlength="80" placeholder="イベント名・主催者" /></div>
+              <button type="submit">検索 <span aria-hidden="true">→</span></button>
+            </div>
+          </form>
+          <nav class="quick-links" aria-label="よく使う検索条件">
+            <span class="quick-label">気になる条件から</span>
+            <a href="/events/?region=kansai">関西 <span aria-hidden="true">↗</span></a>
+            <a href="/events/?support=yes">学生支援 <span aria-hidden="true">↗</span></a>
+            <a href="/events/?category=hackathon">ハッカソン <span aria-hidden="true">↗</span></a>
+            <a class="all-filters" href="/events/">詳細な検索条件 <span aria-hidden="true">→</span></a>
+          </nav>
+        </div>
+      ) : (
+        <p class="community-note"><span aria-hidden="true"></span> 現在はDiscordでイベントを共有しています。</p>
+      )}
     </section>
 
     <section class="events" id="events" aria-labelledby="events-title">
       <div class="section-heading">
-        <div><h2 id="events-title">イベント情報</h2>{catalogEnabled && <p>気になるイベントの詳細は、公式ページをご確認ください。</p>}</div>
+        <div><p class="section-kicker">EVENTS</p><h2 id="events-title">イベント情報</h2>{catalogEnabled && <p>Discordで共有され、公式情報を確認したイベント。</p>}</div>
         {catalogEnabled && <a class="text-link" href="/events/">すべてのイベントを見る</a>}
       </div>
       <div class="event-panel">

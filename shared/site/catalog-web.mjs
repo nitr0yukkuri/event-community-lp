@@ -57,7 +57,7 @@ export async function listPage(request, env, fixed = {}) {
           '</h1>' +
           geographyFormNotice(conflicts) +
           activeFilters(params) +
-          filterForm(submitted, params),
+          filterForm(submitted, params, { expanded: true }),
         index: false,
         invite: c.invite,
         currentPath: '/events/',
@@ -104,24 +104,32 @@ export async function listPage(request, env, fixed = {}) {
       ? '<div class="empty-state"><p>この条件に合う掲載イベントはありません。</p><p>条件を変更するか、<a href="/events/">すべての掲載イベントを見る</a>。</p></div>'
       : '<div class="empty-state"><p>現在、表示できる共有イベントはありません。</p><p>開催期間を変更するか、Discordで最新の共有情報をご確認ください。</p></div>';
     const searchEntry =
+      '<section id="event-search-controls" class="catalog-search" aria-label="イベント検索">' +
       naturalSearchEntry(env) +
-      '<h2>条件で絞り込む</h2>' +
-      geographyFormNotice() +
-      filterForm(opts, params);
+      '<div class="manual-search"><h2>条件で絞り込む</h2>' +
+      filterForm(opts, params, { expanded: filtered }) +
+      '</div></section>';
     const content =
-      '<h1>' +
-      title +
-      '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p>' +
+      '<div class="catalog-heading"><p class="eyebrow">TECH EVENT INDEX</p><h1>' +
+      (path === '/events/' ? 'イベントを探す' : title) +
+      '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p></div>' +
       (filtered ? '' : searchEntry) +
       activeFilters(params) +
       listNav(opts, params) +
-      (query.size === 0 ? editorialSection(path) : '') +
+      '<section class="catalog-results" aria-labelledby="results-title"><div class="result-heading"><div><p class="eyebrow">EVENTS</p><h2 id="results-title">' +
+      (filtered ? '検索結果' : '公開イベント') +
+      '</h2><p class="small">このページに' +
+      rows.length +
+      '件</p></div>' +
+      (filtered ? '<a href="#event-search-controls">検索条件を変更する ↓</a>' : '') +
+      '</div>' +
       (rows.length ? rows.map(card).join('') : empty) +
       '<nav class="pagination" aria-label="ページ送り">' +
       (opts.page > 1 ? '<a href="' + pageLink(url, opts.page - 1) + '">前へ</a>' : '') +
       (hasNext ? '<a href="' + pageLink(url, opts.page + 1) + '">次へ</a>' : '') +
-      '</nav>' +
+      '</nav></section>' +
       (filtered ? searchEntry : '') +
+      (query.size === 0 ? editorialSection(path) : '') +
       discordCTA(c.invite);
     return html(
       renderPage({
