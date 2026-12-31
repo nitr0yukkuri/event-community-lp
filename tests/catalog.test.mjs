@@ -3079,6 +3079,75 @@ test('signed member catalog reads only the live public Site projection, independ
     const web = await handleSite(new Request(press(closed, 'Webで一覧を見る').url), site);
     assert.equal(web.status, 200);
     assert.match(await web.text(), /学生クラウドハッカソン/);
+
+    // The same signed slash conditions reach the same canonical event IDs as Web.
+    await seed('facet-azure', '関西Azure勉強会（架空）', 18, {
+      category: 'meetup',
+      tags: ['azure'],
+      address_region: '大阪府',
+      support_deadline: null,
+      registration: 'unknown',
+      source_checked_at: day(-20),
+    });
+    await seed('facet-other', '関東インフラ勉強会（架空）', 19, {
+      category: 'meetup',
+      tags: ['cloud'],
+      address_region: '東京都',
+      location: '東京都',
+    });
+    await seed('facet-frontend', '関西フロントエンドLT（架空）', 20, {
+      category: 'meetup',
+      tags: ['frontend'],
+    });
+    const facetSlash = {
+      ...member,
+      data: {
+        name: 'events',
+        type: 1,
+        options: [
+          { name: 'category', type: 3, value: 'meetup' },
+          { name: 'region', type: 3, value: 'kansai' },
+          { name: 'topic', type: 3, value: 'infrastructure' },
+        ],
+      },
+    };
+    const combined = await interact(facetSlash);
+    assert.deepEqual(combined.ack, { type: 5, data: { flags: 64 } });
+    assert.match(asText(combined), /関西Azure勉強会/);
+    assert.match(asText(combined), /学生支援：期限・状況未確認/);
+    assert.match(asText(combined), /再確認推奨/);
+    assert.doesNotMatch(asText(combined), /関東インフラ勉強会|関西フロントエンドLT/);
+    const listResponse = await handleSite(new Request(combined.reads[0].href), site);
+    const data = await listResponse.json();
+    const ids = (outcome) =>
+      outcome.result.embeds[0].fields.map(
+        (f) => f.value.match(/\/events\/(event-[a-f0-9-]+)\//)?.[1],
+      );
+    assert.deepEqual(
+      ids(combined),
+      data.events.map((e) => e.slug),
+    );
+    const link = press(combined, 'Webで一覧を見る').url;
+    const html = await (await handleSite(new Request(link), site)).text();
+    assert.ok(data.events.every((e) => html.includes('/events/' + e.slug + '/')));
+    assert.doesNotMatch(html, /関東インフラ勉強会|関西フロントエンドLT/);
+    const confirmed = data.events.find((e) => e.name.includes('関西Azure'));
+    await c.action('unpublish', confirmed.slug, 1, context());
+    const after = await interact(facetSlash);
+    assert.ok(!ids(after).includes(confirmed.slug));
+    assert.doesNotMatch(
+      await (await handleSite(new Request(link), site)).text(),
+      /関西Azure勉強会/,
+    );
+    const conflict = await interact({
+      ...facetSlash,
+      data: {
+        ...facetSlash.data,
+        options: [...facetSlash.data.options, { name: 'format', type: 3, value: 'online' }],
+      },
+    });
+    assert.equal(conflict.ack.type, 4);
+    assert.equal(conflict.reads.length, 0);
   } finally {
     sqlite.close();
   }

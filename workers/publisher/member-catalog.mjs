@@ -330,6 +330,15 @@ function field(e, origin) {
           unknown: '期限・状況未確認',
         }[e.support_state] ?? '期限・状況未確認')
       : '';
+  const verifiedAt = e.verified_at ? Date.parse(e.verified_at) : null;
+  const checked = Number.isFinite(verifiedAt) ? '公式確認：' + jst.format(verifiedAt) : '';
+  const warning =
+    e.event_recheck_required === true || e.scholarship_recheck_required === true
+      ? '要再確認'
+      : e.stale === true
+        ? '確認日から時間が経過・再確認推奨'
+        : '';
+  const freshness = [checked, warning].filter(Boolean).join(' / ');
   return {
     name:
       date +
@@ -346,7 +355,8 @@ function field(e, origin) {
       general +
       ' / ' +
       registration +
-      (student ? '\n' + student : ''),
+      (student ? '\n' + student : '') +
+      (freshness ? '\n' + freshness : ''),
   };
 }
 export function catalogAction(i, env) {
