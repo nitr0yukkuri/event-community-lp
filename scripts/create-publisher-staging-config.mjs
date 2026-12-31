@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { siteConfigFromEnv } from '../shared/site/seo.mjs';
 
 const snowflake = /^\d{17,22}$/;
 function requireSnowflake(name, value) {
@@ -32,6 +33,12 @@ if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(data
 if (!['true', 'false'].includes(process.env.PUBLISHER_ENABLED)) {
   throw new Error('PUBLISHER_ENABLED must be true or false.');
 }
+const memberEnabled = process.env.MEMBER_CATALOG_ENABLED ?? 'false';
+if (!['true', 'false'].includes(memberEnabled)) throw new Error('Invalid MEMBER_CATALOG_ENABLED.');
+const site = siteConfigFromEnv(process.env).url ?? '';
+if (memberEnabled === 'true' && !site)
+  throw new Error('Set the public staging catalog HTTPS origin.');
+const roleFilters = process.env.MEMBER_CATALOG_ROLE_FILTERS || '{}';
 
 const config = `name = "event-community-publisher-staging"
 main = "index.mjs"
@@ -45,6 +52,9 @@ DISCORD_GUILD_ID = "${guildId}"
 PUBLISHER_CHANNEL_IDS = "${channelIds}"
 PUBLISHER_ROLE_IDS = "${roleIds}"
 PUBLISHER_ENABLED = "${process.env.PUBLISHER_ENABLED}"
+MEMBER_CATALOG_ENABLED = "${memberEnabled}"
+PUBLIC_SITE_URL = ${JSON.stringify(site)}
+MEMBER_CATALOG_ROLE_FILTERS = ${JSON.stringify(roleFilters)}
 SOURCE_FETCH_ENABLED = "false"
 SOURCE_CRON_ENABLED = "false"
 SCHOLARSHIP_CHECK_ENABLED = "false"
