@@ -85,16 +85,34 @@ test('category, support and period vary independently; role filters are optional
     ),
   );
   m = await show(click(button(m, '学生支援あり')));
-  m = await show(click(button(m, '過去も含める')));
+  m = await show(
+    click(
+      all(m).find((c) => c.placeholder === '開催期間を選択'),
+      'all',
+    ),
+  );
+  m = await show(
+    click(
+      all(m).find((c) => c.placeholder === '一般募集期限を選択'),
+      'passed',
+    ),
+  );
+  m = await show(click(button(m, '支援期限前')));
+  assert.equal(
+    new URL(button(m, 'Webで一覧を見る').url).searchParams.get('support'),
+    'deadline_future',
+  );
+  m = await show(click(button(m, '支援期限経過')));
   let p = new URL(button(m, 'Webで一覧を見る').url).searchParams;
   for (const [k, v] of Object.entries({
     when: 'all',
     category: 'conference',
     region: 'kansai',
-    support: 'yes',
+    support: 'deadline_passed',
+    deadline: 'passed',
   }))
     assert.equal(p.get(k), v);
-  m = await show(click(button(m, '絞り込みをリセット')));
+  m = await show(click(button(m, '絞り込みリセット')));
   p = new URL(button(m, 'Webで一覧を見る').url).searchParams;
   assert.deepEqual([...p], [['when', 'upcoming']]);
   for (const raw of [
@@ -114,7 +132,7 @@ test('member command schema is distinct; errors and event titles cannot spill ra
   const c = commands.find((c) => c.name === 'events');
   assert.deepEqual(
     c.options.map((o) => o.name),
-    ['category', 'support', 'when'],
+    ['category', 'support', 'when', 'deadline'],
   );
   assert.deepEqual(
     c.options[0].choices.map((v) => v.value),
@@ -142,7 +160,7 @@ test('member command schema is distinct; errors and event titles cannot spill ra
   }
   const m = await run(list([{ ...e(1), name: '@everyone [test](bad)\n*' }]));
   assert.match(m.embeds[0].fields[0].value, /@\u200beveryone/);
-  assert.doesNotMatch(m.embeds[0].fields[0].value, /\[test\]\(bad\)|\n/);
+  assert.doesNotMatch(m.embeds[0].fields[0].value.split('\n')[0], /\[test\]\(bad\)|\n/);
   assert.equal(new URL(button(m, 'Webで一覧を見る').url).searchParams.get('support'), 'yes');
   const missing = await catalogAction(slash(), {})(() => assert.fail('must not fetch'));
   assert.deepEqual(missing.components, []);

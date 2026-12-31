@@ -8,26 +8,56 @@ import { siteConfigFromEnv } from '../../shared/site/seo.mjs';
 // The smaller Discord page is a window into one public API page; it is never a DB query.
 export const SIZE = 5;
 const maxPage = (MAX_PAGE * PAGE_SIZE) / SIZE;
-const prefix = 'evlist1';
-const blank = () => ({ category: '', support: '', when: 'upcoming', tag: '', region: '', page: 1 });
+const prefix = 'evlist2';
+const blank = () => ({
+  category: '',
+  support: '',
+  when: 'upcoming',
+  tag: '',
+  region: '',
+  deadline: '',
+  page: 1,
+});
+const periods = {
+  upcoming: '開催予定・開催中',
+  completed: '開催終了',
+  past: '過去（中止・終了未確認含む）',
+  all: '過去を含むすべて',
+};
+const deadlines = {
+  '': '一般募集期限：指定なし',
+  future: '一般募集期限前',
+  passed: '一般募集期限経過',
+  unknown: '一般募集期限未確認',
+};
+const supports = {
+  '': '学生支援：指定なし',
+  yes: '学生支援あり',
+  deadline_future: '学生支援期限前',
+  deadline_passed: '学生支援期限経過（全期限確認済み）',
+};
 const roleAxes = ['category', 'support', 'tag', 'region'];
 function validFilter(key, value) {
   return (
+    typeof value === 'string' &&
     roleAxes.includes(key) &&
-    (key === 'support' ? value === 'yes' : searchProperties[key].enum.includes(value))
+    (key === 'support'
+      ? value !== '' && Object.hasOwn(supports, value)
+      : searchProperties[key].enum.includes(value))
   );
 }
 function validState(s) {
   return (
     roleAxes.every((k) => s[k] === '' || validFilter(k, s[k])) &&
-    ['all', 'upcoming'].includes(s.when) &&
+    Object.hasOwn(periods, s.when) &&
+    Object.hasOwn(deadlines, s.deadline) &&
     Number.isSafeInteger(s.page) &&
     s.page >= 1 &&
     s.page <= maxPage
   );
 }
 const labels = {
-  support: { yes: '学生支援あり' },
+  support: supports,
   category: categoryLabels,
   tag: TAGS,
   region: { kansai: '関西' },
@@ -47,13 +77,16 @@ function roleChoices(ids, raw) {
     if (result.size >= 25) break;
     if (!/^\d{17,22}$/.test(id) || !roles.has(id) || typeof spec !== 'string') continue;
     const pair = spec.split(':');
-    if (pair.length !== 2 || !validFilter(...pair)) continue;
+    if (pair.length !== 2 || !validFilter(...pair) || (pair[0] === 'support' && pair[1] !== 'yes'))
+      continue;
     result.set(spec, { label: labels[pair[0]][pair[1]], value: spec });
   }
   return [...result.values()];
 }
 function id(action, s) {
-  return [prefix, action, s.category, s.support, s.when, s.tag, s.region, s.page].join('|');
+  return [prefix, action, s.category, s.support, s.when, s.tag, s.region, s.deadline, s.page].join(
+    '|',
+  );
 }
 export function isMemberCatalog(i) {
   return (
@@ -77,30 +110,46 @@ function readState(i, choices) {
         s.category = o.value;
       else if (o.name === 'support' && o.type === 5 && typeof o.value === 'boolean')
         s.support = o.value ? 'yes' : '';
-      else if (o.name === 'when' && o.type === 3 && ['all', 'upcoming'].includes(o.value))
+      else if (
+        o.name === 'when' &&
+        o.type === 3 &&
+        typeof o.value === 'string' &&
+        Object.hasOwn(periods, o.value)
+      )
         s.when = o.value;
+      else if (
+        o.name === 'deadline' &&
+        o.type === 3 &&
+        typeof o.value === 'string' &&
+        o.value !== '' &&
+        Object.hasOwn(deadlines, o.value)
+      )
+        s.deadline = o.value;
       else throw Error('invalid option');
     }
     return s;
   }
   if (typeof d.custom_id !== 'string' || d.custom_id.length > 100) throw Error('invalid component');
   const parts = d.custom_id.split('|');
-  if (parts.length !== 8 || parts[0] !== prefix || !/^[1-9]\d{0,4}$/.test(parts[7]))
+  if (parts.length !== 9 || parts[0] !== prefix || !/^[1-9]\d{0,4}$/.test(parts[8]))
     throw Error('invalid component');
-  const [, action, category, support, when, tag, region, page] = parts;
-  const s = { category, support, when, tag, region, page: Number(page) };
+  const [, action, category, support, when, tag, region, deadline, page] = parts;
+  const s = { category, support, when, tag, region, deadline, page: Number(page) };
   if (!validState(s)) throw Error('invalid view');
-  if (d.component_type === 2 && ['prev', 'next', 'support', 'time', 'reset'].includes(action))
-    return s;
+  if (d.component_type === 2 && ['prev', 'next', 'support', 'reset'].includes(action)) return s;
   if (d.component_type !== 3 || !Array.isArray(d.values) || d.values.length !== 1)
     throw Error('invalid selection');
   const [value] = d.values;
+  if (typeof value !== 'string') throw Error('invalid selection');
   if (action === 'cat' && (value === 'all' || validFilter('category', value))) {
     return { ...s, category: value === 'all' ? '' : value, page: 1 };
   }
+  if (action === 'when' && Object.hasOwn(periods, value)) return { ...s, when: value, page: 1 };
+  if (action === 'deadline' && (value === 'all' || Object.hasOwn(deadlines, value)))
+    return { ...s, deadline: value === 'all' ? '' : value, page: 1 };
   if (action === 'role' && choices.some((o) => o.value === value)) {
     const [key, filter] = value.split(':');
-    return { ...blank(), when, [key]: filter };
+    return { ...s, page: 1, [key]: filter };
   }
   throw Error('invalid selection');
 }
@@ -117,7 +166,8 @@ const select = (placeholder, custom_id, options) =>
 const webLink = (url) => ({ type: 2, style: 5, label: 'Webで一覧を見る', url: url.href });
 function urls(origin, s) {
   const api = new URL('/api/events', origin);
-  for (const key of [...roleAxes, 'when']) if (s[key]) api.searchParams.set(key, s[key]);
+  for (const key of [...roleAxes, 'when', 'deadline'])
+    if (s[key]) api.searchParams.set(key, s[key]);
   const offset = (s.page - 1) * SIZE;
   const apiPage = 1 + Math.floor(offset / PAGE_SIZE);
   if (apiPage > 1) api.searchParams.set('page', String(apiPage));
@@ -137,6 +187,33 @@ function controls(s, web, choices, next) {
         ...Object.entries(categoryLabels).map(([value, label]) => ({ value, label })),
       ].map((o) => ({ ...o, default: o.value === (s.category || 'all') })),
     ),
+    select(
+      '開催期間を選択',
+      id('when', s),
+      Object.entries(periods).map(([value, label]) => ({
+        value,
+        label,
+        default: value === s.when,
+      })),
+    ),
+    select(
+      '一般募集期限を選択',
+      id('deadline', s),
+      Object.entries(deadlines).map(([value, label]) => ({
+        value: value || 'all',
+        label,
+        default: value === s.deadline,
+      })),
+    ),
+  ];
+  if (choices.length) rows.push(select('自分の興味ロールから選択', id('role', s), choices));
+  const supportNext = {
+    '': 'yes',
+    yes: 'deadline_future',
+    deadline_future: 'deadline_passed',
+    deadline_passed: '',
+  }[s.support];
+  rows.push(
     row(
       jump('prev', '前へ', { ...s, page: Math.max(1, s.page - 1) }, s.page === 1),
       jump(
@@ -145,20 +222,24 @@ function controls(s, web, choices, next) {
         { ...s, page: Math.min(maxPage, s.page + 1) },
         !next || s.page === maxPage,
       ),
-      jump('support', s.support ? '支援の絞り込みを解除' : '学生支援あり', {
-        ...s,
-        support: s.support ? '' : 'yes',
-        page: 1,
-      }),
-      jump('time', s.when === 'all' ? '開催予定のみ' : '過去も含める', {
-        ...s,
-        when: s.when === 'all' ? 'upcoming' : 'all',
-        page: 1,
-      }),
+      jump(
+        'support',
+        {
+          yes: '学生支援あり',
+          deadline_future: '支援期限前',
+          deadline_passed: '支援期限経過',
+          '': '支援絞り込み解除',
+        }[supportNext],
+        {
+          ...s,
+          support: supportNext,
+          page: 1,
+        },
+      ),
+      jump('reset', '絞り込みリセット', blank()),
+      webLink(web),
     ),
-  ];
-  if (choices.length) rows.push(select('自分の興味ロールから選ぶ', id('role', s), choices));
-  rows.push(row(jump('reset', '絞り込みをリセット', blank()), webLink(web)));
+  );
   return rows;
 }
 const jst = new Intl.DateTimeFormat('ja-JP', {
@@ -182,9 +263,33 @@ function field(e, origin) {
   )
     throw Error('invalid event');
   const date = jst.format(new Date(e.start_at));
-  const phase = ['postponed', 'cancelled', 'completed'].includes(e.event_phase)
-    ? ' · ' + statuses[e.event_phase]
-    : '';
+  const phase = Object.hasOwn(statuses, e.event_phase) ? ' · ' + statuses[e.event_phase] : '';
+  const at = e.deadline_at ? Date.parse(e.deadline_at) : null;
+  const fmt = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const general = Number.isFinite(at)
+    ? '一般募集期限：' + fmt.format(at) + (at <= Date.now() ? '（経過）' : '（期限前）')
+    : '一般募集期限未確認';
+  const registration =
+    { open: '募集あり（公式確認時点）', closed: '募集終了・受付対象外', unknown: '募集状況未確認' }[
+      e.registration_state
+    ] ?? '募集状況未確認';
+  const student =
+    e.support === 'yes'
+      ? '学生支援：' +
+        ({
+          deadline_future: '期限前（受付中とは限りません）',
+          closed: '終了・対象外',
+          unknown: '期限・状況未確認',
+        }[e.support_state] ?? '期限・状況未確認')
+      : '';
   return {
     name:
       date +
@@ -192,7 +297,16 @@ function field(e, origin) {
       categoryLabels[e.category] +
       (e.support === 'yes' ? ' · 学生支援あり' : '') +
       phase,
-    value: '[' + title(e.name) + '](<' + new URL(pathFor(e.slug), origin).href + '>)',
+    value:
+      '[' +
+      title(e.name) +
+      '](<' +
+      new URL(pathFor(e.slug), origin).href +
+      '>)\n' +
+      general +
+      ' / ' +
+      registration +
+      (student ? '\n' + student : ''),
   };
 }
 export function catalogAction(i, env) {
@@ -224,9 +338,10 @@ export function catalogAction(i, env) {
         return unavailable;
       const fields = result.events.slice(offset, offset + SIZE).map((e) => field(e, origin));
       const filters = [
-        s.when === 'all' ? '過去を含む' : '開催予定',
+        periods[s.when],
         s.category ? categoryLabels[s.category] : '全カテゴリ',
         ...['support', 'tag', 'region'].filter((k) => s[k]).map((k) => labels[k][s[k]]),
+        ...(s.deadline ? [deadlines[s.deadline]] : []),
       ];
       return {
         content: '',
@@ -235,6 +350,7 @@ export function catalogAction(i, env) {
             title: '共有イベント一覧',
             description:
               filters.join(' ／ ') +
+              '\n期限前・募集ありは現在の受付を保証しません。' +
               (fields.length
                 ? ''
                 : '\nこのページに該当するイベントはありません。絞り込みや期間を変えてみてください。'),

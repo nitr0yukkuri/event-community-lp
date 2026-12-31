@@ -2687,6 +2687,141 @@ test('signed member catalog reads only the live public Site projection, independ
       (await interact(member, env, { ...site, CATALOG_ENABLED: 'false' })).result.content,
       /取得できません/,
     );
+    const firstVisible = (await c.list()).find((event) => event.name === 'visible');
+    await c.action('unpublish', firstVisible.slug, 1, context());
+
+    // Drill the actual signed member interactions through the same Site API and in-memory D1 adapter.
+    const day = (delta) =>
+      new Date(Date.now() + delta * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const seed = async (key, name, delta, options = {}) => {
+      const url = 'https://events.example.net/demo-' + key;
+      const event = await c.add(
+        fixture({
+          name,
+          url,
+          start: day(delta),
+          end: day(delta + 0.25),
+          deadline: day(delta - 1),
+          source_checked_at: day(-0.01),
+          support_deadline: day(delta - 2),
+          tags: ['go'],
+          ...options,
+        }),
+        context(),
+      );
+      await approve(c, event.slug, 1, context());
+      sqlite
+        .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
+        .run(url, new Date().toISOString());
+    };
+    const noSupport = { support: 'no', support_url: null, support_deadline: null };
+    const program = (id, deadline) => ({
+      id,
+      name: '架空支援 ' + id,
+      url: 'https://events.example.net/support-' + id,
+      deadline,
+    });
+    await seed('go', '大阪Goカンファレンス（架空）', 6);
+    await seed('closed', '学生クラウドハッカソン（架空）', 7, {
+      category: 'hackathon',
+      tags: ['cloud'],
+      deadline: day(-1),
+      support_deadline: day(5),
+    });
+    await seed('ts', 'TypeScript勉強会（架空）', 9, {
+      category: 'meetup',
+      tags: ['typescript'],
+      ...noSupport,
+      deadline: null,
+      registration: 'unknown',
+    });
+    await seed('lt', 'GoバックエンドLT（架空）', 11, { category: 'meetup', ...noSupport });
+    await seed('web', '関西Webアーキ勉強会（架空）', 12, {
+      category: 'meetup',
+      tags: ['web'],
+      deadline: day(-1),
+      support_deadline: day(-2),
+    });
+    await seed('students', '学生Goカンファレンス（架空）', 14, {
+      scholarship_programs: [program('past', day(-1)), program('future', day(2))],
+    });
+    await seed('unknown', '支援期限一部未確認の会（架空）', 16, {
+      scholarship_programs: [program('past', day(-1)), program('unknown', null)],
+    });
+    await seed('ended', '開催終了アーキテクチャLT（架空）', -6, {
+      category: 'meetup',
+      ...noSupport,
+    });
+    await seed('unverified', '終了時刻未確認LT（架空）', -4, {
+      category: 'meetup',
+      end: null,
+      ...noSupport,
+    });
+    await seed('cancelled', '中止カンファレンス（架空）', 20, {
+      event_status: 'cancelled',
+      ...noSupport,
+    });
+
+    const components = (outcome) => outcome.result.components.flatMap((row) => row.components);
+    const choose = (outcome, placeholder) =>
+      components(outcome).find((item) => item.placeholder === placeholder);
+    const press = (outcome, label) => components(outcome).find((item) => item.label === label);
+    async function component(item, choice) {
+      assert.ok(item);
+      return interact({
+        ...member,
+        type: 3,
+        message: { flags: 64 },
+        data: {
+          component_type: item.type,
+          custom_id: item.custom_id,
+          ...(choice ? { values: [choice] } : {}),
+        },
+      });
+    }
+    const asText = (o) => o.result.embeds[0].fields.map((f) => f.name + ' ' + f.value).join('\n');
+    const demo = await interact(member);
+    assert.equal(demo.result.embeds[0].fields.length, 5);
+    assert.equal(demo.result.components.length, 5);
+    assert.match(asText(demo), /学生クラウドハッカソン.*\n一般募集期限：.*（経過）.*募集終了/);
+    assert.match(asText(demo), /TypeScript勉強会.*\n一般募集期限未確認 \/ 募集状況未確認/);
+    const next = await component(press(demo, '次へ'));
+    assert.equal(next.ack.type, 6);
+    assert.match(asText(next), /学生Goカンファレンス/);
+    assert.doesNotMatch(asText(next), /大阪Goカンファレンス/);
+
+    const conferences = await component(choose(demo, 'カテゴリを選ぶ'), 'conference');
+    assert.doesNotMatch(asText(conferences), /ハッカソン|TypeScript勉強会/);
+    const interest = await component(choose(conferences, '自分の興味ロールから選択'), 'tag:go');
+    const supported = await component(press(interest, '学生支援あり'));
+    const actionable = await component(press(supported, '支援期限前'));
+    assert.match(asText(actionable), /学生Goカンファレンス/);
+    assert.doesNotMatch(asText(actionable), /支援期限一部未確認/);
+    assert.equal(actionable.reads[0].searchParams.get('category'), 'conference');
+    assert.equal(actionable.reads[0].searchParams.get('tag'), 'go');
+    const supportPassed = await component(
+      press(await component(press(demo, '学生支援あり')), '支援期限前'),
+    );
+    const allPassed = await component(press(supportPassed, '支援期限経過'));
+    assert.match(asText(allPassed), /関西Webアーキ勉強会/);
+    assert.doesNotMatch(asText(allPassed), /支援期限一部未確認|学生Goカンファレンス/);
+
+    const closed = await component(choose(demo, '一般募集期限を選択'), 'passed');
+    assert.match(asText(closed), /学生クラウドハッカソン/);
+    assert.doesNotMatch(asText(closed), /開催終了アーキテクチャLT/);
+    const ended = await component(choose(demo, '開催期間を選択'), 'completed');
+    assert.match(asText(ended), /開催終了アーキテクチャLT/);
+    assert.doesNotMatch(asText(ended), /終了時刻未確認|中止カンファレンス|学生クラウドハッカソン/);
+    const past = await component(choose(demo, '開催期間を選択'), 'past');
+    assert.match(asText(past), /終了時刻未確認/);
+    assert.match(asText(past), /中止カンファレンス/);
+    const unknown = await component(choose(demo, '一般募集期限を選択'), 'unknown');
+    assert.match(asText(unknown), /TypeScript勉強会/);
+    assert.doesNotMatch(asText(unknown), /学生クラウドハッカソン/);
+
+    const web = await handleSite(new Request(press(closed, 'Webで一覧を見る').url), site);
+    assert.equal(web.status, 200);
+    assert.match(await web.text(), /学生クラウドハッカソン/);
   } finally {
     sqlite.close();
   }

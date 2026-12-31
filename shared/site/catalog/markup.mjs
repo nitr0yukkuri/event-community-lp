@@ -92,7 +92,9 @@ export function listNav(opts, params) {
 }
 export function filterForm(opts, params) {
   const hidden = [...params]
-    .filter(([k]) => !['q', 'when', 'travelSupport', 'lodgingSupport'].includes(k))
+    .filter(
+      ([k]) => !['q', 'when', 'deadline', 'support', 'travelSupport', 'lodgingSupport'].includes(k),
+    )
     .map(([k, v]) => '<input type="hidden" name="' + esc(k) + '" value="' + esc(v) + '">')
     .join('');
   return (
@@ -104,9 +106,47 @@ export function filterForm(opts, params) {
     (opts.when === 'upcoming' ? ' selected' : '') +
     '>開催予定</option><option value="past"' +
     (opts.when === 'past' ? ' selected' : '') +
-    '>過去</option><option value="all"' +
+    '>過去（中止・終了未確認を含む）</option><option value="completed"' +
+    (opts.when === 'completed' ? ' selected' : '') +
+    '>開催終了</option><option value="all"' +
     (opts.when === 'all' ? ' selected' : '') +
-    '>すべて</option></select><label class="support-option"><input type="checkbox" name="travelSupport" value="true"' +
+    '>すべて</option></select><label class="sr-only" for="deadline">一般募集期限</label><select id="deadline" name="deadline">' +
+    [
+      ['', '一般募集期限：指定なし'],
+      ['future', '一般募集期限前（受付中とは限りません）'],
+      ['passed', '一般募集期限経過'],
+      ['unknown', '一般募集期限未確認'],
+    ]
+      .map(
+        ([v, label]) =>
+          '<option value="' +
+          v +
+          '"' +
+          ((opts.deadline ?? '') === v ? ' selected' : '') +
+          '>' +
+          label +
+          '</option>',
+      )
+      .join('') +
+    '</select><label class="sr-only" for="support-filter">学生支援</label><select id="support-filter" name="support">' +
+    [
+      ['', '学生支援：指定なし'],
+      ['yes', '学生支援あり'],
+      ['deadline_future', '学生支援期限前（受付中とは限りません）'],
+      ['deadline_passed', '学生支援期限経過（全て確認済み）'],
+    ]
+      .map(
+        ([v, label]) =>
+          '<option value="' +
+          v +
+          '"' +
+          ((opts.support === true ? 'yes' : opts.support || '') === v ? ' selected' : '') +
+          '>' +
+          label +
+          '</option>',
+      )
+      .join('') +
+    '</select><label class="support-option"><input type="checkbox" name="travelSupport" value="true"' +
     (opts.travelSupport ? ' checked' : '') +
     '>交通費支援あり（学生向け）</label><label class="support-option"><input type="checkbox" name="lodgingSupport" value="true"' +
     (opts.lodgingSupport ? ' checked' : '') +
@@ -116,6 +156,7 @@ export function filterForm(opts, params) {
 export const queryNames = {
   category: '種類',
   support: '学生支援',
+  deadline: '一般募集期限',
   when: '開催期間',
   region: '地域',
   format: '開催形式',
@@ -147,6 +188,11 @@ export function queryValue(key, val) {
     free: '無料',
     paid: '有料',
     deadline_future: '応募期限前（受付中とは限りません）',
+    deadline_passed: '全応募期限経過（確認済み）',
+    future: '期限前（受付中とは限りません）',
+    passed: '期限経過',
+    unknown: '期限未確認',
+    completed: '開催終了',
     upcoming: '開催予定',
     past: '過去',
     all: 'すべて',
