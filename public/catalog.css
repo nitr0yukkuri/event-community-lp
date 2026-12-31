@@ -13,7 +13,7 @@
   color: var(--ink);
   background: var(--paper);
   line-height: 1.75;
-  scroll-behavior: smooth;
+
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
