@@ -8,6 +8,7 @@ import { getPlatformProxy } from 'wrangler';
 import { catalog } from '../shared/catalog/repository.mjs';
 import { evidenceKeys } from '../shared/catalog/review.mjs';
 import { handleWeb } from '../workers/web/index.mjs';
+import { createLocalSiteBridge } from './local-site-api-bridge.mjs';
 
 const rows = Number(process.env.PERF_ROWS || 100);
 assert.ok(Number.isInteger(rows) && rows >= 40 && rows <= 1000);
@@ -110,40 +111,7 @@ const workerEnv = {
       }),
   },
 };
-const internalOrigin = new URL(workerEnv.PUBLIC_SITE_URL).origin;
-server = createServer(async (incoming, outgoing) => {
-  try {
-    const requestUrl = new URL(incoming.url || '/', internalOrigin);
-    const request = new Request(requestUrl, {
-      method: 'GET',
-      headers: { accept: String(incoming.headers.accept || '*/*') },
-    });
-    const requestMetricsEnabled =
-      workerEnv.PERF_METRICS === 'true' &&
-      String(incoming.headers['x-perf-metrics'] || '').toLowerCase() === 'true';
-    const requestEnv = requestMetricsEnabled ? workerEnv : { ...workerEnv, PERF_METRICS: '' };
-    let perfRecord;
-    const response = await handleWeb(request, requestEnv, (line) => {
-      if (!requestMetricsEnabled) return;
-      try {
-        perfRecord = JSON.parse(line);
-      } catch {}
-    });
-    if (perfRecord) {
-      outgoing.setHeader('X-Perf-Worker-Duration-Ms', String(perfRecord.duration_ms));
-      outgoing.setHeader('X-Perf-Db-Duration-Ms', String(perfRecord.db_duration_ms));
-      outgoing.setHeader('X-Perf-Db-Calls', String(perfRecord.db_calls));
-      outgoing.setHeader('X-Perf-Db-Rows-Read', String(perfRecord.db_rows_read));
-      outgoing.setHeader('X-Perf-Db-Metadata-Complete', String(perfRecord.db_metadata_complete));
-    }
-    outgoing.statusCode = response.status;
-    for (const [name, value] of response.headers) outgoing.setHeader(name, value);
-    outgoing.end(Buffer.from(await response.arrayBuffer()));
-  } catch {
-    outgoing.statusCode = 500;
-    outgoing.end('Local synthetic API error');
-  }
-});
+server = createServer(createLocalSiteBridge({ workerEnv, handleWeb }));
 server.listen(8788, '127.0.0.1', async () => {
   await writeFile(readyFile, JSON.stringify({ eventSlug: sampleSlug, rows }), 'utf8');
   console.log('local_site_api_ready rows=' + rows);
