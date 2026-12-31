@@ -66,6 +66,44 @@ try {
   const policy = JSON.stringify([
     { origin: 'https://events.example.net', pathPrefix: '/conference' },
   ]);
+  // Real workerd/D1 verifies the atomic host admission SQL, independently
+  // of the in-memory SQLite regression tests. All URLs are synthetic.
+  let leaseClock = Date.now();
+  const leaseUrl = 'https://leases.example.net/conference';
+  const leaseOrigin = new URL(leaseUrl).origin;
+  const leaseService = discovery(db, {
+    enabled: true,
+    policy: JSON.stringify([{ origin: leaseOrigin, pathPrefix: '/conference' }]),
+    clock: () => leaseClock,
+  });
+  const leaseCandidate = await leaseService.enqueue(leaseUrl);
+  const expiredJob = await leaseService.claim();
+  leaseClock += 120001;
+  const liveJob = await leaseService.claim();
+  assert.equal(liveJob.id, expiredJob.id);
+  assert.notEqual(liveJob.lease_id, expiredJob.lease_id);
+  assert.equal(await leaseService.reserveHost(expiredJob), false);
+  assert.equal(
+    await db
+      .prepare('SELECT requests FROM discovery_host_limits WHERE origin=?')
+      .bind(leaseOrigin)
+      .first(),
+    null,
+  );
+  assert.equal(await leaseService.reserveHost(liveJob), true);
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT requests FROM discovery_host_limits WHERE origin=?')
+        .bind(leaseOrigin)
+        .first()
+    ).requests,
+    1,
+  );
+  assert.equal(await leaseService.fail(liveJob, 'not_found'), true);
+  await db.prepare('DELETE FROM discovery_candidates WHERE id=?').bind(leaseCandidate.id).run();
+  await db.prepare('DELETE FROM discovery_host_limits WHERE origin=?').bind(leaseOrigin).run();
+  console.log('Local D1 expired discovery claim cannot reserve host quota.');
   const service = discovery(db, { enabled: true, policy });
   const url = 'https://events.example.net/conference';
   // Exercise the actual authenticated receiver against local D1. The request is
