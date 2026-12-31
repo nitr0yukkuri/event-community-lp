@@ -2448,6 +2448,7 @@ test('opt-in role hints merge with independently fetched classification only in 
     const env = {
       EVENTS_DB: db,
       SHARE_ENABLED: 'true',
+      ACK_OPERATOR_ONLY_SHARING: 'true',
       SHARE_ORIGIN: 'https://share.example.net',
       SHARE_GUILD_ID: '123456789012345678',
       SHARE_CHANNEL_IDS: '123456789012345679',
@@ -2475,6 +2476,7 @@ test('opt-in role hints merge with independently fetched classification only in 
         }),
         settings,
       );
+    assert.equal((await post({}, { ...env, ACK_OPERATOR_ONLY_SHARING: 'false' })).status, 404);
     assert.equal((await post({}, { ...env, SHARE_ROLE_HINTS_ENABLED: 'false' })).status, 403);
     assert.equal((await post({}, { ...env, ACK_COMMUNITY_ROLE_HINTS: 'false' })).status, 403);
     assert.equal((await post({ hints: ['role:123456789012345678'] })).status, 422);
@@ -2600,6 +2602,7 @@ test('Connpass shared URL hints use scheduled API review, not generic fetch or u
     const env = {
       EVENTS_DB: db,
       SHARE_ENABLED: 'true',
+      ACK_OPERATOR_ONLY_SHARING: 'true',
       SHARE_ORIGIN: 'https://share.example.net',
       SHARE_GUILD_ID: '123456789012345678',
       SHARE_CHANNEL_IDS: '123456789012345679',
@@ -2697,6 +2700,7 @@ test('Discord ingress accepts only opt-in guild/channel and official source, ded
     const env = {
       EVENTS_DB: db,
       SHARE_ENABLED: 'true',
+      ACK_OPERATOR_ONLY_SHARING: 'true',
       SHARE_ORIGIN: 'https://share.example.net',
       SHARE_GUILD_ID: '123456789012345678',
       SHARE_CHANNEL_IDS: '123456789012345679',
@@ -2746,6 +2750,7 @@ test('shared URL retries recover failed or expired discovery without resetting r
     const env = {
       EVENTS_DB: db,
       SHARE_ENABLED: 'true',
+      ACK_OPERATOR_ONLY_SHARING: 'true',
       SHARE_ORIGIN: 'https://share.example.net',
       SHARE_GUILD_ID: '123456789012345678',
       SHARE_CHANNEL_IDS: '123456789012345679',

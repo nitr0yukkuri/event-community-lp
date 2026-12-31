@@ -5,7 +5,7 @@
 ## 構成と公開境界
 
 1. 別リポジトリの event-link-guard には Discord の投稿を確認し、明示された公開 URL を送る連携案がある。Bot の採用・設定・権限・許諾は別途確認が必要。このリポジトリの main に受信側があることは、Bot が稼働中であることを意味しない。
-2. `workers/community-ingress/` は既定で無効。専用 HTTPS origin と `/share`、専用 bearer token、guild と許可 channel、rate limit、投稿された URL の `SOURCE_RULES` を検査する。許可済み送信の本文は従来 `guild_id`, `channel_id`, `url` のみ。別途許諾・明示有効化された場合は任意の `hints`（固定19種類の粗い分類候補）を追加できる。投稿本文・投稿者名・メッセージ ID は受信・保存しない。受信した guild/channel ID は照合に使い、カタログ DB に記録しない。
+2. `workers/community-ingress/` は既定で無効。専用 HTTPS origin と `/share`、専用 bearer token、guild と許可 channel、rate limit、投稿された URL の `SOURCE_RULES` を検査する。運営者明示allowlistを送信側で検証したことを確認する `ACK_OPERATOR_ONLY_SHARING` も初期無効。通常利用者の投稿は対象外。許可済み送信の本文は従来 `guild_id`, `channel_id`, `url` のみ。別途許諾・明示有効化された場合は任意の `hints`（固定19種類の粗い分類候補）を追加できる。投稿本文・投稿者名・メッセージ ID は受信・保存しない。受信した guild/channel ID は照合に使い、カタログ DB に記録しない。
 3. Connpass以外は正規化された URL を候補として D1 に登録し、共有記録として `community_shared_urls` に URL と初回日時を保持する。再送は重複登録しない。受付と公開承認は別で、許可対象は個別イベントを識別できる公式 URL に限る。Connpassの個別URLは共有記録を元に既存APIポーラーが候補を作る（汎用取得待ちとの二重登録を避ける）。
 4. `workers/discovery/` の cron は既定で無効。許可された公式 origin と path からのみ、リダイレクトをたどらずサイズ・時間を制限して取得する。現行の汎用抽出は JSON-LD 中の Event を候補にし、ルール分類は提案として扱う。Discordロールヒントが存在する場合も、独立した公式Web分類と非公開レビュー表示で比較するだけで、自動確定しない。公式の参加条件・費用・学生支援など、不明な事項は推測しない。
 5. 専用 Editor Worker とローカル CLI/UI で候補を確認し、選択した項目を `promote` すると未公開の REVIEW 版が作られる。編集者が項目別の公式出典と確認日時を入力し、同一 actor・版の確認後に別操作で承認する。承認・公開停止の操作は自動ではない。

@@ -5,6 +5,8 @@ workers_dev = false
 preview_urls = false
 [vars]
 SHARE_ENABLED = "false"
+# Confirm the trusted bridge enforces a configured operator allowlist.
+ACK_OPERATOR_ONLY_SHARING = "false"
 SHARE_ROLE_HINTS_ENABLED = "false"
 ACK_COMMUNITY_ROLE_HINTS = "false"
 SHARE_ORIGIN = ""

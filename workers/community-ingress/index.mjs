@@ -48,6 +48,7 @@ export async function handleCommunityShare(request, env) {
   const url = new URL(request.url);
   if (
     env.SHARE_ENABLED !== 'true' ||
+    env.ACK_OPERATOR_ONLY_SHARING !== 'true' ||
     !env.EVENTS_DB ||
     origin.protocol !== 'https:' ||
     origin.origin !== env.SHARE_ORIGIN ||

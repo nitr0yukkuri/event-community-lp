@@ -11,6 +11,7 @@ const body = {
 };
 const env = () => ({
   SHARE_ENABLED: 'true',
+  ACK_OPERATOR_ONLY_SHARING: 'true',
   SHARE_ORIGIN: origin,
   SHARE_GUILD_ID: body.guild_id,
   SHARE_CHANNEL_IDS: body.channel_id,
