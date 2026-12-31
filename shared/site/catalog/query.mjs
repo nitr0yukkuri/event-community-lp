@@ -1,3 +1,4 @@
+import { REGION_GROUPS, TOPIC_TAGS } from '../../catalog/facets.mjs';
 import { baseQuery, CATEGORIES, MAX_PAGE, PAGE_SIZE, canonicalPath } from './constants.mjs';
 import { TAGS, AUDIENCES } from '../../catalog/taxonomy.mjs';
 import { assertGeography, PREFECTURES } from '../../catalog/domain.mjs';
@@ -17,6 +18,7 @@ export function listOptions(url, fixed = {}) {
     'region',
     'format',
     'tag',
+    'topic',
     'audience',
     'fee',
     'networking',
@@ -56,15 +58,17 @@ export function listOptions(url, fixed = {}) {
   const region = fixed.region ?? p.get('region'),
     format = fixed.format ?? p.get('format'),
     tag = p.get('tag'),
+    topic = p.get('topic'),
     audience = p.get('audience'),
     fee = p.get('fee'),
     networking = p.get('networking'),
     q = p.get('q'),
     sort = p.get('sort') ?? 'date';
   if (
-    (region !== null && region !== 'kansai') ||
+    (region !== null && region !== 'overseas' && !Object.hasOwn(REGION_GROUPS, region)) ||
     (format !== null && !['online', 'offline', 'hybrid'].includes(format)) ||
     (tag !== null && !Object.hasOwn(TAGS, tag)) ||
+    (topic !== null && !Object.hasOwn(TOPIC_TAGS, topic)) ||
     (audience !== null && !Object.hasOwn(AUDIENCES, audience)) ||
     (fee !== null && !['free', 'paid'].includes(fee)) ||
     (networking !== null && networking !== 'yes') ||
@@ -75,7 +79,7 @@ export function listOptions(url, fixed = {}) {
   const country = p.get('country'),
     prefecture = p.get('prefecture');
   try {
-    assertGeography({ region, prefecture, format });
+    assertGeography({ region, prefecture, format, country });
   } catch {
     return null;
   }
@@ -103,6 +107,7 @@ export function listOptions(url, fixed = {}) {
     region,
     format,
     tag,
+    topic,
     audience,
     fee,
     networking,

@@ -1,3 +1,4 @@
+import { FACET_LABELS } from '../../catalog/facets.mjs';
 import { categoryLabels } from '../../catalog/domain.mjs';
 import { formats, statuses, registration, pathFor, SITE, value, localTime } from './constants.mjs';
 import { escapeHtml as esc } from '../html.mjs';
@@ -93,15 +94,52 @@ export function listNav(opts, params) {
 export function filterForm(opts, params) {
   const hidden = [...params]
     .filter(
-      ([k]) => !['q', 'when', 'deadline', 'support', 'travelSupport', 'lodgingSupport'].includes(k),
+      ([k]) =>
+        ![
+          'q',
+          'when',
+          'deadline',
+          'support',
+          'travelSupport',
+          'lodgingSupport',
+          'region',
+          'topic',
+          'format',
+        ].includes(k),
     )
     .map(([k, v]) => '<input type="hidden" name="' + esc(k) + '" value="' + esc(v) + '">')
     .join('');
+  const selectFacet = (key, name, labels) =>
+    '<label class="sr-only" for="' +
+    key +
+    '">' +
+    name +
+    '</label><select id="' +
+    key +
+    '" name="' +
+    key +
+    '">' +
+    [['', name + '：指定なし'], ...Object.entries(labels)]
+      .map(
+        ([v, label]) =>
+          '<option value="' +
+          esc(v) +
+          '"' +
+          ((opts[key] ?? '') === v ? ' selected' : '') +
+          '>' +
+          esc(label) +
+          '</option>',
+      )
+      .join('') +
+    '</select>';
   return (
     '<form class="search-form" action="/events/" method="get"><label class="sr-only" for="query">イベント検索</label><input id="query" name="q" maxlength="80" value="' +
     esc(opts.q ?? '') +
     '" placeholder="イベント名・主催者で検索">' +
     hidden +
+    selectFacet('region', '開催地域', FACET_LABELS.region) +
+    selectFacet('topic', '技術領域', FACET_LABELS.topic) +
+    selectFacet('format', '開催形式', formats) +
     '<label class="sr-only" for="when">開催期間</label><select id="when" name="when"><option value="upcoming"' +
     (opts.when === 'upcoming' ? ' selected' : '') +
     '>開催予定</option><option value="past"' +
@@ -161,6 +199,7 @@ export const queryNames = {
   region: '地域',
   format: '開催形式',
   tag: '技術分野',
+  topic: '技術領域',
   audience: '参加対象',
   fee: '参加費',
   networking: '懇親会',
@@ -175,6 +214,7 @@ export const queryNames = {
   endDate: '開催日（この日より前）',
 };
 export function queryValue(key, val) {
+  if (key === 'region' || key === 'topic') return FACET_LABELS[key][val] ?? val;
   if (key === 'vocationalEligible' && val === 'true') return '支援対象';
   const labels = {
     ...categoryLabels,

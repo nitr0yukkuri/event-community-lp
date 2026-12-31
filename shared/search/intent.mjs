@@ -1,5 +1,5 @@
 import { validateSearch, PREFECTURES } from './contract.mjs';
-export const INTENT_VERSION = 6;
+export const INTENT_VERSION = 7;
 const tagRules = [
   ['go', /Go言語|Golang|\bGo\b/giu],
   ['typescript', /TypeScript|\bTS\b/giu],
@@ -104,6 +104,21 @@ export function interpret(raw, now = Date.now()) {
         '否定・OR・限定条件・登壇募集・金額・複雑な期間などは公式情報で個別に確認してください。条件を緩和して検索しません。',
       ],
     };
+  // Natural-language/MCP remain domestic-only. Never let a leftover judge
+  // discard an explicit non-domestic or unsupported partial region.
+  const regionCheck = s
+    .replace(/北陸[・]甲信越|北陸甲信越|中国[・]四国|中国四国/gu, '')
+    .replace(/東海[・]名古屋/gu, '');
+  if (/海外|国外|外国|中国(?:地方)?|四国|北陸|甲信越|名古屋/u.test(regionCheck)) {
+    return {
+      version: INTENT_VERSION,
+      status: 'clarify',
+      args: {},
+      reasons: [
+        '国内の対応する地域または都道府県を明示してください。海外は通常検索の開催地域から絞り込めます。',
+      ],
+    };
+  }
   if (
     /(?:今日|明日|今週|来週|今月|来月|週末)/u.test(s) &&
     /(?:締切|期限|応募|申込|申し込|募集)/u.test(s)
@@ -154,6 +169,13 @@ export function interpret(raw, now = Date.now()) {
   take('category', 'meetup', /勉強会|LT会/gu);
   for (const [p, short] of prefectures) take('prefecture', p, new RegExp(p + '|' + short, 'gu'));
   take('region', 'kansai', /関西/gu);
+  take('region', 'kanto', /関東/gu);
+  take('region', 'tokai', /東海(?:[・]名古屋)?/gu);
+  take('region', 'kyushu', /九州/gu);
+  take('region', 'tohoku', /東北/gu);
+  take('region', 'hokuriku_koshinetsu', /北陸[・]甲信越|北陸甲信越/gu);
+  take('region', 'chugoku_shikoku', /中国[・]四国|中国四国/gu);
+  take('topic', 'infrastructure', /インフラ(?:[・]クラウド)?/gu);
   take('format', 'hybrid', /ハイブリッド/gu);
   take('format', 'online', /オンライン/gu);
   take('format', 'offline', /オフライン|現地開催/gu);

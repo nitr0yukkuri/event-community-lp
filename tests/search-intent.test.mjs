@@ -148,3 +148,16 @@ test('networking, event fee, and student support preserve independent safety bou
   ])
     assert.equal(interpret(q).status, 'clarify', q);
 });
+
+test('natural search supports confirmed region groups and infrastructure topics; overseas remains explicit-only', () => {
+  const r = interpret('関西でインフラの勉強会');
+  assert.equal(r.status, 'ready');
+  assert.deepEqual(r.args, { category: 'meetup', region: 'kansai', topic: 'infrastructure' });
+  assert.match(intentQuery(r.args), /country=JP/);
+  assert.equal(interpret('関東のセキュリティ勉強会').status, 'ready');
+  assert.equal(interpret('北陸・甲信越の勉強会').args.region, 'hokuriku_koshinetsu');
+  assert.equal(interpret('海外のインフラ勉強会').status, 'clarify');
+  assert.equal(interpret('四国のGo勉強会').status, 'clarify');
+  assert.equal(interpret('関東の大阪でGo勉強会').status, 'clarify');
+  assert.equal(interpret('オンラインの関西インフラ勉強会').status, 'clarify');
+});

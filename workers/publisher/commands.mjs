@@ -1,3 +1,4 @@
+import { FACET_LABELS } from '../../shared/catalog/facets.mjs';
 import { categoryLabels } from '../../shared/catalog/domain.mjs';
 const text = (name, description, required = false, max_length = 150) => ({
   type: 3,
@@ -119,6 +120,21 @@ export const commands = [
         ['期限前', 'future'],
         ['期限経過', 'passed'],
         ['期限未確認', 'unknown'],
+      ]),
+      choice(
+        'region',
+        '確認済みの開催地域（現地またはハイブリッド）',
+        Object.entries(FACET_LABELS.region).map(([v, label]) => [label, v]),
+      ),
+      choice(
+        'topic',
+        '確認済みの技術領域',
+        Object.entries(FACET_LABELS.topic).map(([v, label]) => [label, v]),
+      ),
+      choice('format', '開催形式（オンラインとハイブリッドは別）', [
+        ['オンライン', 'online'],
+        ['現地開催', 'offline'],
+        ['ハイブリッド', 'hybrid'],
       ]),
     ],
   },

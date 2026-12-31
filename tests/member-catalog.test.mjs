@@ -132,7 +132,7 @@ test('member command schema is distinct; errors and event titles cannot spill ra
   const c = commands.find((c) => c.name === 'events');
   assert.deepEqual(
     c.options.map((o) => o.name),
-    ['category', 'support', 'when', 'deadline'],
+    ['category', 'support', 'when', 'deadline', 'region', 'topic', 'format'],
   );
   assert.deepEqual(
     c.options[0].choices.map((v) => v.value),
@@ -164,4 +164,71 @@ test('member command schema is distinct; errors and event titles cannot spill ra
   assert.equal(new URL(button(m, 'Webで一覧を見る').url).searchParams.get('support'), 'yes');
   const missing = await catalogAction(slash(), {})(() => assert.fail('must not fetch'));
   assert.deepEqual(missing.components, []);
+});
+
+test('the 19 community role presets and combined slash facets keep compact independent state', async () => {
+  const { ROLE_HINTS } = await import('../shared/catalog/facets.mjs');
+  assert.equal(ROLE_HINTS.length, 19);
+  const roles = ROLE_HINTS.map((_, i) => String(900000000000000000n + BigInt(i)));
+  const cfg = {
+    ...env,
+    MEMBER_CATALOG_ROLE_FILTERS: JSON.stringify(
+      Object.fromEntries(roles.map((r, i) => [r, ROLE_HINTS[i]])),
+    ),
+  };
+  const interaction = slash([
+    { name: 'category', type: 3, value: 'conference' },
+    { name: 'region', type: 3, value: 'hokuriku_koshinetsu' },
+    { name: 'topic', type: 3, value: 'infrastructure' },
+    { name: 'format', type: 3, value: 'hybrid' },
+    { name: 'support', type: 5, value: true },
+    { name: 'when', type: 3, value: 'completed' },
+    { name: 'deadline', type: 3, value: 'unknown' },
+  ]);
+  interaction.member.roles = roles;
+  const m = await catalogAction(interaction, cfg)(list([]));
+  assert.equal(m.components.length, 5);
+  assert.ok(
+    m.components
+      .flatMap((r) => r.components)
+      .every((c) => !c.custom_id || c.custom_id.length <= 100),
+  );
+  const link = new URL(button(m, 'Webで一覧を見る').url);
+  for (const [k, v] of Object.entries({
+    region: 'hokuriku_koshinetsu',
+    topic: 'infrastructure',
+    format: 'hybrid',
+    category: 'conference',
+    support: 'yes',
+    when: 'completed',
+    deadline: 'unknown',
+  }))
+    assert.equal(link.searchParams.get(k), v);
+  const choices = all(m).find((c) => c.placeholder?.includes('ロール'));
+  assert.deepEqual(
+    choices.options.map((o) => o.value),
+    ROLE_HINTS,
+  );
+  const selected = click(choices, 'topic:security');
+  selected.member.roles = roles;
+  const follow = await catalogAction(selected, cfg)(list([]));
+  const nextLink = new URL(button(follow, 'Webで一覧を見る').url);
+  assert.equal(nextLink.searchParams.get('topic'), 'security');
+  assert.equal(nextLink.searchParams.get('region'), 'hokuriku_koshinetsu');
+  assert.equal(nextLink.searchParams.get('format'), 'hybrid');
+  assert.throws(() =>
+    catalogAction(
+      slash([
+        { name: 'region', type: 3, value: 'kansai' },
+        { name: 'format', type: 3, value: 'online' },
+      ]),
+      cfg,
+    ),
+  );
+  assert.throws(() =>
+    catalogAction(
+      click({ ...button(m, '次へ'), custom_id: 'evlist3|next|zz|0|0|0|0|0|0|0|1' }),
+      cfg,
+    ),
+  );
 });

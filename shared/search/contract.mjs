@@ -1,3 +1,4 @@
+import { REGION_GROUPS, TOPIC_TAGS } from '../catalog/facets.mjs';
 import { TAGS, AUDIENCES } from '../catalog/taxonomy.mjs';
 import { InputError, PREFECTURES, assertGeography } from '../catalog/domain.mjs';
 export { PREFECTURES, assertGeography } from '../catalog/domain.mjs';
@@ -6,7 +7,14 @@ const yes = (description) => ({ type: 'boolean', const: true, description });
 const date = (description) => ({ type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description });
 export const searchProperties = {
   category: en(['conference', 'hackathon', 'meetup', 'other'], 'Event type'),
-  region: en(['kansai'], 'Kansai only'),
+  region: en(
+    Object.keys(REGION_GROUPS),
+    'Confirmed Japanese physical venue region (see prefecture groups)',
+  ),
+  topic: en(
+    Object.keys(TOPIC_TAGS),
+    'Confirmed technology topic; infrastructure unions cloud, SRE and network-related tags',
+  ),
   prefecture: en(PREFECTURES, 'Exact prefecture'),
   format: en(['online', 'offline', 'hybrid'], 'Exact format; online does not include hybrid'),
   tag: en(Object.keys(TAGS), 'One confirmed technology tag'),

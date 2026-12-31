@@ -1,3 +1,4 @@
+import { naturalSearchEntry } from './catalog/natural-search.mjs';
 import { siteConfigForRequest } from './runtime-config.mjs';
 import { errorPage, html } from './catalog/http.mjs';
 import { listOptions, queryFor, pageLink } from './catalog/query.mjs';
@@ -82,10 +83,9 @@ export async function listPage(request, env, fixed = {}) {
       '<h1>' +
       title +
       '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p>' +
+      naturalSearchEntry(env) +
+      '<h2>条件で絞り込む</h2>' +
       filterForm(opts, params) +
-      (env.NATURAL_SEARCH_ENABLED === 'true'
-        ? '<p><a href="/events/ai/">文章で条件を入力する（試験）</a></p>'
-        : '') +
       activeFilters(params) +
       listNav(opts, params) +
       (query.size === 0 ? editorialSection(path) : '') +
