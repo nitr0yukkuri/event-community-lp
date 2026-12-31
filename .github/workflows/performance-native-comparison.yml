@@ -1,0 +1,47 @@
+name: Performance native comparison (local diagnostic)
+on:
+  pull_request:
+    paths:
+      - 'perf/local-site-api-fixture.mjs'
+      - 'perf/local-site-api-server.mjs'
+      - 'perf/local-site-api-bridge.mjs'
+      - 'perf/local-site-api-bridge.test.mjs'
+      - 'perf/site-fixture-bindings.mjs'
+      - 'perf/site-api-routes.mjs'
+      - 'perf/local-native-site-*.mjs'
+      - 'perf/native-site-comparison*.mjs'
+      - '.github/workflows/performance-native-comparison.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-comparison:
+    # Separate diagnostic; existing Performance baseline thresholds are unchanged.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test perf/native-site-comparison.test.mjs perf/local-site-api-bridge.test.mjs
+      - name: Same local synthetic fixture, bridge versus native workerd
+        run: node perf/native-site-comparison.mjs
+        env:
+          CI: 'true'
+          WRANGLER_SEND_METRICS: 'false'
+          PERF_NATIVE_REPORT: ${{ runner.temp }}/native-site-comparison.json
+      - name: Comparison report
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/native-site-comparison.md"; then
+            cat "$RUNNER_TEMP/native-site-comparison.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-site-comparison-local
+          path: |
+            ${{ runner.temp }}/native-site-comparison.json
+            ${{ runner.temp }}/native-site-comparison.md

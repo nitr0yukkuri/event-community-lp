@@ -120,3 +120,20 @@ unset K6_PROMETHEUS_RW_PASSWORD
 診断プロファイルではローカルPrometheusへHTTP/Worker/D1/bridge/body/bytesのp50/p95/p99を保存し、Grafanaで比較する。capacity profileの既存p95/p99出力は変更しない。bodyサイズは転送時の圧縮やHTTPヘッダーを含まない。bridge/body/bytesの3値がすべて妥当なレスポンスだけを共通の観測母数にし、各route/scenarioで観測件数と欠損件数（timeout等を含む）を記録する。HTTP p95・エラー率は全リクエストを含むため、bridge p95との母数が異なる。欠損率が高ければtailの原因を断定しない。Grafanaの観測・欠損件数は試験IDの累積値で、全試験時間を表示範囲に選んで確認する。CIは500 VU summary JSONにp99/countを残し、その診断のroute/scenario別HTTP総数・bridge観測数・欠損数をPrometheusから3つのJSON artifactに保存する。HTTP総数と観測+欠損の合計が不一致なら、その差も未観測として扱う（途中中断等）。欠損を成功扱いにしない。Node bridge計測が小さくHTTP時間が大きい場合は、待ち行列や負荷生成runnerなど追加調査が必要であり、差分を即CPU・D1・ネットワークの原因と断定しない。20/40 VUの必須ゲートと500 VUの診断扱いは従来通りであり、本番stagingへの負荷・Grafana Cloudへの自動送信は行わない。
 
 比較は同じNode/k6バージョン・CPU割当・合成100件・同じリクエスト順序/待機時間で、未変更mainと変更版を交互に実行し、複数回のp95/p99と失敗率を比較する。異なるGitHub runnerの単発結果や500 VUの計測有無を混在させず、runner差とコードの回帰を区別する。単体テストは追加Node bridge時計・追加bridgeヘッダーの無効性を保証するが、実測レイテンシの同一性は保証しない。
+
+## ネイティブ Site Worker のローカル比較（独立した診断）
+
+Node の `getPlatformProxy` 経由のローカル試験は、Site Worker 内での実行と異なり、ローカル D1 とのプロキシ通信・Node 側待ち時間を含む。どちらが遅いかを切り分けるため、`Performance native comparison (local diagnostic)` を追加する。既存 `Performance baseline (local)` の Node bridge・20/40 VU 必須ゲート・500 VU 診断・閾値は変更しない。
+
+```sh
+npm ci --no-audit --no-fund
+PERF_NATIVE_REPORT=/tmp/site-native-comparison.json node perf/native-site-comparison.mjs
+```
+
+比較はローカル合成100イベントを1回だけ登録・確認・承認し、`127.0.0.1:8788` で A=既存Node HTTP bridge と B=Miniflare/workerd 内の実際のSite Workerを順次起動する。同じ一時D1を使い、各モード終了を確認してから次を起動する。通常の `site-api.k6.js` と同じ16ルートで、ABBAの順、各20/40並列×3回、レスポンス後1秒待機、最大816リクエスト（時間測定720＋全ルートwarmup64＋単発診断32）。これは短い比較試験で、既存の30秒stageとは異なる。異なるrunnerの数字をそのまま比較せず、同じfixture内の反復を読む。
+
+各roundのwarmupで同一fixtureの件数・slug・全16ルートのstatus/Content-Type/bodyバイト数/本文hash（合成member snapshotのruntime timestampのみ正規化）を照合する。測定中もstatus/レスポンス契約とbyte長を確認。通常の比較は計測ヘッダーなし。別の単発診断要求でD1 calls/rows_read/meta.durationとmetadata完全性、Node bridgeの既存時間やnativeのhandler計測値を取得する。metadataが欠けている場合、取得できた値だけを部分値と明記する。D1 meta時間はSQL等の観測部分であってプロキシの待ち・IPC全体ではない。追加実行器はstage境界でNode manager/clientのCPU・event loop・GC、取得可能なLinuxのworkerd/NodeプロセスCPU/RSSを記録する。nativeのNode manager event loopをworkerd内部のevent loopと解釈しない。
+
+JSON/Markdown artifactで全体・route別の成功/失敗・p50/p95/p99・TTFB・byte長と診断metadata・ローカルプロセス観測を確認できる。短い性能観測であり新たなレイテンシ閾値を設けない。HTTPエラーは観測として記録し、同一データのwarmupや正常応答契約が一致しないときは比較自体を無効にする。CIは比較ハーネス変更時または手動実行時のみ。500 VU負荷を新しいワークフローに追加しない。本番/staging/実データ・Grafana Cloudへ通信しない。
+
+次のDB改善は別段階。新しいfacet/地域/学生支援・締切sort・一致なしを含め、合成1,000/10,000件の `perf/shared-url-baseline.mjs` 比較に対象クエリとEXPLAIN・rows_readを追加して調べる。公開承認と明示共有URLの交差・公開停止を守る索引やRead Modelだけを検討する。ローカルのnative/bridge CPU・遅延差からCloudflare本番DBの原因や無料枠内運用を断定しない。
