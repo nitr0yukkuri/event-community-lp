@@ -139,6 +139,9 @@ test('canonical roles, Web/manual and Discord combined filters query only approv
     await create('online', { format: 'online' });
     await create('foreign', { address_region: 'California', address_country: 'US' });
     await create('unverified-country', { address_region: '', address_country: null });
+    // The exact Osaka prefecture alone must not bypass the explicit JP country
+    // condition in Discord or the domestic natural-language/MCP search.
+    await create('osaka-country-unconfirmed', { address_region: '大阪府', address_country: null });
     await create('draft', {}, true, false);
     await create('not-shared', {}, false, true);
     for (const [region, prefe] of Object.entries(REGION_GROUPS)) {
@@ -154,6 +157,16 @@ test('canonical roles, Web/manual and Discord combined filters query only approv
     const payload = await get(combined);
     assert.deepEqual(payload.events.map((e) => e.name).sort(), ['kyoto-sre', 'osaka-azure']);
     assert.equal((await get(combined + '&format=hybrid')).events[0].name, 'kyoto-sre');
+    assert.deepEqual(
+      (await get(combined + '&country=JP')).events.map((e) => e.slug).sort(),
+      payload.events.map((e) => e.slug).sort(),
+    );
+    assert.ok((await get('')).events.some((e) => e.name === 'osaka-country-unconfirmed'));
+    assert.ok(
+      !(await get('prefecture=' + encodeURIComponent('大阪府'))).events.some(
+        (e) => e.name === 'osaka-country-unconfirmed',
+      ),
+    );
     assert.deepEqual(
       (await get('region=overseas')).events.map((e) => e.name),
       ['foreign'],
@@ -218,6 +231,50 @@ test('canonical roles, Web/manual and Discord combined filters query only approv
     assert.match(preview, /topic=infrastructure/);
     assert.match(preview, /この条件で検索する/);
     assert.match(preview, /LLMは使用しません/);
+    const confirmedLink = preview
+      .match(/href="([^"]+)">この条件で検索する/)[1]
+      .replaceAll('&amp;', '&');
+    const naturalResults = await get(
+      new URL(confirmedLink, 'https://community.example.net').searchParams.toString(),
+    );
+    assert.deepEqual(
+      naturalResults.events.map((e) => e.slug).sort(),
+      payload.events.map((e) => e.slug).sort(),
+    );
+    assert.ok(!naturalResults.events.some((e) => e.name === 'osaka-country-unconfirmed'));
+    assert.ok(
+      !display.embeds[0].fields.some((field) =>
+        JSON.stringify(field).includes('osaka-country-unconfirmed'),
+      ),
+    );
+
+    // Strict API stays 400, while the HTML form preserves the specific submitted
+    // values (including the natural search country) without querying any data.
+    for (const [query, message] of [
+      ['region=overseas&country=JP&topic=infrastructure', /海外と日本/],
+      ['region=kansai&format=online&topic=infrastructure', /オンライン専用と現地開催/],
+      [
+        'region=kanto&prefecture=' + encodeURIComponent('大阪府') + '&topic=infrastructure',
+        /地域と都道府県が一致していません/,
+      ],
+    ]) {
+      const bad = await listPage(req('/events/?' + query), {
+        ...env,
+        EVENTS_DB: {
+          prepare() {
+            throw new Error('invalid form must not query DB');
+          },
+        },
+      });
+      assert.equal(bad.status, 400, query);
+      assert.match(bad.headers.get('X-Robots-Tag'), /noindex/);
+      const body = await bad.text();
+      assert.match(body, message);
+      assert.match(body, /入力は保持しました/);
+      for (const [key, value] of new URLSearchParams(query))
+        assert.ok(body.includes('value="' + value + '" selected'), key + '=' + value);
+      assert.equal((await listApi(req('/api/events?' + query), env)).status, 400);
+    }
     assert.deepEqual(Object.keys(FACET_LABELS.region).length, 9);
     assert.equal(ROLE_HINTS.length, 19);
 

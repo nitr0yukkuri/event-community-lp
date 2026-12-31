@@ -1,5 +1,5 @@
 import { validateSearch, PREFECTURES } from './contract.mjs';
-export const INTENT_VERSION = 7;
+export const INTENT_VERSION = 8;
 const tagRules = [
   ['go', /Go言語|Golang|\bGo\b/giu],
   ['typescript', /TypeScript|\bTS\b/giu],
@@ -166,7 +166,7 @@ export function interpret(raw, now = Date.now()) {
   take('support', 'yes', /学生支援(?:あり|付き)?|スカラシップ(?:あり|付き)?/gu);
   take('category', 'hackathon', /ハッカソン/gu);
   take('category', 'conference', /技術カンファレンス|カンファレンス/gu);
-  take('category', 'meetup', /勉強会|LT会/gu);
+  take('category', 'meetup', /勉強会(?:・LT)?|LT会/giu);
   for (const [p, short] of prefectures) take('prefecture', p, new RegExp(p + '|' + short, 'gu'));
   take('region', 'kansai', /関西/gu);
   take('region', 'kanto', /関東/gu);

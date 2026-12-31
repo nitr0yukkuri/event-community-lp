@@ -60,6 +60,39 @@ test('natural search takes priority, previews rule-derived facets, and keeps man
     await page.getByRole('button', { name: '検索', exact: true }).click();
     await expect(page).toHaveURL(/topic=security/);
     await expect(page).toHaveURL(/region=kansai/);
+    // Keep the natural search's country scope visible and editable. The form
+    // preserves invalid input on 400 and lets the user choose how to fix it.
+    await expect(page.locator('#country')).toHaveValue('JP');
+    await page.locator('#region').selectOption('overseas');
+    const conflict = page.waitForResponse(
+      (r) => r.url().includes('/events/?') && r.status() === 400,
+    );
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await conflict;
+    await expect(page.getByRole('alert')).toContainText('海外と日本');
+    await expect(page.locator('#country')).toHaveValue('JP');
+    await expect(page.locator('#topic')).toHaveValue('security');
+    await expect(page.locator('#region')).toHaveValue('overseas');
+    await page.locator('#country').selectOption('');
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page).toHaveURL(/region=overseas/);
+    await expect(page.locator('#country')).toHaveValue('');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.locator('#region').selectOption('kansai');
+    await page.locator('#format').selectOption('online');
+    const incompatible = page.waitForResponse(
+      (r) => r.url().includes('/events/?') && r.status() === 400,
+    );
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await incompatible;
+    await expect(page.getByRole('alert')).toContainText('オンライン専用と現地開催');
+    await expect(page.locator('#region')).toHaveValue('kansai');
+    await expect(page.locator('#format')).toHaveValue('online');
+    await expect(page.locator('#topic')).toHaveValue('security');
+    await page.locator('#region').selectOption('');
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page).toHaveURL(/format=online/);
+    await expect(page.getByRole('alert')).toHaveCount(0);
   } finally {
     await context.close();
   }

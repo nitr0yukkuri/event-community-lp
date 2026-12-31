@@ -576,14 +576,14 @@ export function catalog(db, { communityOnly = false } = {}) {
       }
       if (region === 'overseas') {
         parts.push(
-          "json_extract(payload,'$.address_country') IS NOT NULL AND json_extract(payload,'$.address_country') != 'JP' AND json_extract(payload,'$.format') != 'online'",
+          "json_extract(payload,'$.address_country') IS NOT NULL AND json_extract(payload,'$.address_country') != 'JP' AND json_extract(payload,'$.format') IN ('offline','hybrid')",
         );
       } else if (region !== null) {
         const prefectures = REGION_GROUPS[region];
         parts.push(
           "json_extract(payload,'$.address_region') IN (" +
             prefectures.map(() => '?').join(',') +
-            ") AND json_extract(payload,'$.format') != 'online' AND coalesce(json_extract(payload,'$.address_country'),'JP') = 'JP'",
+            ") AND json_extract(payload,'$.format') IN ('offline','hybrid') AND json_extract(payload,'$.address_country') = 'JP'",
         );
         args.push(...prefectures);
       }
@@ -595,7 +595,7 @@ export function catalog(db, { communityOnly = false } = {}) {
       if (prefecture !== null) {
         if (!PREFECTURES.includes(prefecture)) throw new InputError('都道府県が不正です');
         parts.push(
-          "json_extract(payload,'$.address_region')=? AND json_extract(payload,'$.format')!='online'",
+          "json_extract(payload,'$.address_region')=? AND json_extract(payload,'$.format') IN ('offline','hybrid') AND json_extract(payload,'$.address_country') = 'JP'",
         );
         args.push(prefecture);
       }

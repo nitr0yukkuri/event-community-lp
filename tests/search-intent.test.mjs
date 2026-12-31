@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { interpret, intentQuery } from '../shared/search/intent.mjs';
+import { FACET_LABELS, ROLE_HINTS } from '../shared/catalog/facets.mjs';
 const cases = JSON.parse(
   readFileSync(new URL('./fixtures/search-intent.json', import.meta.url), 'utf8'),
 );
@@ -160,4 +161,26 @@ test('natural search supports confirmed region groups and infrastructure topics;
   assert.equal(interpret('四国のGo勉強会').status, 'clarify');
   assert.equal(interpret('関東の大阪でGo勉強会').status, 'clarify');
   assert.equal(interpret('オンラインの関西インフラ勉強会').status, 'clarify');
+});
+
+test('every formal role facet label is interpreted or explicitly unsupported', () => {
+  for (const hint of ROLE_HINTS) {
+    const [axis, value] = hint.split(':');
+    const label = FACET_LABELS[axis][value];
+    const result = interpret(label);
+    if (value === 'overseas') {
+      assert.equal(result.status, 'clarify', label);
+      assert.match(result.reasons.join(' '), /海外/, label);
+      continue;
+    }
+    assert.equal(result.status, 'ready', label);
+    if (value === 'hokkaido') assert.equal(result.args.prefecture, '北海道');
+    else if (axis === 'topic' && value !== 'infrastructure')
+      assert.equal(result.args.tag, value, label);
+    else assert.equal(result.args[axis], value, label);
+  }
+  const formal = interpret('関西でインフラ・クラウドの勉強会・LT');
+  assert.equal(formal.status, 'ready');
+  assert.deepEqual(formal.args, { category: 'meetup', region: 'kansai', topic: 'infrastructure' });
+  assert.equal(interpret('勉強会・LT以外').status, 'clarify');
 });

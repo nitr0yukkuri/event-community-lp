@@ -59,20 +59,25 @@ export const PREFECTURES = [
   '鹿児島県',
   '沖縄県',
 ];
-export function assertGeography({
+// The API and the recoverable Web form use the same geography conflict rules.
+export function geographyConflicts({
   region = null,
   prefecture = null,
   format = null,
   country = null,
 } = {}) {
-  if (format === 'online' && (region || prefecture))
-    throw new InputError('Online event and physical venue filters conflict');
+  const issues = [];
   if (region !== null && region !== 'overseas' && !Object.hasOwn(REGION_GROUPS, region))
-    throw new InputError('Invalid region');
-  if (region === 'overseas' && (prefecture || country === 'JP'))
-    throw new InputError('Conflicting region');
-  if (region && prefecture && !REGION_GROUPS[region]?.includes(prefecture))
-    throw new InputError('Conflicting region');
+    issues.push('invalid-region');
+  if (format === 'online' && (region || prefecture)) issues.push('online-venue');
+  if (region === 'overseas' && (prefecture || country === 'JP')) issues.push('overseas-japan');
+  if (region && region !== 'overseas' && prefecture && !REGION_GROUPS[region]?.includes(prefecture))
+    issues.push('prefecture-region');
+  return issues;
+}
+export function assertGeography(input = {}) {
+  const conflicts = geographyConflicts(input);
+  if (conflicts.length) throw new InputError('Conflicting geography: ' + conflicts.join(', '));
 }
 const fail = (message) => {
   throw new InputError(message);

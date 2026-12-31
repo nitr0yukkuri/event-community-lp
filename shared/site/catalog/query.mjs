@@ -1,11 +1,11 @@
 import { REGION_GROUPS, TOPIC_TAGS } from '../../catalog/facets.mjs';
 import { baseQuery, CATEGORIES, MAX_PAGE, PAGE_SIZE, canonicalPath } from './constants.mjs';
 import { TAGS, AUDIENCES } from '../../catalog/taxonomy.mjs';
-import { assertGeography, PREFECTURES } from '../../catalog/domain.mjs';
+import { geographyConflicts, PREFECTURES } from '../../catalog/domain.mjs';
 import { jstDate } from '../../search/contract.mjs';
 import { escapeHtml as esc } from '../html.mjs';
 
-export function listOptions(url, fixed = {}) {
+function parseListOptions(url, fixed = {}) {
   const p = baseQuery(url);
   if ([...p.keys()].some((k) => p.getAll(k).length !== 1)) return null;
   for (const [k, v] of [...p]) if (v === '') p.delete(k);
@@ -78,11 +78,6 @@ export function listOptions(url, fixed = {}) {
     return null;
   const country = p.get('country'),
     prefecture = p.get('prefecture');
-  try {
-    assertGeography({ region, prefecture, format, country });
-  } catch {
-    return null;
-  }
   if (
     (country !== null && country !== 'JP') ||
     (prefecture !== null && !PREFECTURES.includes(prefecture)) ||
@@ -125,6 +120,18 @@ export function listOptions(url, fixed = {}) {
     offset: (Number(pageNum) - 1) * PAGE_SIZE,
     limit: PAGE_SIZE + 1,
   };
+}
+export function listOptions(url, fixed = {}) {
+  const opts = parseListOptions(url, fixed);
+  return opts && geographyConflicts(opts).length === 0 ? opts : null;
+}
+// Render invalid combinations back to the user only when every individual field
+// is valid. These options must never be passed to catalog.list().
+export function conflictingListForm(url, fixed = {}) {
+  const opts = parseListOptions(url, fixed);
+  if (!opts) return null;
+  const conflicts = geographyConflicts(opts);
+  return conflicts.length ? { opts, conflicts } : null;
 }
 export function pageLink(url, num) {
   const p = baseQuery(url);

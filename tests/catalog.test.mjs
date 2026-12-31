@@ -1508,14 +1508,16 @@ test('search refinements preserve and expose every active condition', async () =
         '/events/?country=JP&category=meetup&prefecture=%E5%A4%A7%E9%98%AA%E5%BA%9C&tag=go&startDate=2090-01-01&endDate=2090-02-01';
     const html = await (await listPage(req(path), env)).text();
     for (const [name, value] of [
-      ['country', 'JP'],
       ['category', 'meetup'],
-      ['prefecture', '大阪府'],
       ['tag', 'go'],
       ['startDate', '2090-01-01'],
       ['endDate', '2090-02-01'],
     ])
       assert.ok(html.includes('name="' + name + '" value="' + value + '"'), name);
+    // Previously these conditions were hidden, so an incompatible new region could
+    // not be corrected in the form. Both are now editable and retained by default.
+    assert.match(html, /name="country"[^>]*>.*?<option value="JP" selected>/s);
+    assert.match(html, /name="prefecture"[^>]*>.*?<option value="大阪府" selected>/s);
     assert.match(html, /都道府県：大阪府/);
     assert.match(html, /技術分野：Go/);
     assert.match(html, /開催日（この日より前）：2090-02-01/);

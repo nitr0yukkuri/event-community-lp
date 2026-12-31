@@ -1,5 +1,5 @@
 import { FACET_LABELS } from '../../catalog/facets.mjs';
-import { categoryLabels } from '../../catalog/domain.mjs';
+import { categoryLabels, PREFECTURES } from '../../catalog/domain.mjs';
 import { formats, statuses, registration, pathFor, SITE, value, localTime } from './constants.mjs';
 import { escapeHtml as esc } from '../html.mjs';
 import { TAGS, AUDIENCES } from '../../catalog/taxonomy.mjs';
@@ -105,6 +105,8 @@ export function filterForm(opts, params) {
           'region',
           'topic',
           'format',
+          'country',
+          'prefecture',
         ].includes(k),
     )
     .map(([k, v]) => '<input type="hidden" name="' + esc(k) + '" value="' + esc(v) + '">')
@@ -137,7 +139,9 @@ export function filterForm(opts, params) {
     esc(opts.q ?? '') +
     '" placeholder="イベント名・主催者で検索">' +
     hidden +
+    selectFacet('country', '対象国', { JP: '日本（確認済み）' }) +
     selectFacet('region', '開催地域', FACET_LABELS.region) +
+    selectFacet('prefecture', '都道府県', Object.fromEntries(PREFECTURES.map((p) => [p, p]))) +
     selectFacet('topic', '技術領域', FACET_LABELS.topic) +
     selectFacet('format', '開催形式', formats) +
     '<label class="sr-only" for="when">開催期間</label><select id="when" name="when"><option value="upcoming"' +
@@ -190,6 +194,23 @@ export function filterForm(opts, params) {
     (opts.lodgingSupport ? ' checked' : '') +
     '>宿泊費支援あり（学生向け）</label><button type="submit">検索</button></form>'
   );
+}
+export function geographyFormNotice(conflicts = []) {
+  const guidance = {
+    'online-venue':
+      'オンライン専用と現地開催の地域・都道府県は同時に指定できません。開催形式を現地・ハイブリッドに変えるか、地域と都道府県を指定なしにしてください。',
+    'overseas-japan':
+      '海外と日本の対象国・都道府県は同時に指定できません。海外で検索する場合は対象国と都道府県を指定なしにしてください。',
+    'prefecture-region':
+      '地域と都道府県が一致していません。どちらかを変更するか指定なしにしてください。',
+  };
+  return conflicts.length
+    ? '<section role="alert"><p class="warning">検索条件が矛盾しています。入力は保持しました。条件は変更していません。</p><ul>' +
+        conflicts
+          .map((issue) => '<li>' + esc(guidance[issue] ?? '開催地域をご確認ください。') + '</li>')
+          .join('') +
+        '</ul></section>'
+    : '<p class="small">地域・都道府県は国と会場を確認できた現地・ハイブリッド開催のみ。海外を選ぶ場合は対象国・都道府県を指定なしに、オンライン専用の場合は地域・都道府県を指定なしにしてください。</p>';
 }
 export const queryNames = {
   category: '種類',
