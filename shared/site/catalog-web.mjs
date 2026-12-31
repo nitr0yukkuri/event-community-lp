@@ -79,13 +79,13 @@ export async function listPage(request, env, fixed = {}) {
     const empty = filtered
       ? '<div class="empty-state"><p>この条件に合う掲載イベントはありません。</p><p>条件を変更するか、<a href="/events/">すべての掲載イベントを見る</a>。</p></div>'
       : '<div class="empty-state"><p>現在、表示できる共有イベントはありません。</p><p>開催期間を変更するか、Discordで最新の共有情報をご確認ください。</p></div>';
+    const searchEntry =
+      naturalSearchEntry(env) + '<h2>条件で絞り込む</h2>' + filterForm(opts, params);
     const content =
       '<h1>' +
       title +
       '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p>' +
-      naturalSearchEntry(env) +
-      '<h2>条件で絞り込む</h2>' +
-      filterForm(opts, params) +
+      (filtered ? '' : searchEntry) +
       activeFilters(params) +
       listNav(opts, params) +
       (query.size === 0 ? editorialSection(path) : '') +
@@ -94,6 +94,7 @@ export async function listPage(request, env, fixed = {}) {
       (opts.page > 1 ? '<a href="' + pageLink(url, opts.page - 1) + '">前へ</a>' : '') +
       (hasNext ? '<a href="' + pageLink(url, opts.page + 1) + '">次へ</a>' : '') +
       '</nav>' +
+      (filtered ? searchEntry : '') +
       discordCTA(c.invite);
     return html(
       renderPage({

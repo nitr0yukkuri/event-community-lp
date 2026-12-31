@@ -22,10 +22,10 @@ test('natural search takes priority, previews rule-derived facets, and keeps man
     await page.route('https://community.example.net/**', async (route) => {
       const r = route.request();
       const url = new URL(r.url());
-      if (url.pathname === '/catalog.css')
+      if (['/catalog.css', '/mobile-tabs.css'].includes(url.pathname))
         return route.fulfill({
           contentType: 'text/css',
-          body: readFileSync('public/catalog.css', 'utf8'),
+          body: readFileSync('public' + url.pathname, 'utf8'),
         });
       const request = new Request(url, {
         method: r.method(),
