@@ -1,3 +1,4 @@
+import { categoryLabels } from '../../shared/catalog/domain.mjs';
 const text = (name, description, required = false, max_length = 150) => ({
   type: 3,
   name,
@@ -97,6 +98,23 @@ export const commands = [
     ],
   },
   { type: 3, name: '公開イベントURLを確認' },
+  {
+    type: 1,
+    name: 'events',
+    description: '共有されて公開済みのイベントを自分だけに表示',
+    options: [
+      choice(
+        'category',
+        'イベントの種類',
+        Object.entries(categoryLabels).map(([k, v]) => [v, k]),
+      ),
+      { type: 5, name: 'support', description: '学生支援が確認できたイベントのみ' },
+      choice('when', '表示期間（既定は開催予定）', [
+        ['開催予定', 'upcoming'],
+        ['過去を含むすべて', 'all'],
+      ]),
+    ],
+  },
 ];
 export function parseCommand(interaction) {
   const data = interaction.data;

@@ -302,24 +302,12 @@ test('schema is conservative and only emits real complete physical venue candida
     null,
   );
 });
-test('Discord signature, timestamp, role, channel, guild and command schema', async () => {
+async function testDiscordSigner() {
   const keys = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
   const hex = (b) => Buffer.from(b).toString('hex');
   const publicKey = hex(await crypto.subtle.exportKey('raw', keys.publicKey));
   const now = Date.now(),
-    ts = String(Math.floor(now / 1000)),
-    app = '323456789012345678',
-    guild = '423456789012345678',
-    channel = '523456789012345678',
-    role = '623456789012345678';
-  const env = {
-    DISCORD_PUBLIC_KEY: publicKey,
-    DISCORD_APPLICATION_ID: app,
-    DISCORD_GUILD_ID: guild,
-    PUBLISHER_CHANNEL_IDS: channel,
-    PUBLISHER_ROLE_IDS: role,
-    PUBLISHER_ENABLED: 'true',
-  };
+    ts = String(Math.floor(now / 1000));
   async function signed(payload, override) {
     const body = JSON.stringify(payload),
       sig = hex(
@@ -331,6 +319,22 @@ test('Discord signature, timestamp, role, channel, guild and command schema', as
       body: override ?? body,
     });
   }
+  return { now, publicKey, signed };
+}
+test('Discord signature, timestamp, role, channel, guild and command schema', async () => {
+  const { now, publicKey, signed } = await testDiscordSigner();
+  const app = '323456789012345678',
+    guild = '423456789012345678',
+    channel = '523456789012345678',
+    role = '623456789012345678';
+  const env = {
+    DISCORD_PUBLIC_KEY: publicKey,
+    DISCORD_APPLICATION_ID: app,
+    DISCORD_GUILD_ID: guild,
+    PUBLISHER_CHANNEL_IDS: channel,
+    PUBLISHER_ROLE_IDS: role,
+    PUBLISHER_ENABLED: 'true',
+  };
   const ping = { type: 1, application_id: app };
   assert.equal((await verifyRequest(await signed(ping), publicKey, now)).type, 1);
   assert.equal(await verifyRequest(await signed(ping, '{}'), publicKey, now), null);
@@ -2559,6 +2563,134 @@ test('shared URL retries recover failed or expired discovery without resetting r
 });
 
 import { handleSite } from '../workers/site/index.mjs';
+test('signed member catalog reads only the live public Site projection, independent of editor access', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  const { signed, publicKey } = await testDiscordSigner();
+  const guild = '423456789012345678',
+    app = '323456789012345678',
+    role = '623456789012345678';
+  const member = {
+    type: 2,
+    application_id: app,
+    guild_id: guild,
+    id: '723456789012345678',
+    context: 0,
+    member: { user: { id: actor }, roles: [role] },
+    data: { name: 'events', type: 1 },
+    token: 'test-token',
+  };
+  const site = envFor(db),
+    env = {
+      DISCORD_PUBLIC_KEY: publicKey,
+      DISCORD_GUILD_ID: guild,
+      DISCORD_APPLICATION_ID: app,
+      PUBLIC_SITE_URL: site.PUBLIC_SITE_URL,
+      MEMBER_CATALOG_ENABLED: 'true',
+      MEMBER_CATALOG_ROLE_FILTERS: JSON.stringify({ [role]: 'tag:go' }),
+      PUBLISHER_ENABLED: 'false', // no D1 binding or moderator permissions on the reader
+    };
+  async function interact(i, config = env, siteEnv = site) {
+    let result = null;
+    const waits = [],
+      reads = [];
+    const ack = await handle(
+      await signed(i),
+      config,
+      {
+        waitUntil(p) {
+          waits.push(p);
+        },
+      },
+      async (url, init) => {
+        const target = new URL(url);
+        if (target.origin === new URL(site.PUBLIC_SITE_URL).origin) {
+          assert.equal(target.pathname, '/api/events');
+          assert.equal(init.redirect, 'error');
+          assert.deepEqual(init.headers, { Accept: 'application/json' });
+          assert.equal(target.search.includes(role), false);
+          reads.push(target);
+          return handleSite(new Request(url, init), siteEnv);
+        }
+        assert.equal(
+          target.href,
+          'https://discord.com/api/v10/webhooks/' + app + '/test-token/messages/@original',
+        );
+        assert.equal(init.method, 'PATCH');
+        result = JSON.parse(init.body);
+        return new Response(null, { status: 204 });
+      },
+    );
+    await Promise.all(waits);
+    return { ack: await ack.json(), result, reads };
+  }
+  try {
+    const c = catalog(db);
+    for (const [title, published, shared] of [
+      ['visible', true, true],
+      ['draft', false, true],
+      ['not-shared', true, false],
+      ['withdrawn', true, true],
+    ]) {
+      const url = 'https://events.example.net/' + title;
+      const v = await c.add(fixture({ name: title, url, tags: ['go'] }), context());
+      if (published) await approve(c, v.slug, 1, context());
+      if (shared)
+        sqlite
+          .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
+          .run(url, new Date().toISOString());
+      if (title === 'withdrawn') await c.action('unpublish', v.slug, 1, context());
+    }
+    const slash = await interact(member);
+    assert.deepEqual(slash.ack, { type: 5, data: { flags: 64 } });
+    assert.deepEqual(slash.result.allowed_mentions, { parse: [] });
+    const [field] = slash.result.embeds[0].fields;
+    assert.equal(slash.result.embeds[0].fields.length, 1);
+    assert.match(field.value, /\[visible\]/);
+    assert.match(field.name, /学生支援あり/);
+    assert.equal(slash.reads.length, 1);
+    const comps = slash.result.components.flatMap((r) => r.components);
+    const select = comps.find((c) => c.placeholder?.includes('ロール'));
+    assert.deepEqual(select.options, [{ label: 'Go', value: 'tag:go' }]);
+    const click = {
+      ...member,
+      type: 3,
+      message: { flags: 64 },
+      data: { component_type: 3, custom_id: select.custom_id, values: ['tag:go'] },
+    };
+    const filtered = await interact(click);
+    assert.deepEqual(filtered.ack, { type: 6 });
+    assert.equal(filtered.reads[0].searchParams.get('tag'), 'go');
+    assert.match(filtered.result.embeds[0].fields[0].value, /visible/);
+    assert.equal(
+      (await interact({ ...member, member: { user: { id: actor }, roles: [] } })).result.embeds[0]
+        .fields.length,
+      1,
+    );
+    for (const denied of [
+      { ...member, guild_id: '523456789012345678' },
+      { ...member, context: 1, guild_id: undefined },
+      { ...member, member: undefined },
+      { ...click, message: { flags: 0 } },
+      { ...click, member: { user: { id: actor }, roles: [] } },
+      { ...member, data: { name: 'event', type: 1, options: [{ name: 'approve', type: 1 }] } },
+    ]) {
+      const outcome = await interact(denied);
+      assert.equal(outcome.ack.type, 4);
+      assert.equal(outcome.result, null);
+      assert.equal(outcome.reads.length, 0);
+    }
+    assert.equal(
+      (await interact(member, { ...env, MEMBER_CATALOG_ENABLED: 'false' })).reads.length,
+      0,
+    );
+    assert.match(
+      (await interact(member, env, { ...site, CATALOG_ENABLED: 'false' })).result.content,
+      /取得できません/,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
 test('Workers site routes use shared-only catalog, safe static fallback and HEAD', async () => {
   const { db, sqlite } = database({ syntheticShared: false });
   try {

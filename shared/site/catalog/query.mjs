@@ -1,4 +1,4 @@
-import { baseQuery, CATEGORIES, PAGE_SIZE, canonicalPath } from './constants.mjs';
+import { baseQuery, CATEGORIES, MAX_PAGE, PAGE_SIZE, canonicalPath } from './constants.mjs';
 import { TAGS, AUDIENCES } from '../../catalog/taxonomy.mjs';
 import { assertGeography, PREFECTURES } from '../../catalog/domain.mjs';
 import { jstDate } from '../../search/contract.mjs';
@@ -47,7 +47,7 @@ export function listOptions(url, fixed = {}) {
     (category !== null && !CATEGORIES.includes(category)) ||
     !['upcoming', 'past', 'all'].includes(when) ||
     !/^[1-9]\d{0,3}$/.test(pageNum) ||
-    Number(pageNum) > 1000 ||
+    Number(pageNum) > MAX_PAGE ||
     (p.has('support') && !['yes', 'deadline_future'].includes(p.get('support')))
   )
     return null;
