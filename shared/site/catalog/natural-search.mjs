@@ -85,23 +85,27 @@ function completionPreview(intent) {
 export function naturalSearchEntry(env) {
   if (env.NATURAL_SEARCH_ENABLED !== 'true') return '';
   return (
-    '<section class="natural-entry" aria-labelledby="natural-entry-title"><div class="search-heading"><p class="eyebrow">NATURAL SEARCH</p><h2 id="natural-entry-title"><span>行きたいイベントを、</span><span>言葉で。</span></h2></div><p class="search-hint">' +
+    '<section class="natural-entry catalog-entry" aria-labelledby="natural-entry-title"><div class="search-heading"><h2 id="natural-entry-title">文章で探す</h2></div><p class="search-hint">' +
     (completionOn(env)
-      ? '地域や技術など、短い文章から検索条件を整理します。AI補完は任意です。'
+      ? '地域・技術などの条件を整理します。AI補完は任意です。'
       : llmOn(env)
-        ? '地域や技術などの検索条件を整理し、AIが解釈を補助します。'
-        : 'AIは使わず、地域や技術などの検索条件を整理します。') +
-    '検索前に確認できます。</p><form class="natural-form" method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea>' +
+        ? 'AIが検索条件の解釈を補助します。'
+        : 'AIを使わず検索条件を整理します。') +
+    '検索前に確認できます。</p><form class="natural-form" method="post" action="/events/ai/"><label class="sr-only" for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="1" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea>' +
     completionOptIn(env) +
     '<div class="natural-actions"><button type="submit">条件を確認する <span aria-hidden="true">→</span></button></div></form>' +
     '<form class="natural-presets" method="post" action="/events/ai/" aria-label="自然言語検索の例"><span>例</span>' +
-    ['関西でインフラの勉強会', 'オンラインのハッカソン', '交通費支援のあるカンファレンス']
+    [
+      ['関西でインフラの勉強会', '関西でインフラの勉強会'],
+      ['オンラインのハッカソン', 'オンラインハッカソン'],
+      ['交通費支援のあるカンファレンス', '交通費支援のあるカンファレンス'],
+    ]
       .map(
-        (query) =>
+        ([query, label]) =>
           '<button type="submit" name="query" value="' +
           esc(query) +
           '">' +
-          esc(query) +
+          esc(label) +
           '</button>',
       )
       .join('') +
