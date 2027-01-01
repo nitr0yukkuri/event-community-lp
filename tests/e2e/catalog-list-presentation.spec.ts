@@ -85,8 +85,17 @@ for (const width of [375, 1280]) {
       await testInfo.attach(`catalog-${width}`, { path: screenshot, contentType: 'image/png' });
       const boxes = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
       expect(boxes.every(Boolean)).toBe(true);
-      // The card list starts in the initial viewport, not below multiple search screens.
-      expect(boxes[0]!.y).toBeLessThan(height - 60);
+      // The first useful card content (date and title) must be visible above the
+      // fixed mobile navigation, not merely begin somewhere behind the tab bar.
+      const dateBox = await cards.first().locator('.event-date').boundingBox();
+      const titleBox = await cards.first().locator('h2').boundingBox();
+      const mobileNav = page.locator('.mobile-tabbar');
+      const navBox = width < 680 ? await mobileNav.boundingBox() : null;
+      const visibleBottom = navBox?.y ?? height;
+      expect(dateBox && titleBox).toBeTruthy();
+      expect(boxes[0]!.y).toBeLessThan(visibleBottom - 60);
+      expect(dateBox!.y + dateBox!.height).toBeLessThan(visibleBottom);
+      expect(titleBox!.y + titleBox!.height).toBeLessThan(visibleBottom);
       if (width < 680) expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y);
       else expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x);
       await expect(cards.first()).toHaveAttribute('href', '/events/' + rows[0].slug + '/');
@@ -113,7 +122,7 @@ for (const width of [375, 1280]) {
         .click();
       await expect(page).toHaveURL(/sort=new/);
       await expect(page).toHaveURL(/deadline=future/);
-      await page.getByRole('button', { name: '関西でインフラの勉強会' }).click();
+      await page.getByRole('button', { name: /関西でインフラの勉強会/ }).click();
       await expect(page.getByRole('link', { name: 'この条件で検索する' })).toBeVisible();
       await expect(page).toHaveURL(/\/events\/ai\/$/);
     } finally {
