@@ -1,3 +1,4 @@
+import { EDITORIAL_NOTE } from './editorial-attribution.mjs';
 import { REGION_GROUPS } from './facets.mjs';
 import { TAGS, AUDIENCES, AXES, knownTags } from './taxonomy.mjs';
 const CATEGORIES = ['conference', 'hackathon', 'meetup', 'other'];
@@ -387,6 +388,7 @@ export function publicEvent(row, now = Date.now()) {
     event_recheck_required: Boolean(row.event_recheck_required),
     slug: row.slug,
     verified_at: e.source_checked_at,
+    editorial_note: EDITORIAL_NOTE,
     published_at: row.published_at,
     first_published_at: row.first_published_at ?? row.published_at,
     event_phase: eventPhase(e, now),
