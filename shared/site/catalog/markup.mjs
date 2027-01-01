@@ -256,7 +256,9 @@ export function listOrder(opts, params) {
       })
       .join('');
   return (
-    '<div class="list-order"><nav aria-label="一般募集期限"><span>募集期限</span>' +
+    '<details class="list-order-details"' +
+    (opts.deadline || opts.sort !== 'date' ? ' open' : '') +
+    '><summary>募集期限・並び順</summary><div class="list-order"><nav aria-label="一般募集期限"><span>募集期限</span>' +
     links(
       'deadline',
       [
@@ -277,7 +279,7 @@ export function listOrder(opts, params) {
       ],
       opts.sort,
     ) +
-    '</nav></div>'
+    '</nav></div></details>'
   );
 }
 export function filterForm(opts, params, { expanded = false } = {}) {
