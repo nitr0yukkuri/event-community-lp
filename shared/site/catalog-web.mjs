@@ -112,11 +112,11 @@ export async function listPage(request, env, fixed = {}) {
     const searchEntry =
       '<section id="event-search-controls" class="catalog-search" aria-label="イベント検索">' +
       naturalSearchEntry(env) +
-      '<div class="manual-search"><h2>条件で絞り込む</h2>' +
+      '<div class="manual-search">' +
       filterForm(opts, params, { expanded: filtered }) +
       '</div></section>';
     const content =
-      '<div class="catalog-heading"><p class="eyebrow">TECH EVENT INDEX</p><h1>' +
+      '<div class="catalog-heading"><h1>' +
       (path === '/events/' ? 'イベントを探す' : title) +
       '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p><p class="catalog-stats"><strong>このページに' +
       rows.length +
@@ -131,7 +131,7 @@ export async function listPage(request, env, fixed = {}) {
       listNav(opts, params) +
       listOrder(opts, params) +
       '</div>' +
-      '<section class="catalog-results" aria-labelledby="results-title"><div class="result-heading"><div><p class="eyebrow">EVENTS</p><h2 id="results-title">' +
+      '<section class="catalog-results" aria-labelledby="results-title"><div class="result-heading"><div><h2 id="results-title">' +
       (filtered ? '検索結果' : '公開イベント') +
       '</h2></div>' +
       (filtered ? '<a href="#event-search-controls">検索条件を変更する ↓</a>' : '') +
