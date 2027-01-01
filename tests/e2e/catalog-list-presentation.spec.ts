@@ -97,7 +97,10 @@ for (const width of [375, 1280]) {
       if (width < 680) {
         await expect(mobileNav).toBeVisible();
         expect(navBox!.y + navBox!.height).toBeCloseTo(height, 1);
-        await expect(mobileNav.getByRole('link', { name: '運営情報' })).toHaveAttribute('href', '/about/');
+        await expect(mobileNav.getByRole('link', { name: '運営情報' })).toHaveAttribute(
+          'href',
+          '/about/',
+        );
         await expect(page.locator('.catalog-about')).toBeHidden();
         await expect(page.locator('footer > a[href="/about/"]')).toBeHidden();
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -107,7 +110,10 @@ for (const width of [375, 1280]) {
         expect(footer!.y + footer!.height).toBeLessThanOrEqual(endNav!.y + 1);
         const bottomScreenshot = testInfo.outputPath('synthetic-catalog-375-bottom.png');
         await page.screenshot({ path: bottomScreenshot });
-        await testInfo.attach('catalog-375-bottom', { path: bottomScreenshot, contentType: 'image/png' });
+        await testInfo.attach('catalog-375-bottom', {
+          path: bottomScreenshot,
+          contentType: 'image/png',
+        });
         await page.evaluate(() => window.scrollTo(0, 0));
       }
       expect(dateBox && titleBox).toBeTruthy();
