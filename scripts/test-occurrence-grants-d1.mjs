@@ -243,6 +243,27 @@ try {
     ).status,
     400,
   );
+  assert.equal(
+    (
+      await editor({
+        ...independent,
+        event: { ...independent.event, description: '50% off; contact alice%40example.net' },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await editor({
+        ...independent,
+        event: {
+          ...independent.event,
+          url: 'https://organizer.example.net/public-event?ref=abc%40example.net&discount=50%',
+        },
+      })
+    ).status,
+    400,
+  );
   const created = await editor(independent);
   assert.equal(created.status, 200, JSON.stringify(created.data));
   const { slug, proofId } = created.data.result;
@@ -294,6 +315,80 @@ try {
   ]);
   assert.deepEqual(competing.map((x) => x.status).sort(), [200, 400]);
   await assertIndependent(true);
+  // Simulate an old prepared independent record from before the detector fix.
+  // Even an exact approval and proof cannot publish an encoded private contact.
+  const historicalUrl =
+    'https://organizer.example.net/private-fixture?ref=abc%40example.net&discount=50%';
+  const historicalCtx = ctx();
+  const historical = await c.add(
+    {
+      ...independent.event,
+      url: historicalUrl,
+      start: '2090-05-01T10:00+09:00',
+      name: 'SyntheticPrivateEncodedFixture',
+      description: '50% off; contact alice%40example.net',
+    },
+    historicalCtx,
+  );
+  const historicalId = (
+    await db.prepare('SELECT id FROM events WHERE slug=?').bind(historical.slug).first()
+  ).id;
+  await db
+    .prepare('INSERT INTO independent_official_attestations VALUES(?,?,?,?,?,?,?,1)')
+    .bind(
+      'before-fix-proof',
+      historicalId,
+      1,
+      'test-policy',
+      historicalUrl,
+      historicalCtx.operationId,
+      '2025-01-01T00:00:00.000Z',
+    )
+    .run();
+  const hp = await c.preview(historical.slug);
+  await c.confirmReview(
+    historical.slug,
+    1,
+    hp.event,
+    ctx(),
+    Object.fromEntries(
+      evidenceKeys(hp.event).map((k) => [
+        k,
+        { url: historicalUrl, checked_at: hp.event.source_checked_at },
+      ]),
+    ),
+  );
+  await c.action('approve', historical.slug, 1, ctx());
+  const hs = (await editor({ action: 'occurrenceStatus', slug: historical.slug })).data.result;
+  assert.equal(hs.valid_independent_proof_id, 'before-fix-proof');
+  assert.equal(
+    (
+      await editor({
+        action: 'grantIndependentOfficial',
+        slug: historical.slug,
+        version: 1,
+        proofId: 'before-fix-proof',
+        publishedAt: hs.published_at,
+        priorSequence: 0,
+        operationId: 'encoded-private-grant',
+      })
+    ).status,
+    400,
+  );
+  for (const path of ['/events/', '/api/events', '/events.xml', '/events.ics', '/sitemap.xml']) {
+    const body = await (await get(path)).text();
+    assert.ok(
+      !body.includes('SyntheticPrivateEncodedFixture') &&
+        !body.includes(historical.slug) &&
+        !body.includes('abc%40example.net'),
+      path,
+    );
+  }
+  assert.equal((await get('/api/events/' + historical.slug)).status, 404);
+  assert.equal((await get('/events/' + historical.slug + '/')).status, 404);
+  assert.ok(!(await search()).includes('SyntheticPrivateEncodedFixture'));
+  assert.ok(!(await discord()).includes('SyntheticPrivateEncodedFixture'));
+
   const maintenanceEnv = {
     ...env,
     SOURCE_FETCH_ENABLED: 'true',

@@ -21,46 +21,65 @@ const denied = () => {
   );
 };
 
-function checkText(text) {
+// Decode only well-formed byte escapes. A literal or malformed '%' never
+// suppresses inspection of another encoded value. Nonfatal UTF-8 decoding
+// preserves the valid bytes in a mixed sequence.
+const decoder = new TextDecoder();
+function normalizedVariants(text) {
+  const variants = [];
   let value = text.normalize('NFKC');
-  // Decode familiar HTML escapes for contact/Discord syntax without interpreting HTML.
-  value = value
-    .replace(/&(?:#0*64|#x0*40|commat);/gi, '@')
-    .replace(/&(?:#0*60|#x0*3c|lt);/gi, '<')
-    .replace(/&(?:#0*62|#x0*3e|gt);/gi, '>');
-  // Inspect plain and common encoded forms. Do not decode indefinitely.
-  for (let i = 0; i < 3; i++) {
-    if (
-      email.test(value) ||
-      discordDomain.test(value) ||
-      discordSyntax.test(value) ||
-      explicitPhone.test(value) ||
-      credential.test(value)
-    )
-      denied();
+  for (let i = 0; i < 4; i++) {
+    variants.push(value);
+    const next = value
+      .replace(/&#(?:(0*\d{1,7})|x(0*[0-9a-f]{1,6}));/gi, (original, decimal, hex) => {
+        const cp = Number.parseInt(decimal ?? hex, decimal !== undefined ? 10 : 16);
+        return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)
+          ? String.fromCodePoint(cp)
+          : original;
+      })
+      .replace(/&commat;/gi, '@')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/(?:%[0-9a-f]{2})+/gi, (encoded) =>
+        decoder.decode(
+          Uint8Array.from(encoded.match(/%[0-9a-f]{2}/gi), (v) => Number.parseInt(v.slice(1), 16)),
+        ),
+      )
+      .normalize('NFKC');
+    if (next === value) break;
+    value = next;
+  }
+  return variants;
+}
+function inspectIdentifiers(value) {
+  if (
+    email.test(value) ||
+    discordDomain.test(value) ||
+    discordSyntax.test(value) ||
+    explicitPhone.test(value) ||
+    credential.test(value)
+  )
+    denied();
+}
+function checkText(text, depth = 0) {
+  for (const value of normalizedVariants(text)) {
+    inspectIdentifiers(value);
+    // URL parameter values receive independent decoding even when another
+    // query value is malformed. Avoid unbounded nested URL scanning.
+    if (depth >= 2) continue;
     for (const match of value.matchAll(urlPattern)) {
       try {
         const url = new URL(match[0].replace(/[.,;!?)]+$/, ''));
-        // Existing public URL validation rejects secret/auth/signature links,
-        // private hosts/routes. Also reject explicitly identifying URL fields.
         officialUrl(url.href);
-        if (
-          personalRoute.test(url.pathname) ||
-          [...url.searchParams.keys()].some((k) => personalParam.test(k))
-        )
-          denied();
+        if (personalRoute.test(url.pathname)) denied();
+        for (const [key, value] of url.searchParams) {
+          for (const k of normalizedVariants(key)) if (personalParam.test(k)) denied();
+          checkText(value, depth + 1);
+        }
       } catch {
         denied();
       }
     }
-    let next;
-    try {
-      next = decodeURIComponent(value);
-    } catch {
-      break;
-    }
-    if (next === value) break;
-    value = next.normalize('NFKC');
   }
 }
 

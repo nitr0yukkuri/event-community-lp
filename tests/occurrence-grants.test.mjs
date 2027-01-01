@@ -756,6 +756,19 @@ test('independent publication rejects recognizable contacts, credentials and Dis
       { description: 'https://organizer.example.net/events?message_id=12345' },
       { description: 'Encoded demo%40example.net' },
       {
+        description:
+          'https://organizer.example.net/event?ref=https%3A%2F%2Forganizer.example.net%2Fhidden%3Ftoken%3Dx',
+      },
+      { description: '50% off; contact alice%40example.net' },
+      { description: '50% off; contact alice&#64;example&#46;net' },
+      { description: 'Bad encoding %ZZ%FF; alice%40example.net' },
+      {
+        url: 'https://organizer.example.net/event?ref=abc%40example.net&discount=50%',
+        scholarship_programs: [],
+        support: 'no',
+      },
+
+      {
         scholarship_programs: [
           { id: 'travel', name: 'Travel', url: base, eligibility: 'Ask demo@example.net' },
         ],
@@ -779,9 +792,9 @@ test('independent publication rejects recognizable contacts, credentials and Dis
     const old = await f.c.add(
       {
         ...event,
-        url: 'https://organizer.example.net/old',
+        url: 'https://organizer.example.net/old?ref=abc%40example.net&discount=50%',
         name: 'Old private fixture',
-        description: 'demo@example.net <@123456789012345678>',
+        description: '50% off; contact alice%40example.net',
         support: 'no',
         scholarship_programs: [],
       },
@@ -799,7 +812,7 @@ test('independent publication rejects recognizable contacts, credentials and Dis
         r.id,
         1,
         'test-policy',
-        'https://organizer.example.net/old',
+        'https://organizer.example.net/old?ref=abc%40example.net&discount=50%',
         r.operation_id,
         '2025-01-01T00:00:00.000Z',
       );
@@ -818,6 +831,39 @@ test('independent publication rejects recognizable contacts, credentials and Dis
     const pub = catalog(f.db, { communityOnly: true });
     assert.equal(await pub.get(old.slug), null);
     assert.deepEqual(await pub.changes(old.slug, 1), []);
+    // A literal percent in an otherwise valid official URL/description is OK.
+    const normalUrl = 'https://organizer.example.net/event?discount=50%';
+    const normal = await f.request({
+      ...command,
+      operationId: 'valid-percent-create',
+      event: {
+        ...event,
+        url: normalUrl,
+        description: 'Early bird 50% off',
+        scholarship_programs: [],
+        support: 'no',
+        start: '2090-04-01T10:00+09:00',
+      },
+    });
+    assert.equal(normal.status, 200);
+    const valid = (await normal.json()).result;
+    await f.approve(valid.slug);
+    const validState = await occurrenceStatus(f.db, valid.slug, f.ctx());
+    assert.equal(
+      (
+        await f.request({
+          action: 'grantIndependentOfficial',
+          slug: valid.slug,
+          version: 1,
+          publishedAt: validState.published_at,
+          priorSequence: 0,
+          proofId: valid.proofId,
+          operationId: 'valid-percent-grant',
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await pub.get(valid.slug)).url, normalUrl);
   } finally {
     f.sqlite.close();
   }
