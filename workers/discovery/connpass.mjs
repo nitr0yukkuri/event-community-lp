@@ -95,6 +95,15 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
   const apiKey = typeof env.CONNPASS_API_KEY === 'string' ? env.CONNPASS_API_KEY.trim() : '';
   if (!apiKey) return { status: 'unconfigured' };
 
+  const quota = { intervalMs: POLL_INTERVAL, dailyLimit: DAILY_LIMIT };
+  try {
+    const availability = await service.providerRequestDue('connpass', quota);
+    if (!availability.due) return { status: 'deferred', reason: availability.reason };
+  } catch {
+    // No provider call when the advisory lookup is unavailable.
+    return { status: 'quota_lookup_failed' };
+  }
+
   let sharedEventIds;
   try {
     sharedEventIds = await service.sharedConnpassEventIds(Math.floor(clock() / POLL_INTERVAL));
@@ -118,10 +127,7 @@ export async function pollConnpass(service, env, { request = fetch, clock = Date
     return { status: error instanceof ConnpassApiError ? error.code : 'invalid_target' };
   }
 
-  const slot = await service.reserveProviderRequest('connpass', {
-    intervalMs: POLL_INTERVAL,
-    dailyLimit: DAILY_LIMIT,
-  });
+  const slot = await service.reserveProviderRequest('connpass', quota);
   if (!slot.reserved) return { status: 'deferred', reason: slot.reason };
 
   let response;

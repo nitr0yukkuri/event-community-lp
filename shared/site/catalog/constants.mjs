@@ -4,6 +4,9 @@ import { escapeHtml as esc } from '../html.mjs';
 
 export const SITE = SITE_NAME;
 export const PAGE_SIZE = 30;
+// API-only compact view of the same stable 30-item page; Web keeps PAGE_SIZE.
+export const MEMBER_PAGE_SIZE = 5;
+export const MEMBER_WINDOWS = PAGE_SIZE / MEMBER_PAGE_SIZE;
 export const MAX_PAGE = 1000;
 export const CATEGORIES = Object.keys(categoryLabels);
 export const statuses = {

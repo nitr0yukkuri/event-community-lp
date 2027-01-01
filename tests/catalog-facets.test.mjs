@@ -359,3 +359,110 @@ test('canonical roles, Web/manual and Discord combined filters query only approv
     sqlite.close();
   }
 });
+
+test('compact API windows preserve grant projection, Web page numbering, and exactly one bounded query', async () => {
+  const { db, sqlite } = database();
+  try {
+    const c = catalog(db);
+    for (let i = 0; i < 33; i++) {
+      const added = await c.add(
+        fixture({
+          name: 'Compact ' + i,
+          url: 'https://events.example.net/compact-' + i,
+        }),
+        context(),
+      );
+      await approve(c, added.slug, 1, context());
+      if (i >= 31) continue; // Approved but no occurrence grant: must remain hidden.
+      const ctx = context();
+      const state = await occurrenceStatus(db, added.slug, ctx);
+      await occurrenceAction(
+        db,
+        {
+          action: 'grant',
+          slug: added.slug,
+          version: 1,
+          publishedAt: state.published_at,
+          priorSequence: 0,
+        },
+        ctx,
+      );
+    }
+    const queries = [];
+    const instrumented = {
+      withSession() {
+        return instrumented;
+      },
+      prepare(sql) {
+        return {
+          bind(...args) {
+            queries.push({ sql, args });
+            return db.prepare(sql).bind(...args);
+          },
+        };
+      },
+    };
+    const env = envFor(instrumented);
+    const query = async (qs, size, offset) => {
+      queries.length = 0;
+      const res = await listApi(req('/api/events?' + qs), env);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('Cache-Control'), /no-store/);
+      assert.equal(queries.length, 1);
+      assert.deepEqual(queries[0].args.slice(-2), [size, offset]);
+      return res.json();
+    };
+    const old = await query('', 31, 0);
+    assert.deepEqual(Object.keys(old).sort(), ['events', 'hasNext', 'page']);
+    assert.equal(old.events.length, 30);
+    assert.equal(old.hasNext, true);
+    const collected = [];
+    for (let window = 1; window <= 6; window++) {
+      const compact = await query('window=' + window, 6, (window - 1) * 5);
+      assert.equal(compact.page, 1);
+      assert.equal(compact.window, window);
+      assert.equal(compact.hasNext, true);
+      assert.deepEqual(compact.events, old.events.slice((window - 1) * 5, window * 5));
+      collected.push(...compact.events);
+    }
+    assert.deepEqual(collected, old.events);
+    const oldSecond = await query('page=2', 31, 30);
+    const last = await query('page=2&window=1', 6, 30);
+    assert.deepEqual(last.events, oldSecond.events);
+    assert.equal(last.hasNext, false);
+    assert.equal(last.events.length, 1);
+    assert.deepEqual((await query('page=2&window=2', 6, 35)).events, []);
+    assert.deepEqual((await query('page=1000&window=6', 6, 29995)).events, []);
+    for (const invalid of [
+      'window=0',
+      'window=7',
+      'window=01',
+      'window=1.0',
+      'window=1&window=2',
+      'window=',
+      'page=1001&window=1',
+      'window=1&region=kansai&format=online',
+      'window=1&unknown=1',
+    ]) {
+      queries.length = 0;
+      assert.equal((await listApi(req('/api/events?' + invalid), env)).status, 400, invalid);
+      assert.equal(queries.length, 0);
+    }
+    // The compact option is not a Web query parameter; old Web hrefs still use page.
+    assert.equal((await listPage(req('/events/?window=1'), env)).status, 400);
+    assert.equal(
+      (await listApi(req('/api/events?window=1'), { ...env, CATALOG_ENABLED: 'false' })).status,
+      404,
+    );
+    const revoke = context();
+    await occurrenceAction(db, { action: 'revoke', slug: old.events[0].slug, version: 1 }, revoke);
+    const refreshed = await query('window=1', 6, 0);
+    assert.ok(!refreshed.events.some((e) => e.slug === old.events[0].slug));
+    assert.deepEqual(
+      refreshed.events.map((e) => e.slug),
+      old.events.slice(1, 6).map((e) => e.slug),
+    );
+  } finally {
+    sqlite.close();
+  }
+});

@@ -4252,6 +4252,47 @@ test('private pilot expiration during the detail read never starts history SQL',
   }
 });
 
+test('provider due lookup is read-only and matches atomic interval, backoff, UTC daily cap', async () => {
+  const { db, sqlite } = database({ syntheticShared: false });
+  try {
+    let now = Date.parse('2027-01-01T23:50:00Z');
+    const service = discovery(db, { enabled: true, clock: () => now });
+    const quota = { intervalMs: 60000, dailyLimit: 1 };
+    const row = () =>
+      sqlite.prepare('SELECT * FROM discovery_provider_limits WHERE provider=?').get('connpass');
+    assert.deepEqual(await service.providerRequestDue('connpass', quota), { due: true });
+    assert.equal(row(), undefined);
+    assert.equal((await service.reserveProviderRequest('connpass', quota)).reserved, true);
+    const saved = row();
+    assert.deepEqual(await service.providerRequestDue('connpass', quota), {
+      due: false,
+      reason: 'daily_limit',
+    });
+    assert.deepEqual(row(), saved);
+    await service.deferProviderRequest('connpass', 30 * 60000);
+    now += 15 * 60000;
+    assert.deepEqual(await service.providerRequestDue('connpass', quota), {
+      due: false,
+      reason: 'interval',
+    });
+    assert.equal((await service.reserveProviderRequest('connpass', quota)).reason, 'interval');
+    now += 15 * 60000;
+    assert.deepEqual(await service.providerRequestDue('connpass', quota), { due: true });
+    assert.equal((await service.reserveProviderRequest('connpass', quota)).requests, 1);
+    assert.equal(row().day, '2027-01-02');
+    await assert.rejects(
+      service.providerRequestDue('bad provider', quota),
+      /invalid provider quota/,
+    );
+    await assert.rejects(
+      service.providerRequestDue('connpass', { ...quota, dailyLimit: 0 }),
+      /invalid provider quota/,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('official navigation attribution changes only the public HTML CTA after a grant', async () => {
   const { db, sqlite } = database();
   try {
