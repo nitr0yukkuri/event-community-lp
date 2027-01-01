@@ -17,16 +17,29 @@ if (mode !== 'site-api') throw new Error('Invalid PERF_MODE');
 const eventSlug = __ENV.PERF_EVENT_SLUG || '';
 if (!/^event-[a-f0-9-]{36}$/i.test(eventSlug))
   throw new Error('PERF_EVENT_SLUG must come from the local synthetic fixture');
+const transport = __ENV.PERF_TRANSPORT || 'bridge';
+if (!['bridge', 'native'].includes(transport)) throw new Error('Invalid PERF_TRANSPORT');
 const profile = __ENV.PERF_PROFILE || 'smoke';
 if (!['smoke', 'capacity', 'users500'].includes(profile)) throw new Error('Invalid PERF_PROFILE');
 // Ordinary capacity testing does not allocate or record any new bridge trends.
 const bridgeProcessing =
-  profile === 'capacity' ? null : new Trend('bridge_processing_duration_ms', true);
+  profile === 'capacity' || transport === 'native'
+    ? null
+    : new Trend('bridge_processing_duration_ms', true);
 const bridgeBodyRead =
-  profile === 'capacity' ? null : new Trend('bridge_body_read_duration_ms', true);
-const bridgeResponseBytes = profile === 'capacity' ? null : new Trend('bridge_response_bytes');
-const bridgeObserved = profile === 'capacity' ? null : new Counter('bridge_diagnostics_observed');
-const bridgeMissing = profile === 'capacity' ? null : new Counter('bridge_diagnostics_missing');
+  profile === 'capacity' || transport === 'native'
+    ? null
+    : new Trend('bridge_body_read_duration_ms', true);
+const bridgeResponseBytes =
+  profile === 'capacity' || transport === 'native' ? null : new Trend('bridge_response_bytes');
+const bridgeObserved =
+  profile === 'capacity' || transport === 'native'
+    ? null
+    : new Counter('bridge_diagnostics_observed');
+const bridgeMissing =
+  profile === 'capacity' || transport === 'native'
+    ? null
+    : new Counter('bridge_diagnostics_missing');
 
 const paths = siteApiRoutes(eventSlug);
 
@@ -51,8 +64,10 @@ if (profile === 'users500') {
   );
 }
 if (profile === 'capacity') {
-  for (const vus of [20, 40])
+  for (const vus of [20, 40]) {
     thresholds['http_req_failed{scenario:load_' + vus + 'vus}'] = ['rate<0.01'];
+    if (transport === 'native') thresholds['checks{scenario:load_' + vus + 'vus}'] = ['rate==1'];
+  }
   Object.assign(
     thresholds,
     Object.fromEntries(
@@ -125,13 +140,15 @@ export default function () {
     if (Number.isFinite(dbDuration)) d1Duration.add(dbDuration, metricTags);
     if (Number.isFinite(dbCalls)) d1Calls.add(dbCalls, metricTags);
     if (Number.isFinite(dbRowsRead)) d1RowsRead.add(dbRowsRead, metricTags);
-    bridge = bridgeSample(response.headers);
-    bridgeObserved.add(bridge ? 1 : 0, metricTags);
-    bridgeMissing.add(bridge ? 0 : 1, metricTags);
-    if (bridge) {
-      bridgeProcessing.add(bridge.processingMs, metricTags);
-      bridgeBodyRead.add(bridge.bodyReadMs, metricTags);
-      bridgeResponseBytes.add(bridge.responseBytes, metricTags);
+    if (transport === 'bridge') {
+      bridge = bridgeSample(response.headers);
+      bridgeObserved.add(bridge ? 1 : 0, metricTags);
+      bridgeMissing.add(bridge ? 0 : 1, metricTags);
+      if (bridge) {
+        bridgeProcessing.add(bridge.processingMs, metricTags);
+        bridgeBodyRead.add(bridge.bodyReadMs, metricTags);
+        bridgeResponseBytes.add(bridge.responseBytes, metricTags);
+      }
     }
     d1MetadataComplete.add(response.headers['X-Perf-Db-Metadata-Complete'] === 'true', metricTags);
   }
@@ -144,12 +161,18 @@ export default function () {
         r.headers['X-Perf-Db-Calls'] !== undefined &&
         r.headers['X-Perf-Db-Rows-Read'] !== undefined &&
         r.headers['X-Perf-Db-Metadata-Complete'] !== undefined &&
-        bridge !== null),
+        (transport === 'bridge'
+          ? bridge !== null
+          : r.headers['X-Perf-Bridge-Processing-Ms'] === undefined)),
     'response contract': (r) => {
       try {
         if (type === 'summary') {
           const j = r.json();
-          return !!j.counts && Array.isArray(j.latest);
+          return (
+            !!j.counts &&
+            Array.isArray(j.latest) &&
+            (transport === 'bridge' || (j.counts.total === 100 && j.latest.length === 3))
+          );
         }
         if (type === 'members') {
           const j = r.json();
@@ -158,7 +181,12 @@ export default function () {
         if (type === 'list') {
           const j = r.json();
           return (
-            Array.isArray(j.events) && Number.isInteger(j.page) && typeof j.hasNext === 'boolean'
+            Array.isArray(j.events) &&
+            Number.isInteger(j.page) &&
+            typeof j.hasNext === 'boolean' &&
+            (transport === 'bridge' ||
+              (j.events.every((e) => typeof e.slug === 'string') &&
+                (!['no_match', 'combined'].includes(name) || j.events.length === 0)))
           );
         }
         if (type === 'detail') return r.json().slug === eventSlug;
