@@ -139,6 +139,8 @@ export function officialUrl(raw, required = true) {
   if (/\/(?:private|invite|secret|token|auth|share-token)(?:\/|$)/i.test(url.pathname))
     fail('限定URLは公開できません');
   url.hash = '';
+  // Persist only canonical URLs that can pass the same validation on read.
+  if (url.href.length > 1200) fail('公式URLの長さ・文字が不正です');
   return url.href;
 }
 export function instant(raw, label, required = false) {

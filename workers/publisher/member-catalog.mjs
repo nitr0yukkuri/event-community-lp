@@ -298,7 +298,7 @@ function field(e, origin) {
     !validSlug(e?.slug) ||
     typeof e.name !== 'string' ||
     !e.name.trim() ||
-    e.name.length > 150 ||
+    [...e.name].length > 150 ||
     !Object.hasOwn(categoryLabels, e.category)
   )
     throw Error('invalid event');
