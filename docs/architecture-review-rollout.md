@@ -14,7 +14,7 @@
 - 無効状態・許可外チャンネル・一般会員・不正署名は利用不可。運営者による明示の公式 URL 投稿だけが候補として受理される。分類ロールは提案であり、公式取得・項目別確認・承認を代替しない。
 - 同じ URL の再送、429、一時的な接続エラー、変更／削除、候補待機と公開未承認を確認する。再送が受理されない場合に既存候補や編集者の判断を上書きしない。
 - 公式情報とロールのヒントが食い違う架空イベントを審査し、正式な分類だけが検索可能になり、開催期間・一般募集期限・学生支援期限が独立することを確認する。
-- Web、Discord の閲覧専用 `/events`、適用する場合の RSS／ICS／MCP で同じ承認済み共有イベントを確認する。公開停止後、新規取得では全経路から除外する。取り消し後も表示された古い Discord 応答や第三者キャッシュは自動撤回できると約束しない。
+- Web、Discord の閲覧専用 `/events`、適用する場合の RSS／ICS／MCP で同じ承認済み・明示grant済み開催回を確認する。承認だけでは非公開であること、別開催回・版や旧URL台帳にgrantが継承されないことも確認する。公開停止後、新規取得では全経路から除外する。取り消し後も表示された古い Discord 応答や第三者キャッシュは自動撤回できると約束しない。
 - ローカルの `npm run test:d1` は架空データの workerd/D1 を使い、共有・昇格・承認・検索・公開停止を試験する。PR #199/#200 の署名付き Discord 応答テストと合わせて実行する。実 Discord と外部サイト・本番環境では実行しない。
 
 ## 運用ログと容量
@@ -28,9 +28,9 @@ Discovery Worker は有効な cron 実行の後に `discovery_health` を一度�
 
 ## 共有 URL と開催回
 
-`0014_community_shared_urls.sql` は canonical URL と初回共有日時のみを保持する。 `0016_community_shared_url_lookup.sql` は公開版の identity をその版の開始日時と共有 URL で照合するが、共有時点の開催回の独立した証跡は保持しない。
+`0014_community_shared_urls.sql` は canonical URL と初回共有日時のみを保持する。旧 `0016_community_shared_url_lookup.sql` は identity と共有URLを照合したが、同じURLを別年の開催回に再利用すると、どの回が共有されたか識別できなかった。
 
-例えば、同じ公式 URL を 2027 年・2028 年の別開催に再利用すると、両版の identity にそれぞれの開始時刻が含まれ、URL 台帳だけではどちらの回を共有したか識別できない。現行では共通 URL を取り込み対象にしない。運営者は個別開催 URL を選ぶこと。個別 URL を用意できない提供元が実際に必要になった場合だけ、公開承認時の開催回との対応、既存共有記録の移行・再確認・撤回方法を [#53](https://github.com/nitr0yukkuri/event-community-lp/issues/53) の完了条件として設計し、架空の再利用 URL で別開催回を誤公開しないことを検証する。
+現行の `0020_community_occurrence_grants.sql` は開催回・承認版・公開時刻の明示grantとrevokeを要求する。URL台帳の旧記録からgrantを自動継承しない。運営者は個別開催URLを選び、対象開催回を照合し、[Editor](editor.md)の手順で明示許可する。`0021_independent_official_publication.sql` は独立取得した公式事実の有効な出典policy・版ごとの証拠・明示grantを別経路として追加する。Discord由来データをこの経路へ流さず、policyの初期値は空、自動取得は許可しない。公開経路は同一の `community_events` を読み、revoke・unpublish・policy失効/撤回で新規取得から除外する。別名統合、canonical redirect、投稿単位の追跡は [#53](https://github.com/nitr0yukkuri/event-community-lp/issues/53) の残作業であり、自動統合は行わない。障害時には公開offを維持し、旧URLのみの公開viewに戻さない。 [台帳収束手順](catalog-ledger-reconciliation.md)を参照。
 
 ## 性能検証と次の判断
 

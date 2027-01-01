@@ -136,4 +136,4 @@ PERF_NATIVE_REPORT=/tmp/site-native-comparison.json node perf/native-site-compar
 
 JSON/Markdown artifactで全体・route別の成功/失敗・p50/p95/p99・TTFB・byte長と診断metadata・ローカルプロセス観測を確認できる。短い性能観測であり新たなレイテンシ閾値を設けない。HTTPエラーは観測として記録し、同一データのwarmupや正常応答契約が一致しないときは比較自体を無効にする。CIは比較ハーネス変更時または手動実行時のみ。500 VU負荷を新しいワークフローに追加しない。本番/staging/実データ・Grafana Cloudへ通信しない。
 
-次のDB改善は別段階。新しいfacet/地域/学生支援・締切sort・一致なしを含め、合成1,000/10,000件の `perf/shared-url-baseline.mjs` 比較に対象クエリとEXPLAIN・rows_readを追加して調べる。公開承認と明示共有URLの交差・公開停止を守る索引やRead Modelだけを検討する。ローカルのnative/bridge CPU・遅延差からCloudflare本番DBの原因や無料枠内運用を断定しない。
+次のDB改善は別段階。新しいfacet/地域/学生支援・締切sort・一致なしを含め、合成1,000/10,000件の `perf/shared-url-baseline.mjs` 比較に対象クエリとEXPLAIN・rows_readを追加して調べる。現行の開催回・承認版・公開時刻単位のgrant、独立公式情報の出典証拠・失効/撤回、公開停止を守る索引やRead Modelだけを検討する。旧URLのみの公開viewへの切り戻しは行わない。ローカルのnative/bridge CPU・遅延差からCloudflare本番DBの原因や無料枠内運用を断定しない。
