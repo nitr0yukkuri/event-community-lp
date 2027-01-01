@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2027-01-01",
+  "purpose": "Local fact-based evaluation only; never a publication decision or a source allowlist.",
+  "sources": {
+    "kobe": {
+      "organizer": "神戸市",
+      "policyUrl": "https://www.city.kobe.lg.jp/documents/19135/20170630041802-1.pdf",
+      "license": "神戸市ウェブサイト利用規約（CC BY 4.0互換）",
+      "attribution": "神戸市公式発表をイベント共有鯖が試験用に整理。出典は各 officialUrl。"
+    },
+    "statistics": {
+      "organizer": "総務省統計局",
+      "policyUrl": "https://www.stat.go.jp/info/riyou.html",
+      "license": "PDL1.0（CC BY 4.0互換）",
+      "attribution": "総務省統計局の公表情報をイベント共有鯖が試験用に整理。出典は各 officialUrl。"
+    },
+    "digital": {
+      "organizer": "デジタル庁",
+      "policyUrl": "https://www.digital.go.jp/copyright-policy",
+      "license": "PDL1.0",
+      "attribution": "デジタル庁の公表情報をイベント共有鯖が試験用に整理。出典は各 officialUrl。"
+    }
+  },
+  "cases": [
+    {
+      "id": "kobe-program",
+      "source": "kobe",
+      "officialUrl": "https://www.city.kobe.lg.jp/a14333/901013066320.html",
+      "title": "Microsoft AI Co-Innovation Lab KOBE 学生×企業共創開発プログラム（下期）",
+      "inputSummary": "生成AIを利用する研修と企業課題の開発。",
+      "facts": {
+        "start": "2027-02-17T12:00+09:00",
+        "end": null,
+        "endDateCandidates": ["2027-03-25", "2027-03-26"],
+        "deadline": "2027-01-31T23:59+09:00",
+        "prefecture": "兵庫県",
+        "country": "JP",
+        "format": null,
+        "fee": "free",
+        "studentTarget": "yes",
+        "vocationalEligible": "yes",
+        "travelSupport": "no",
+        "lodgingSupport": "unknown",
+        "support": "unknown"
+      },
+      "expectedProposal": {
+        "category": null,
+        "tags": ["ai", "generative_ai"]
+      },
+      "manual": {
+        "category": "other",
+        "decision": "review",
+        "reason": "複数日程・現地研修と一部オンライン。全体の同時配信形式と最終日は未確定。学籍と支援資格は別。"
+      },
+      "evidenceLocator": "期間、募集要項"
+    },
+    {
+      "id": "statistics-python",
+      "source": "statistics",
+      "officialUrl": "https://www.stat.go.jp/info/guide/public/houdou/pdf/ho261110.pdf",
+      "title": "統計解析プログラミング（データサイエンス・オンライン講座）",
+      "inputSummary": "AIとPythonの基礎を扱うオンライン講座。",
+      "facts": {
+        "startDate": "2027-01-12",
+        "endDate": "2027-03-16",
+        "deadlineDate": "2027-02-22",
+        "start": null,
+        "end": null,
+        "deadline": null,
+        "format": "online",
+        "fee": "free",
+        "studentTarget": "unknown",
+        "vocationalEligible": "unknown",
+        "support": "unknown",
+        "openToAnyone": true,
+        "datesPlanned": true
+      },
+      "expectedProposal": {
+        "category": null,
+        "tags": ["ai", "python"]
+      },
+      "manual": {
+        "category": "other",
+        "decision": "review",
+        "reason": "日付のみ。特定開始時刻を発明せず、講座を掲載対象とするか確認。"
+      },
+      "evidenceLocator": "1ページ目、開講期間・受講登録"
+    },
+    {
+      "id": "statistics-seminar-1",
+      "source": "statistics",
+      "officialUrl": "https://www.stat.go.jp/rikatsuyou/training/",
+      "title": "ビジネスパーソン向け統計データ利活用セミナー",
+      "inputSummary": "政府統計を利用したデータ分析。",
+      "facts": {
+        "start": "2027-01-14T18:00+09:00",
+        "end": "2027-01-14T21:00+09:00",
+        "deadline": null,
+        "format": "online",
+        "fee": "unknown",
+        "studentTarget": "unknown",
+        "vocationalEligible": "unknown",
+        "support": "unknown",
+        "professionalTarget": "yes"
+      },
+      "expectedProposal": {
+        "category": null,
+        "tags": []
+      },
+      "manual": {
+        "category": "other",
+        "decision": "review",
+        "reason": "同じ公式URLの別開催回。WEBセミナーと確認。費用・学生資格は情報不足。"
+      },
+      "evidenceLocator": "ビジネスパーソン向け統計データ利活用セミナー、冒頭のWEBセミナー説明・開催日時"
+    },
+    {
+      "id": "statistics-seminar-2",
+      "source": "statistics",
+      "officialUrl": "https://www.stat.go.jp/rikatsuyou/training/",
+      "title": "ビジネスパーソン向け統計データ利活用セミナー",
+      "inputSummary": "政府統計を利用したデータ分析。",
+      "facts": {
+        "start": "2027-01-27T14:00+09:00",
+        "end": "2027-01-27T17:00+09:00",
+        "deadline": null,
+        "format": "online",
+        "fee": "unknown",
+        "studentTarget": "unknown",
+        "vocationalEligible": "unknown",
+        "support": "unknown",
+        "professionalTarget": "yes"
+      },
+      "expectedProposal": {
+        "category": null,
+        "tags": []
+      },
+      "manual": {
+        "category": "other",
+        "decision": "review",
+        "reason": "同じ公式URLの別開催回。WEBセミナーと確認。費用・学生資格は情報不足。"
+      },
+      "evidenceLocator": "ビジネスパーソン向け統計データ利活用セミナー、冒頭のWEBセミナー説明・開催日時"
+    },
+    {
+      "id": "statistics-seminar-3",
+      "source": "statistics",
+      "officialUrl": "https://www.stat.go.jp/rikatsuyou/training/",
+      "title": "ビジネスパーソン向け統計データ利活用セミナー",
+      "inputSummary": "政府統計を利用したデータ分析。",
+      "facts": {
+        "start": "2027-02-20T14:00+09:00",
+        "end": "2027-02-20T17:00+09:00",
+        "deadline": null,
+        "format": "online",
+        "fee": "unknown",
+        "studentTarget": "unknown",
+        "vocationalEligible": "unknown",
+        "support": "unknown",
+        "professionalTarget": "yes"
+      },
+      "expectedProposal": {
+        "category": null,
+        "tags": []
+      },
+      "manual": {
+        "category": "other",
+        "decision": "review",
+        "reason": "同じ公式URLの別開催回。WEBセミナーと確認。費用・学生資格は情報不足。"
+      },
+      "evidenceLocator": "ビジネスパーソン向け統計データ利活用セミナー、冒頭のWEBセミナー説明・開催日時"
+    },
+    {
+      "id": "digital-historical",
+      "source": "digital",
+      "officialUrl": "https://www.digital.go.jp/policies/legal-practice/hackathon",
+      "title": "法令APIハッカソン",
+      "inputSummary": "法令APIを利用したサービス開発。",
+      "facts": {
+        "startDate": "2023-11-10",
+        "endDate": "2023-11-17",
+        "start": null,
+        "end": null,
+        "deadline": null,
+        "format": null,
+        "eventStatus": "completed",
+        "studentTarget": "unknown",
+        "vocationalEligible": "unknown",
+        "support": "unknown"
+      },
+      "expectedProposal": {
+        "category": "hackathon",
+        "tags": []
+      },
+      "manual": {
+        "category": "hackathon",
+        "decision": "historical-only",
+        "reason": "開催済み、開始・終了時刻なし、セッションによって形式が異なる。"
+      },
+      "evidenceLocator": "開催の概要"
+    },
+    {
+      "id": "digital-showcase",
+      "source": "digital",
+      "officialUrl": "https://www.digital.go.jp/policies/education/r8-education-security-attendees",
+      "title": "教育情報セキュリティ自治体向けショーケース",
+      "inputSummary": "クラウドを利用した教育向けセキュリティ対策。",
+      "facts": {
+        "start": "2027-02-19T10:00+09:00",
+        "end": null,
+        "endApproximate": "2027-02-19T16:30+09:00",
+        "deadline": null,
+        "deadlineDate": "2027-02-17",
+        "format": "hybrid",
+        "prefecture": "東京都",
+        "country": "JP",
+        "fee": "free",
+        "studentTarget": "unknown",
+        "vocationalEligible": "unknown",
+        "support": "unknown",
+        "target": "自治体・教育関係者・事業者"
+      },
+      "expectedProposal": {
+        "category": null,
+        "tags": ["cloud", "security"]
+      },
+      "manual": {
+        "category": "other",
+        "decision": "exclude-from-student-results",
+        "reason": "学生を対象とする根拠なし。対象外と断定するのではなく学生向け検索に出さない。"
+      },
+      "evidenceLocator": "対象、開催概要"
+    }
+  ]
+}
