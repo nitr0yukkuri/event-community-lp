@@ -173,7 +173,14 @@ try {
       )((url) => handleSite(new Request(url), env)),
     );
   const assertRoutes = async (visible) => {
-    for (const path of ['/events/', '/api/events', '/events.xml', '/events.ics', '/sitemap.xml']) {
+    for (const path of [
+      '/events/',
+      '/api/events',
+      '/api/events?window=1',
+      '/events.xml',
+      '/events.ics',
+      '/sitemap.xml',
+    ]) {
       const r = await get(path);
       assert.equal(r.status, 200, path);
       const t = await r.text();
@@ -306,7 +313,14 @@ try {
   );
   await c.action('approve', slug, 1, ctx());
   const assertIndependent = async (visible) => {
-    for (const path of ['/events/', '/api/events', '/events.xml', '/events.ics', '/sitemap.xml']) {
+    for (const path of [
+      '/events/',
+      '/api/events',
+      '/api/events?window=1',
+      '/events.xml',
+      '/events.ics',
+      '/sitemap.xml',
+    ]) {
       const response = await get(path);
       assert.equal(response.status, 200, path);
       const body = await response.text();
@@ -399,7 +413,14 @@ try {
     ).status,
     400,
   );
-  for (const path of ['/events/', '/api/events', '/events.xml', '/events.ics', '/sitemap.xml']) {
+  for (const path of [
+    '/events/',
+    '/api/events',
+    '/api/events?window=1',
+    '/events.xml',
+    '/events.ics',
+    '/sitemap.xml',
+  ]) {
     const body = await (await get(path)).text();
     assert.ok(
       !body.includes('SyntheticPrivateEncodedFixture') &&

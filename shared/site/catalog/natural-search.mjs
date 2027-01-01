@@ -85,20 +85,21 @@ function completionPreview(intent) {
 export function naturalSearchEntry(env) {
   if (env.NATURAL_SEARCH_ENABLED !== 'true') return '';
   return (
-    '<section class="natural-entry catalog-entry" aria-labelledby="natural-entry-title"><div class="search-heading"><h2 id="natural-entry-title">文章で探す</h2></div><p class="search-hint">' +
-    (completionOn(env)
-      ? 'AI補完は任意です。'
-      : llmOn(env)
-        ? 'AIが条件の解釈を補助します。'
-        : 'AI未使用。') +
-    '条件を確認して検索します。</p><form class="natural-form" method="post" action="/events/ai/"><label class="sr-only" for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="1" maxlength="240" placeholder="例：関西でGo" required></textarea>' +
+    '<form class="catalog-primary-search" method="post" action="/events/ai/"><label class="sr-only" for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="1" maxlength="240" placeholder="イベントを探す（例：関西でGo）" required></textarea>' +
+    '<button type="submit" aria-label="条件を確認する">条件確認</button>' +
     completionOptIn(env) +
-    '<div class="natural-actions"><button type="submit">条件を確認する <span aria-hidden="true">→</span></button></div></form>' +
-    '<form class="natural-presets" method="post" action="/events/ai/" aria-label="自然言語検索の例"><span>例</span>' +
+    (llmOn(env) && !completionOn(env) ? '<p class="small">AIが条件の解釈を補助します。</p>' : '') +
+    '</form>'
+  );
+}
+export function naturalSearchExamples(env) {
+  if (env.NATURAL_SEARCH_ENABLED !== 'true') return '';
+  return (
+    '<form class="natural-presets" method="post" action="/events/ai/" aria-label="自然言語検索の例"><span>検索例</span>' +
     [
       ['関西でインフラの勉強会', '関西インフラ'],
       ['オンラインのハッカソン', 'オンラインハック'],
-      ['交通費支援のあるカンファレンス', '交通費支援'],
+      ['学生支援と交通費支援のあるカンファレンス', '交通費支援'],
     ]
       .map(
         ([query, label]) =>
@@ -113,7 +114,7 @@ export function naturalSearchEntry(env) {
           '</button>',
       )
       .join('') +
-    '</form></section>'
+    '</form>'
   );
 }
 export async function naturalSearchPage(request, env) {

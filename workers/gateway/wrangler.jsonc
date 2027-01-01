@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "event-community-gateway",
+  "name": "event-community-gateway-presence-candidate",
   "main": "index.mjs",
   "compatibility_date": "2026-12-24",
   "durable_objects": {
@@ -14,11 +14,18 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["DiscordGateway"]
+      "new_sqlite_classes": [
+        "DiscordGateway"
+      ]
     }
   ],
+  "vars": {
+    "GATEWAY_PRESENCE_ENABLED": "false"
+  },
   "observability": {
     "enabled": true
-  }
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true
 }
-

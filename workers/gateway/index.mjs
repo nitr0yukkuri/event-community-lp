@@ -5,6 +5,18 @@ const onlinePresence = { since: null, activities: [], status: 'online', afk: fal
 const startAlarmDelay = 5 * 60 * 1000;
 const connectionTimeoutDelay = 30 * 1000;
 const encoder = new TextEncoder();
+// Old deployments with no setting retain their behavior; the checked-in config
+// explicitly opts out. Unexpected configured values also fail closed.
+const presenceEnabled = (env) =>
+  env.GATEWAY_PRESENCE_ENABLED === undefined || env.GATEWAY_PRESENCE_ENABLED === 'true';
+const disabledResponse = (isStart) =>
+  Response.json(
+    { state: 'disabled' },
+    {
+      status: isStart ? 503 : 200,
+      headers: { 'Cache-Control': 'no-store' },
+    },
+  );
 
 async function matchesSecret(candidate, expected) {
   if (!candidate || !expected) return false;
@@ -26,6 +38,7 @@ export class DiscordGateway {
     this.socket = null;
     this.connectionInProgress = false;
     this.connectionGeneration = 0;
+    this.connectionAbort = null;
     this.sessionId = null;
     this.sequence = null;
     this.resumeGatewayUrl = null;
@@ -37,7 +50,7 @@ export class DiscordGateway {
     this.resumeNextConnection = false;
     this.heartbeatAcknowledged = true;
     this.fatal = false;
-    this.state = 'idle';
+    this.state = presenceEnabled(env) ? 'idle' : 'disabled';
   }
 
   async fetch(request) {
@@ -48,6 +61,11 @@ export class DiscordGateway {
       return new Response('Not Found', { status: 404 });
     }
 
+    if (!presenceEnabled(this.env)) {
+      await this.stopPresence();
+      return disabledResponse(isEnsure);
+    }
+
     if (!this.env.DISCORD_BOT_TOKEN) {
       this.state = 'missing_secret';
       return Response.json(
@@ -56,8 +74,17 @@ export class DiscordGateway {
       );
     }
 
-    if ((await this.ctx.storage.getAlarm()) === null) {
+    const alarm = await this.ctx.storage.getAlarm();
+    if (!presenceEnabled(this.env)) {
+      await this.stopPresence();
+      return disabledResponse(isEnsure);
+    }
+    if (alarm === null) {
       await this.ctx.storage.setAlarm(Date.now() + startAlarmDelay);
+    }
+    if (!presenceEnabled(this.env)) {
+      await this.stopPresence();
+      return disabledResponse(isEnsure);
     }
     if (isEnsure) this.restart();
     if (!this.fatal && !this.isSocketActive()) this.connect();
@@ -65,7 +92,21 @@ export class DiscordGateway {
   }
 
   restart() {
+    this.resetConnection('Gateway restart requested', 'idle');
+  }
+
+  async stopPresence() {
+    this.resetConnection('Gateway presence disabled', 'disabled');
+    // This is called by a previously persisted alarm as well as a disabled
+    // internal invocation. Do not re-arm. No persistent user/session data changes.
+    await this.ctx.storage.deleteAlarm();
+    this.log('presence_disabled_alarm_deleted');
+  }
+
+  resetConnection(reason, state) {
     this.connectionGeneration += 1;
+    this.connectionAbort?.abort();
+    this.connectionAbort = null;
     this.connectionInProgress = false;
     this.fatal = false;
     this.clearReconnectTimer();
@@ -73,12 +114,12 @@ export class DiscordGateway {
     this.clearConnectionTimer();
     this.clearSession();
     this.reconnectAttempt = 0;
-    this.state = 'idle';
+    this.state = state;
     const socket = this.socket;
     this.socket = null;
     if (socket && socket.readyState !== WebSocket.CLOSED) {
       try {
-        socket.close(1000, 'Gateway restart requested');
+        socket.close(1000, reason);
       } catch {
         this.log('restart_socket_close_failed');
       }
@@ -86,12 +127,17 @@ export class DiscordGateway {
   }
 
   async alarm() {
+    if (!presenceEnabled(this.env)) {
+      await this.stopPresence();
+      return;
+    }
     if (!this.env.DISCORD_BOT_TOKEN) {
       this.state = 'missing_secret';
     } else if (!this.fatal && !this.isSocketActive()) {
       this.connect();
     }
     await this.ctx.storage.setAlarm(Date.now() + startAlarmDelay);
+    if (!presenceEnabled(this.env)) await this.stopPresence();
   }
 
   isSocketActive() {
@@ -107,7 +153,7 @@ export class DiscordGateway {
   }
 
   send(op, data) {
-    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    if (!presenceEnabled(this.env) || this.socket?.readyState !== WebSocket.OPEN) return false;
     try {
       this.socket.send(JSON.stringify({ op, d: data }));
       return true;
@@ -119,27 +165,39 @@ export class DiscordGateway {
   }
 
   connect() {
-    if (this.fatal || this.connectionInProgress || this.reconnectTimer || this.isSocketActive())
+    if (
+      !presenceEnabled(this.env) ||
+      this.fatal ||
+      this.connectionInProgress ||
+      this.reconnectTimer ||
+      this.isSocketActive()
+    )
       return;
     this.clearHeartbeatTimer();
     this.connectionGeneration += 1;
     const generation = this.connectionGeneration;
     this.connectionInProgress = true;
+    this.connectionAbort = new AbortController();
+    const signal = this.connectionAbort.signal;
     this.state = 'connecting';
 
     const resuming = this.resumeNextConnection && Boolean(this.sessionId && this.resumeGatewayUrl);
     this.resumeNextConnection = false;
-    void this.openSocket(resuming, generation);
+    void this.openSocket(resuming, generation, signal);
   }
 
-  async openSocket(resuming, generation) {
+  async openSocket(resuming, generation, signal) {
+    const current = () =>
+      presenceEnabled(this.env) && generation === this.connectionGeneration && !signal.aborted;
     try {
+      if (!current()) return;
       let baseUrl = this.resumeGatewayUrl;
       if (!resuming) {
         const response = await fetch(gatewayBotEndpoint, {
           headers: { Authorization: `Bot ${this.env.DISCORD_BOT_TOKEN}` },
+          signal,
         });
-        if (generation !== this.connectionGeneration) return;
+        if (!current()) return;
         if (response.status === 401 || response.status === 403) {
           this.fatal = true;
           this.state = 'fatal';
@@ -165,12 +223,12 @@ export class DiscordGateway {
               }
             }
           }
-          if (generation !== this.connectionGeneration) return;
+          if (!current()) return;
           this.scheduleReconnect(Boolean(this.sessionId && this.resumeGatewayUrl), retryDelay);
           return;
         }
         const gateway = await response.json();
-        if (generation !== this.connectionGeneration) return;
+        if (!current()) return;
         if (typeof gateway.url !== 'string') throw new Error('Gateway URL missing');
         const remainingIdentifies = gateway.session_start_limit?.remaining;
         if (Number.isFinite(remainingIdentifies) && remainingIdentifies <= 0) {
@@ -186,7 +244,7 @@ export class DiscordGateway {
         baseUrl = gateway.url;
       }
 
-      if (generation !== this.connectionGeneration || this.fatal) return;
+      if (!current() || this.fatal) return;
       const url = new URL(baseUrl);
       url.searchParams.set('v', '10');
       url.searchParams.set('encoding', 'json');
@@ -222,17 +280,21 @@ export class DiscordGateway {
         if (this.socket === socket) this.handleClose(socket, event);
       });
     } catch {
-      if (generation === this.connectionGeneration && !this.fatal) {
+      if (current() && !this.fatal) {
         this.state = 'disconnected';
         this.log('connect_failed');
         this.scheduleReconnect(Boolean(this.sessionId && this.resumeGatewayUrl));
       }
     } finally {
-      if (generation === this.connectionGeneration) this.connectionInProgress = false;
+      if (generation === this.connectionGeneration) {
+        this.connectionInProgress = false;
+        this.connectionAbort = null;
+      }
     }
   }
 
   handleMessage(socket, raw, resuming) {
+    if (!presenceEnabled(this.env) || this.socket !== socket) return;
     let packet;
     try {
       packet = JSON.parse(String(raw));
@@ -319,7 +381,10 @@ export class DiscordGateway {
 
   scheduleHeartbeat(delay) {
     this.clearHeartbeatTimer();
+    if (!presenceEnabled(this.env)) return;
+    const generation = this.connectionGeneration;
     this.heartbeatTimer = setTimeout(() => {
+      if (generation !== this.connectionGeneration || !presenceEnabled(this.env)) return;
       this.heartbeatTimer = null;
       this.sendHeartbeat();
       if (this.socket?.readyState === WebSocket.OPEN)
@@ -366,14 +431,16 @@ export class DiscordGateway {
   }
 
   scheduleReconnect(shouldResume, delay) {
-    if (this.fatal || this.reconnectTimer) return;
+    if (!presenceEnabled(this.env) || this.fatal || this.reconnectTimer) return;
     this.resumeNextConnection = shouldResume && Boolean(this.sessionId && this.resumeGatewayUrl);
     const baseDelay = delay ?? Math.min(1000 * 2 ** this.reconnectAttempt, 30000);
     const backoff =
       delay === undefined ? Math.floor(baseDelay * (0.75 + Math.random() * 0.5)) : delay;
     this.reconnectAttempt += 1;
     this.log(`reconnect_in_${Math.ceil(backoff / 1000)}s`);
+    const generation = this.connectionGeneration;
     this.reconnectTimer = setTimeout(() => {
+      if (generation !== this.connectionGeneration || !presenceEnabled(this.env)) return;
       this.reconnectTimer = null;
       this.connect();
     }, backoff);
@@ -431,6 +498,10 @@ export default {
         { status: 401, headers: { 'Cache-Control': 'no-store' } },
       );
     }
+
+    // Keep auth before exposing state. In disabled mode even status does not
+    // wake the Durable Object or recreate its recovery alarm.
+    if (!presenceEnabled(env)) return disabledResponse(isStart);
 
     const id = env.DISCORD_GATEWAY.idFromName('event-publisher-gateway');
     const gateway = env.DISCORD_GATEWAY.get(id);

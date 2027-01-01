@@ -43,6 +43,10 @@ test('natural search takes priority, previews rule-derived facets, and keeps man
       });
     });
     await page.goto('https://community.example.net/events/');
+    const openFilters = async () => {
+      const disclosure = page.locator('.catalog-filter-disclosure');
+      if (await disclosure.count()) await disclosure.locator('summary').click();
+    };
     const natural = page.getByRole('textbox', { name: '探したいイベント' });
     await expect(natural).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -54,12 +58,14 @@ test('natural search takes priority, previews rule-derived facets, and keeps man
     await page.getByRole('link', { name: 'この条件で検索する' }).click();
     await expect(page).toHaveURL(/region=kansai/);
     await expect(page).toHaveURL(/topic=infrastructure/);
+    await openFilters();
     await expect(page.locator('#region')).toHaveValue('kansai');
     await expect(page.locator('#topic')).toHaveValue('infrastructure');
     await page.locator('#topic').selectOption('security');
     await page.getByRole('button', { name: '検索', exact: true }).click();
     await expect(page).toHaveURL(/topic=security/);
     await expect(page).toHaveURL(/region=kansai/);
+    await openFilters();
     // Keep the natural search's country scope visible and editable. The form
     // preserves invalid input on 400 and lets the user choose how to fix it.
     await expect(page.locator('#country')).toHaveValue('JP');
@@ -76,6 +82,7 @@ test('natural search takes priority, previews rule-derived facets, and keeps man
     await page.locator('#country').selectOption('');
     await page.getByRole('button', { name: '検索', exact: true }).click();
     await expect(page).toHaveURL(/region=overseas/);
+    await openFilters();
     await expect(page.locator('#country')).toHaveValue('');
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.locator('#region').selectOption('kansai');

@@ -1,4 +1,4 @@
-import { naturalSearchEntry } from './catalog/natural-search.mjs';
+import { naturalSearchEntry, naturalSearchExamples } from './catalog/natural-search.mjs';
 import { siteConfigForRequest } from './runtime-config.mjs';
 import { errorPage, html } from './catalog/http.mjs';
 import { listOptions, conflictingListForm, queryFor, pageLink } from './catalog/query.mjs';
@@ -21,11 +21,10 @@ import {
   geographyFormNotice,
   activeFilters,
   listNav,
-  listOrder,
+  keywordSearch,
   approachingDeadline,
   editorialSection,
   card,
-  discordCTA,
   crumbsFor,
   tagMarkup,
   programMarkup,
@@ -109,47 +108,48 @@ export async function listPage(request, env, fixed = {}) {
     const empty = filtered
       ? '<div class="empty-state"><p>この条件に合う掲載イベントはありません。</p><p>条件を変更するか、<a href="/events/">すべての掲載イベントを見る</a>。</p></div>'
       : '<div class="empty-state"><p>現在、表示できる共有イベントはありません。</p><p>開催期間を変更するか、Discordで最新の共有情報をご確認ください。</p></div>';
-    // The natural search is the primary entry only when its runtime flag is enabled.
-    // Keep the manual form visible for disabled natural search and active refinements.
-    const collapseManual = env.NATURAL_SEARCH_ENABLED === 'true' && !filtered;
-    const searchEntry =
-      '<section id="event-search-controls" class="catalog-search" aria-label="イベント検索">' +
-      naturalSearchEntry(env) +
-      (collapseManual
-        ? '<details class="manual-search manual-search-disclosure"><summary>キーワード・詳細条件で探す</summary>'
-        : '<div class="manual-search">') +
-      filterForm(opts, params, { expanded: filtered }) +
-      (collapseManual ? '</details>' : '</div>') +
-      '</section>';
+    const naturalOn = env.NATURAL_SEARCH_ENABLED === 'true';
+    const advancedCount = [...params].filter(
+      ([k, v]) =>
+        k !== 'category' &&
+        !(k === 'support' && v === 'yes') &&
+        !(k === 'when' && v === 'upcoming') &&
+        !(k === 'sort' && v === 'date'),
+    ).length;
+    const editorial = query.size === 0 ? editorialSection(path) : '';
     const content =
-      '<div class="catalog-heading"><h1>' +
+      '<div class="catalog-list-view"><div class="catalog-heading"><h1>' +
       (path === '/events/' ? 'イベントを探す' : title) +
-      '</h1><p class="small">Discord共有・公式確認済み。受付状況は公式へ。</p><p class="catalog-stats"><strong>このページに' +
+      '</h1><p class="catalog-stats">このページに' +
       rows.length +
-      '件</strong>' +
-      (urgentCount ? '<span>うち一般募集期限が7日以内：' + urgentCount + '件</span>' : '') +
-      '</p></div>' +
-      (filtered ? '' : searchEntry) +
-      activeFilters(params) +
-      '<div class="catalog-refine">' +
+      '件' +
+      (urgentCount ? ' · 締切7日以内 ' + urgentCount + '件' : '') +
+      '</p></div><section id="event-search-controls" class="catalog-search" aria-label="イベント検索">' +
+      (naturalOn ? naturalSearchEntry(env) : keywordSearch(opts, params)) +
+      '</section><div class="catalog-tools">' +
       listNav(opts, params) +
-      listOrder(opts, params) +
-      '</div>' +
-      '<section class="catalog-results" aria-labelledby="results-title"><div class="result-heading"><div><h2 id="results-title">' +
+      '<details class="catalog-filter-disclosure"><summary>絞り込み' +
+      (advancedCount ? ' (' + advancedCount + ')' : '') +
+      '</summary><div class="catalog-filter-panel">' +
+      activeFilters(params) +
+      filterForm(opts, params, { inline: true, showQuery: naturalOn }) +
+      naturalSearchExamples(env) +
+      '</div></details></div><section class="catalog-results" aria-labelledby="results-title"><h2 id="results-title" class="sr-only">' +
       (filtered ? '検索結果' : '公開イベント') +
-      '</h2></div>' +
-      (filtered ? '<a href="#event-search-controls">検索条件を変更する ↓</a>' : '') +
-      '</div>' +
+      '</h2>' +
       (rows.length
         ? '<div class="event-list">' + rows.map((e) => card(e, now)).join('') + '</div>'
         : empty) +
       '<nav class="pagination" aria-label="ページ送り">' +
       (opts.page > 1 ? '<a href="' + pageLink(url, opts.page - 1) + '">前へ</a>' : '') +
       (hasNext ? '<a href="' + pageLink(url, opts.page + 1) + '">次へ</a>' : '') +
-      '</nav></section>' +
-      (filtered ? searchEntry : '') +
-      (query.size === 0 ? editorialSection(path) : '') +
-      discordCTA(c.invite);
+      '</nav></section><p class="catalog-source-note">公式情報の確認時点で掲載。受付・日程は公式ページでご確認ください。</p>' +
+      (editorial
+        ? '<details class="catalog-about"><summary>イベントの探し方・掲載方針</summary>' +
+          editorial +
+          '</details>'
+        : '') +
+      '</div>';
     return html(
       renderPage({
         title,
@@ -158,6 +158,8 @@ export async function listPage(request, env, fixed = {}) {
         canonical,
         index,
         crumbs: crumbsFor(title, path),
+        showBreadcrumbs: false,
+        compactFooter: true,
         invite: c.invite,
         currentPath: path,
       }),

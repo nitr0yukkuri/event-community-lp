@@ -1,44 +1,26 @@
-# Discord Gateway on Cloudflare
+# Discord Gateway on Cloudflare: deployment drift hold
 
-This Worker keeps the Event Publisher bot online through one SQLite-backed Durable Object. It is separate from the HTTP interaction endpoint in `workers/publisher` and does not need D1.
+The checked-in Gateway code is a **presence-only candidate**, not the source of truth for the deployed service. Read-only inspection showed a deployed Gateway may include an ingestion route configuration and a handler for Discord message events, neither of which is implemented by the candidate. The presence-only candidate uses zero intents and only has control routes for starting/reporting the connection. Do not deploy the candidate over the live Gateway or stop the current connection based on this repository.
 
-## Runtime design
+## Fail-closed local candidate
 
-- The current Worker URL is `https://event-community-gateway.tsaba.workers.dev`. The Cloudflare account subdomain was migrated, so older Worker hostnames no longer route. The public site canonical remains `https://techsaba.pages.dev/`.
-- A one-time authenticated `/start` request starts the named Durable Object. An authenticated `/status` request reports its state and also recovers a missing connection.
-- The Durable Object calls Discord's `Get Gateway Bot` endpoint, connects to the returned URL, sends an online presence, follows Discord heartbeats, resumes sessions after recoverable disconnects, and reconnects with jittered backoff after other failures.
-- Before a fresh Identify, it checks Discord's session-start allowance and waits for the reset when no Identify attempts remain. It also respects Discord's `Retry-After` response on HTTP 429.
-- A five-minute Durable Object alarm is a recovery check after runtime restarts. It does not use a Worker Cron Trigger.
-- The bot token is stored as the `DISCORD_BOT_TOKEN` Worker secret. A separate, randomly generated 256-bit `GATEWAY_CONTROL_TOKEN` protects `/start` and `/status`. Never use the bot token as the endpoint's control credential.
-- `scripts/configure-discord-gateway-cloudflare.ps1` stores no new local token. It uses the Windows-user DPAPI token file if available; otherwise it asks for the bot token through a hidden PowerShell prompt. The token is piped into Wrangler's secret input and is not printed.
-- After Cloudflare reports `online`, the script stops the old local Gateway process and removes its scheduled task when Windows permits. If process discovery is blocked, it says so and asks you to close the old bot window.
+- `workers/gateway/wrangler.jsonc` names a distinct, non-production candidate, with `workers_dev=false` and previews disabled. `GATEWAY_PRESENCE_ENABLED=false` is only a candidate setting. The local config is for dry runs, not uploads; the different Worker name adds protection against accidentally overwriting the deployed Gateway. Do not create or deploy the candidate Worker either.
+- Use `npm run check:gateway` for dry-run verification and `node --test tests/gateway.test.mjs` for synthetic regression. Neither uses Discord credentials, opens real sockets, or changes the deployed service. Tests use mocked transport.
+- The legacy `scripts/configure-discord-gateway-cloudflare.ps1` now fails before reading credentials, changing secrets, invoking any HTTP route or stopping local tasks. Its prior implementation remains available in repository history for audit, not for execution. No raw deployment, setup or restart commands are authorized against the existing Gateway.
+- This guard is an operational safety boundary for the repository's default paths, not a remote access control. Do not override the Worker name, config, account, flags, or invoke an old script/alternate deploy path to bypass it. The decision does not change existing Workers, bindings, tokens or Durable Objects.
 
-## Deploy and start
+## Reconcile live scope before any deployment
 
-Run these from the repository root after authenticating Wrangler to the intended Cloudflare account:
+1. Independently confirm the exact account, Worker name, active serving version (not merely latest uploaded), durable namespace ID, binding names/types, domains/routes, triggers, compatibility settings and configured variables by authorized read-only metadata. Never include credentials, private channel/guild identifiers, actual request/response data or account usage in repository reports.
+2. Obtain the exact **authorized live source/bundle** and determine its reviewed repository commit/build provenance. Compare it with candidate code and identify all message handlers, Discord intents, routing, internal authentication and control endpoints. Preserve unknown responsibilities; do not reconstruct missing source from guessed fragments or private logs. If provenance or source cannot be reconciled, stop.
+3. Assess ingestion separately from presence. Receipt of Discord messages, history access, URL extraction, forwarding, discovery and editorial approval are distinct responsibilities. An existing enabled integration or allowed channel alone does not establish authority to collect or publish an ordinary member's messages. Use only agreed, operator-initiated official URL sharing to discovery, with independently reviewed guild/channel/operator allowlists and minimal payload (no raw messages, author identifiers, or history backfill). A privacy concern triggers operator review, not automatic broadening or muting of the existing service without approval.
+4. Confirm production/staging separation, exact source policy, ingestion authentication, retention and correction process. Existing candidate data never automatically grants publication. Independent official sourcing must remain distinct from Discord-derived events and require reviewed active source policy and exact occurrence/revision/epoch permission. Deny expansion when rights are unresolved. Verify synthetic negative cases and that ordinary messages, removed URLs, unauthorized operators and past history cannot escape the boundary.
+5. Establish baseline aggregated connection/alarm/request/duration usage and HTTP-command health without querying user messages. Compare authorized existing behavior with the proposed architecture; obtain explicit approval for any ingestion interruption or migration, new credential, security/route change, or new service. Separate scope decisions from a production deployment.
+6. Prepare a reviewed, version-pinned deployment and rollback plan. Use a dedicated isolated test environment to prove continuity and an authenticated stopped-state check; verify no cross-environment writes or credential changes. A separate PR and deployment approval must explicitly restore a production-target config only once live responsibilities and rollback are verified. Do not apply the old presence-only config over the active Gateway.
 
-```powershell
-npx wrangler login
-npx wrangler deploy --config workers/gateway/wrangler.jsonc
-& '.\scripts\configure-discord-gateway-cloudflare.ps1'
-```
+## Options and cost
 
-The setup script asks for the existing Discord token only if the DPAPI token file is absent. It waits for the Gateway `READY` state before stopping the local process. If the token was entered in the prompt, the same hidden prompt is the only manual step required to place it in Cloudflare.
-
-## Recovery and logs
-
-Run the setup script again to rotate the control token, update the Discord token secret, and restart the Gateway session. The authenticated `/start` call clears a fatal state and opens a fresh session, so use it after correcting a token or Discord configuration. If the bot is not reported online, inspect logs with:
-
-```powershell
-npx wrangler tail --config workers/gateway/wrangler.jsonc
-```
-
-The Worker logs contain connection states and Discord close codes, not the token. A Discord `4014` close means the app is attempting to use a privileged intent it has not enabled; this Gateway identifies with zero intents, so `4004` usually points to a bad or revoked token. Do not paste any token into chat or log output.
-
-## Runtime limits and cost
-
-- Outbound WebSockets do not support Durable Object hibernation. The Gateway heartbeat timers and open connection keep the object active, which is necessary for a continuously online bot.
-- At the full 128 MB Durable Object memory limit, 31 days of continuous activity is about 342,835 GB-seconds. Cloudflare currently includes 13,000 GB-seconds per day on Workers Free and 400,000 GB-seconds per month on Workers Paid. One 128 MB always-on object is below either allowance by itself, but other Durable Object usage in the account shares those allowances. Check the account's Durable Objects usage and set a spending limit or alert before depending on it.
-- Cloudflare may interrupt connections during runtime or host updates. The object reconnects; a lost session causes a fresh Identify. The setup script confirms `READY` before it stops the local process.
-- This Worker only maintains Gateway presence. The separate Publisher HTTP endpoint still needs its own production configuration, public key secret, and D1 setup before slash-command publishing is live.
-
+- If message receipt requires a continuously connected Discord Gateway, merely removing the online presence payload does **not** let outbound WebSockets hibernate. Heartbeats and reconnection remain necessary, independent of whether the bot appears online. The measured billable duration should therefore not be attributed to the presence field alone.
+- For a synthetic continuously active 128 MiB Durable Object, 24h × 0.125 GiB ≈ 10,800 GiB-seconds/day. Actual namespace use, account-wide limits and billing must be verified separately; this is not a measurement or savings promise.
+- Prefer an existing authorized event receiver or an explicit, operator-initiated URL submission path if it can preserve needed behavior without a duplicate always-on connection. First validate authorization, dedup/retry, delivery, moderation independence, public projection and privacy. If a Gateway must remain, separate optional presence controls from ingestion controls and keep the ingestion connection only for the approved purpose. Never broaden intents or scrape history as a cost optimization.
+- Only after a verified presence-only replacement (or approved ingestion retirement/migration) should the operator deploy a version with the presence flag off. The candidate's disabled status does not alone prove the previous object's connection has ended. Allow for deferred DO upgrades and old alarm delivery, verify the stop log `presence_disabled_alarm_deleted` if the old alarm executes, check cessation of namespace activity and ensure existing authorized HTTP commands and ingestion pathways remain healthy. If scope changes or a regression occurs, stop the rollout and restore the previously verified version, not an unreviewed source checkout. No promise of immediate savings.

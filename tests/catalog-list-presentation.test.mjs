@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approachingDeadline, card, listOrder } from '../shared/site/catalog/markup.mjs';
+import {
+  approachingDeadline,
+  card,
+  filterForm,
+  keywordSearch,
+} from '../shared/site/catalog/markup.mjs';
 import { listPage, naturalSearchPage } from '../shared/site/catalog-web.mjs';
 import { publicEvent, validateEvent } from '../shared/catalog/domain.mjs';
 
@@ -48,26 +53,49 @@ test('deadline urgency uses verified, future general deadlines, not registration
     assert.equal(approachingDeadline({ ...e, ...flags }, now), null);
   }
   const html = card(e, now);
-  assert.match(html, /一般募集期限まで7日以内/);
-  assert.match(html, /data-category="hackathon"/);
-  assert.match(html, /class="event-art" aria-hidden="true"/);
+  assert.match(html, /締切まで7日以内/);
+  assert.match(html, /ハッカソン/);
+  assert.match(html, /JST/);
+  assert.doesNotMatch(html, /event-art|募集状況未確認|参加費未確認/);
   assert.match(html, /&lt;title&gt; Synthetic event 0/);
   assert.match(html, /&lt;img src=x&gt; Example organizer/);
   assert.doesNotMatch(html, /<img |<script/);
 });
 
-test('sort and deadline navigation preserves all filters while resetting pagination', () => {
-  const params = new URLSearchParams('category=meetup&region=kansai&sort=new&page=4');
-  const html = listOrder({ deadline: null, sort: 'new' }, params);
-  assert.match(
-    html,
-    /aria-current="true" href="\/events\/\?category=meetup&amp;region=kansai&amp;sort=new">新着順/,
+test('single filter form keeps every other condition and resets pagination', () => {
+  const params = new URLSearchParams('category=meetup&region=kansai&sort=new&q=Go');
+  const html = filterForm(
+    { deadline: 'future', sort: 'new', region: 'kansai', q: 'Go', when: 'upcoming' },
+    params,
+    { inline: true, showQuery: false },
   );
-  assert.match(html, /category=meetup&amp;region=kansai&amp;sort=deadline">募集期限順/);
-  assert.match(html, /category=meetup&amp;region=kansai&amp;sort=new&amp;deadline=future">期限前/);
-  assert.doesNotMatch(html, /page=/);
+  assert.match(html, /name="category" value="meetup"/);
+  assert.match(html, /name="q" value="Go"/);
+  assert.match(html, /name="sort"[^>]*>.*?<option value="new" selected>/s);
+  assert.match(html, /name="deadline"[^>]*>.*?<option value="future" selected>/s);
+  assert.doesNotMatch(html, /<details|name="page"/);
+  const keyword = keywordSearch({ q: 'Go' }, params);
+  assert.match(keyword, /name="sort" value="new"/);
+  assert.match(keyword, /name="region" value="kansai"/);
+  assert.equal((keyword.match(/name="q"/g) ?? []).length, 1);
 });
 
+test('list dates are JST while preserving the original instant; warnings remain visible', () => {
+  const e = publicEvent(fixture(0, null), now);
+  const html = card(
+    {
+      ...e,
+      start_at: '2027-01-01T15:00:00.000Z',
+      start: '2027-01-01T15:00:00Z',
+      event_recheck_required: true,
+    },
+    now,
+  );
+  assert.match(html, /1\/2 \(土\) JST/);
+  assert.match(html, /datetime="2027-01-01T15:00:00.000Z"/);
+  assert.match(html, /要確認/);
+  assert.doesNotMatch(html, /締切まで/);
+});
 test('list summary is page scoped and natural presets remain POST with no AI consent', async () => {
   // The persisted facts have second precision; normalize the dynamic reference accordingly.
   const at = Math.floor(Date.now() / 1000) * 1000;
@@ -81,8 +109,10 @@ test('list summary is page scoped and natural presets remain POST with no AI con
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /このページに4件/);
-  assert.match(html, /うち一般募集期限が7日以内：1件/);
+  assert.match(html, /締切7日以内 1件/);
   assert.match(html, /class="event-list"/);
+  assert.match(html, /<details class="catalog-filter-disclosure"><summary>絞り込み/);
+  assert.doesNotMatch(html, /event-art|class="breadcrumbs"|class="discord-cta"/);
   assert.match(html, /学生支援/);
   assert.match(html, /<form class="natural-presets" method="post" action="\/events\/ai\/"/);
   const presets = html.match(/<form class="natural-presets"[^>]*>[\s\S]*?<\/form>/)?.[0] ?? '';

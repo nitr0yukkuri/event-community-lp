@@ -36,4 +36,4 @@ Discovery Worker は有効な cron 実行の後に `discovery_health` を一度�
 
 PR #199 の同一 head のローカル k6 500-VU 試験は初回 133/6,000 リクエストが失敗（2.21%）し、再実行で成功した。タイムアウトの原因や本番容量は確定していない。[#190](https://github.com/nitr0yukkuri/event-community-lp/pull/190) はローカル Node bridge、body materialization、応答サイズを計測して HTTP／Worker／D1 の差を切り分ける診断の変更であり、実ユーザーの処理能力保証ではない。統合後の CI で同じ合成条件・p95/p99・失敗率・D1 rows_read・応答サイズを確認する。
 
-Discord は 30 件の公開 API ページから 5 件を表示する。公開停止を確実に反映するため再取得する方針を維持する。測って初めて過大な転送や D1 読取が確認された場合、同じ公開リポジトリを使う制限付き表示 API を検討する。別 DB、検索モデル、キャッシュ、サービス分割を先行導入しない。
+Discord は同じ公開 API の 30 件ページに対して window を指定し、DBから最大6件（表示5件＋次ページ判定1件）だけを取得する。公開停止を確実に反映するため毎回再取得する方針を維持する。通常Web/APIのページ契約は変更しない。導入順序・計測値は [Discord閲覧](discord-member-catalog.md) および [性能評価](performance.md) を参照する。別 DB、検索モデル、キャッシュ、サービス分割を先行導入しない。

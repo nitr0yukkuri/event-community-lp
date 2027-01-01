@@ -21,13 +21,17 @@ for (const width of [375, 1280]) {
         slug: 'event-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa' + i,
         payload: JSON.stringify(
           validateEvent({
-            name: 'Synthetic ' + category + ' 長いイベント名も折り返して表示します',
+            name: [
+              '関西クラウド技術カンファレンス（デモ）',
+              '学生プロダクト開発ハッカソン（デモ）',
+              'Goと分散システムの勉強会（デモ）',
+            ][i],
             url: 'https://events.example.net/event-' + i,
             start: date(14 + i),
             deadline: date(i + 1),
             format: 'online',
             category,
-            organizer: '架空の主催者',
+            organizer: '架空の関西技術コミュニティ',
             registration: 'open',
             source_checked_at: date(-1),
           }),
@@ -73,9 +77,7 @@ for (const width of [375, 1280]) {
       const cards = page.locator('.event-list .event-row');
       await expect(cards).toHaveCount(3);
       await expect(page.getByText('このページに3件')).toBeVisible();
-      await expect(
-        page.getByText('うち一般募集期限が7日以内：3件', { exact: false }),
-      ).toBeVisible();
+      await expect(page.getByText('締切7日以内 3件', { exact: false })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
@@ -101,27 +103,19 @@ for (const width of [375, 1280]) {
       await expect(cards.first()).toHaveAttribute('href', '/events/' + rows[0].slug + '/');
       await expect(page.locator('.event-list img')).toHaveCount(0);
       expect(outsiders).toEqual([]);
-      const manual = page.locator('.manual-search-disclosure');
-      await expect(manual).not.toHaveAttribute('open', '');
-      await manual.locator(':scope > summary').click();
-      await expect(manual.locator('#query')).toBeVisible();
-      await manual.locator(':scope > summary').click();
-      await expect(manual).not.toHaveAttribute('open', '');
-      const details = page.locator('.list-order-details');
+      const details = page.locator('.catalog-filter-disclosure');
       await expect(details).not.toHaveAttribute('open', '');
       await details.locator('summary').click();
-      await expect(details).toHaveAttribute('open', '');
-      await page
-        .getByRole('navigation', { name: '並び順' })
-        .getByRole('link', { name: '新着順' })
-        .click();
+      await expect(details.locator('#query')).toBeVisible();
+      await details.locator('#sort').selectOption('new');
+      await details.getByRole('button', { name: '絞り込みを適用' }).click();
       await expect(page).toHaveURL(/sort=new/);
-      await page
-        .getByRole('navigation', { name: '一般募集期限' })
-        .getByRole('link', { name: '期限前' })
-        .click();
+      await details.locator('summary').click();
+      await details.locator('#deadline').selectOption('future');
+      await details.getByRole('button', { name: '絞り込みを適用' }).click();
       await expect(page).toHaveURL(/sort=new/);
       await expect(page).toHaveURL(/deadline=future/);
+      await details.locator('summary').click();
       await page.getByRole('button', { name: /関西でインフラの勉強会/ }).click();
       await expect(page.getByRole('link', { name: 'この条件で検索する' })).toBeVisible();
       await expect(page).toHaveURL(/\/events\/ai\/$/);

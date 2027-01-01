@@ -54,7 +54,7 @@ test('Discord catalog accepts valid astral event names and still rejects oversiz
   );
   const result = (name) =>
     action(async () =>
-      Response.json({ page: 1, events: [{ ...event, slug, name }], hasNext: false }),
+      Response.json({ page: 1, window: 1, events: [{ ...event, slug, name }], hasNext: false }),
     );
   const valid = await result(name);
   assert.equal(valid.embeds.length, 1);

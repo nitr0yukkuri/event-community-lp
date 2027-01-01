@@ -137,3 +137,24 @@ PERF_NATIVE_REPORT=/tmp/site-native-comparison.json node perf/native-site-compar
 JSON/Markdown artifactで全体・route別の成功/失敗・p50/p95/p99・TTFB・byte長と診断metadata・ローカルプロセス観測を確認できる。短い性能観測であり新たなレイテンシ閾値を設けない。HTTPエラーは観測として記録し、同一データのwarmupや正常応答契約が一致しないときは比較自体を無効にする。CIは比較ハーネス変更時または手動実行時のみ。500 VU負荷を新しいワークフローに追加しない。本番/staging/実データ・Grafana Cloudへ通信しない。
 
 次のDB改善は別段階。新しいfacet/地域/学生支援・締切sort・一致なしを含め、合成1,000/10,000件の `perf/shared-url-baseline.mjs` 比較に対象クエリとEXPLAIN・rows_readを追加して調べる。現行の開催回・承認版・公開時刻単位のgrant、独立公式情報の出典証拠・失効/撤回、公開停止を守る索引やRead Modelだけを検討する。旧URLのみの公開viewへの切り戻しは行わない。ローカルのnative/bridge CPU・遅延差からCloudflare本番DBの原因や無料枠内運用を断定しない。
+
+
+## Discordの5件表示に合わせた公開APIのwindow
+
+現行grant/独立出典制約を持つ `community_events`、合成100/1000件、各5回、ローカルworkerd/D1で、従来の31取得（表示30＋次ページ判定1）と6取得（表示5＋判定1）を比較した。対象base `09d8c1d` と同一の repository/migration blob。次のコマンドは旧URLのみの実験viewを使用しない。
+
+```sh
+PERF_ROWS=100,1000 PERF_REPEATS=5 PERF_COMPACT_WINDOWS=1 node perf/shared-url-baseline.mjs
+```
+
+| 1000合成件の条件 | 31取得 rows_read p95 | 6取得 rows_read p95 |
+|---|---:|---:|
+| 一覧・先頭 | 441 | 90 |
+| タグ・先頭 | 494 | 104 |
+| 締切順 | 11112 | 11022 |
+| 一致なし | 2001 | 2001 |
+| offset270 | 3951 | 3600 |
+
+100件では一覧415→90、タグ477→102。1000件時の先頭windowの1,000検索相当は一覧441,000→90,000、タグ494,000→104,000 rows_read（同じsyntheticクエリの単純換算で実際の請求額ではない）。1000件でoffset5の6取得は168、offset25の6取得は441。締切順・一致なし・深いページの全走査は別課題であり、全ルートに改善が及ぶとは言えない。先頭一覧 p95 24.0→12.36ms、タグ 11.73→7.62ms は5回だけのローカル観測で、負荷時・本番レイテンシの保証ではない。
+
+`GET /api/events?window=1..6&page=1..1000` は従来と同じページ内のoffsetで単一SQLを発行する。window無しのWeb/API/MCP契約は変更なし。新Publisherはwindow付き応答のみ採用、旧Siteへの再試行なし。公開grant・撤回・no-storeは維持し、Site→Publisherの順で導入する。本番・実データの計測ではない。

@@ -2,12 +2,19 @@ import { FACET_LABELS } from '../../shared/catalog/facets.mjs';
 import { categoryLabels, validSlug, assertGeography } from '../../shared/catalog/domain.mjs';
 import { TAGS } from '../../shared/catalog/taxonomy.mjs';
 import { searchProperties } from '../../shared/search/contract.mjs';
-import { MAX_PAGE, PAGE_SIZE, pathFor, statuses } from '../../shared/site/catalog/constants.mjs';
+import {
+  MAX_PAGE,
+  PAGE_SIZE,
+  MEMBER_PAGE_SIZE,
+  MEMBER_WINDOWS,
+  pathFor,
+  statuses,
+} from '../../shared/site/catalog/constants.mjs';
 import { siteConfigFromEnv } from '../../shared/site/seo.mjs';
 
 // The site API owns filtering, publication/consent checks and the catalog feature gate.
-// The smaller Discord page is a window into one public API page; it is never a DB query.
-export const SIZE = 5;
+// The smaller Discord page is a server-side bounded window into one public API page.
+export const SIZE = MEMBER_PAGE_SIZE;
 const maxPage = (MAX_PAGE * PAGE_SIZE) / SIZE;
 const prefix = 'evlist3';
 const blank = () => ({
@@ -213,7 +220,9 @@ function urls(origin, s) {
   if (apiPage > 1) api.searchParams.set('page', String(apiPage));
   const web = new URL('/events/', origin);
   web.search = api.search;
-  return { api, web, apiPage, offset: offset % PAGE_SIZE };
+  const window = 1 + ((s.page - 1) % MEMBER_WINDOWS);
+  api.searchParams.set('window', String(window));
+  return { api, web, apiPage, window };
 }
 function controls(s, web, choices, next) {
   // Use each control's own action ID even when its destination state equals another button's.
@@ -365,7 +374,7 @@ export function catalogAction(i, env) {
   return async (request) => {
     const origin = siteConfigFromEnv(env).url;
     if (!origin) return { content: 'イベント一覧は準備中です。', embeds: [], components: [] };
-    const { api, web, apiPage, offset } = urls(origin, s);
+    const { api, web, apiPage, window } = urls(origin, s);
     const unavailable = {
       content: 'イベント一覧を取得できませんでした。時間をおいて /events をお試しください。',
       embeds: [],
@@ -381,12 +390,15 @@ export function catalogAction(i, env) {
       const result = await response.json();
       if (
         result.page !== apiPage ||
+        result.window !== window ||
         !Array.isArray(result.events) ||
-        result.events.length > PAGE_SIZE ||
-        typeof result.hasNext !== 'boolean'
+        result.events.length > SIZE ||
+        new Set(result.events.map((event) => event?.slug)).size !== result.events.length ||
+        typeof result.hasNext !== 'boolean' ||
+        (result.hasNext && (result.events.length !== SIZE || s.page >= maxPage))
       )
         return unavailable;
-      const fields = result.events.slice(offset, offset + SIZE).map((e) => field(e, origin));
+      const fields = result.events.map((e) => field(e, origin));
       const filters = [
         periods[s.when],
         s.category ? categoryLabels[s.category] : '全カテゴリ',
@@ -410,12 +422,7 @@ export function catalogAction(i, env) {
             footer: { text: 'ページ ' + s.page + ' · サーバーで共有された公開済みの情報のみ' },
           },
         ],
-        components: controls(
-          s,
-          web,
-          choices,
-          offset + SIZE < result.events.length || result.hasNext,
-        ),
+        components: controls(s, web, choices, result.hasNext),
       };
     } catch {
       return unavailable;

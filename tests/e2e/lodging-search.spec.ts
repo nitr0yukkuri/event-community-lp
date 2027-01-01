@@ -32,7 +32,7 @@ test('support filters work without JavaScript on a narrow screen', async ({ brow
       });
     });
     await page.goto('https://community.example.net/events/');
-    const details = page.locator('.filter-details');
+    const details = page.locator('.catalog-filter-disclosure');
     await expect(details).not.toHaveAttribute('open', '');
     const disclosure = details.locator('summary');
     await disclosure.focus();
@@ -55,13 +55,14 @@ test('support filters work without JavaScript on a narrow screen', async ({ brow
     await expect(travel).toBeFocused();
     await page.keyboard.press('Space');
     await expect(travel).toBeChecked();
-    await page.getByRole('button', { name: '検索' }).click();
+    await page.getByRole('button', { name: '絞り込みを適用' }).click();
     await expect(page).toHaveURL(/lodgingSupport=true/);
     await expect(page).toHaveURL(/travelSupport=true/);
+    await disclosure.click();
     await expect(stay).toBeChecked();
     await expect(travel).toBeChecked();
     await stay.uncheck();
-    await page.getByRole('button', { name: '検索' }).click();
+    await page.getByRole('button', { name: '絞り込みを適用' }).click();
     await expect(page).not.toHaveURL(/lodgingSupport/);
     await expect(page).toHaveURL(/travelSupport=true/);
   } finally {
