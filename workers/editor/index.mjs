@@ -1,4 +1,5 @@
 import { catalog } from '../../shared/catalog/repository.mjs';
+import { identityMatches } from '../../shared/catalog/identity-review.mjs';
 import { discovery } from '../../shared/discovery/candidates.mjs';
 import { InputError, validActorId } from '../../shared/catalog/domain.mjs';
 import { NO_STORE_NOINDEX } from '../../shared/http/headers.mjs';
@@ -47,6 +48,7 @@ const commands = {
   observations: ['limit', 'offset'],
   eventObservations: ['limit', 'offset'],
   preview: ['slug'],
+  identityMatches: ['url', 'start'],
   add: ['event', 'operationId'],
   edit: ['slug', 'version', 'event', 'operationId'],
   confirm: ['slug', 'version', 'event', 'sources', 'operationId'],
@@ -143,6 +145,9 @@ export async function handleEditor(req, env) {
         break;
       case 'preview':
         value = await c.preview(a.slug);
+        break;
+      case 'identityMatches':
+        value = await identityMatches(env.EVENTS_DB, { url: a.url, start: a.start }, ctx);
         break;
       case 'add':
         value = await c.add(a.event, ctx);

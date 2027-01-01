@@ -337,6 +337,17 @@ function browser(csrf, tagOptions, audienceOptions, facetLabels) {
       'candidateArray',
     );
     field('source_checked_at', '公式情報を確認した日時（タイムゾーン付き）');
+    const identity = show(section, 'button', '同じ公式URLの登録済み開催回を確認');
+    identity.type = 'button';
+    identity.onclick = () => {
+      const start = section.querySelector('[data-candidate-field="start"]').value.trim();
+      send({ action: 'identityMatches', url: item.canonical_url, ...(start ? { start } : {}) });
+    };
+    show(
+      section,
+      'p',
+      '照会結果は画面下部に表示されます。同じURL・日時でも同一イベントとは限りません。公式情報を確認して判断してください。',
+    );
     const button = show(section, 'button', '登録案を準備');
     button.type = 'button';
     button.onclick = () => {
@@ -488,6 +499,9 @@ function browser(csrf, tagOptions, audienceOptions, facetLabels) {
       if (r.ok && data.ok) {
         pending = null;
         if (a.action === 'preview') renderPreview(data.result);
+        if (a.action === 'identityMatches') {
+          status.textContent = '登録済み開催回の照会結果です。自動統合・変更は行っていません。';
+        }
         if (paged.has(a.action) || a.action === 'candidates') renderQueue(data.result);
         if (a.action === 'promoteManual' && typeof data.result?.slug === 'string') {
           $('slug').value = data.result.slug;

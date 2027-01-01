@@ -614,6 +614,31 @@ try {
   assert.equal((await c.get(draft.slug)).name, 'Editor integration');
   await editorCall({ action: 'unpublish', operationId: 'editor-stop', slug: draft.slug });
   assert.equal(await c.get(draft.slug), null);
+  const identities = await editorCall({
+    action: 'identityMatches',
+    url: ep.event.url + '?utm_source=fixture',
+    start: ep.event.start,
+  });
+  assert.deepEqual(identities, {
+    requested_start_at: ep.event.start_at,
+    truncated: false,
+    matches: [
+      {
+        slug: draft.slug,
+        state: 'UNPUBLISHED',
+        match: 'same_start',
+        reserved_start_at: ep.event.start_at,
+        head_version: 1,
+        head_start_at: ep.event.start_at,
+        published_version: null,
+        published_start_at: null,
+      },
+    ],
+  });
+  assert.equal(await c.get(draft.slug), null);
+  console.log(
+    'Private Editor identity lookup with real local D1 preserves an unpublished reservation.',
+  );
   const manualUrl = url + '/manual-recovery';
   const manualCandidate = await service.enqueue(manualUrl);
   let manualJob;
