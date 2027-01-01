@@ -133,6 +133,74 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         };
       return { ...row, created: row.id === id };
     },
+    // Authorized generic /share admission. A candidate must never be created or
+    // refreshed by an ultimately rejected receipt. D1 batch serializes the
+    // capacity checks, writes and result read in one transaction. The ordinary
+    // internal enqueue and the Connpass API-only path retain their own contracts.
+    async admitShared(raw) {
+      if (!enabled) throw new InputError('discovery disabled');
+      const url = candidateUrl(raw, policy);
+      if (canonicalConnpassEventUrl(url)) throw new InputError('Connpass requires its API path');
+      const now = clock(),
+        at = iso(now),
+        id = crypto.randomUUID();
+      const canShare =
+        'EXISTS(SELECT 1 FROM community_shared_urls WHERE canonical_url=?) OR (SELECT count(*) FROM community_shared_urls)<10000';
+      const [, , , receipt, check] = await d.batch([
+        q(
+          d,
+          `DELETE FROM discovery_candidates WHERE canonical_url=? AND expires_at<=? AND (${canShare})`,
+          url,
+          at,
+          url,
+        ),
+        q(
+          d,
+          `INSERT INTO discovery_candidates(id,canonical_url,state,detected_at,updated_at,expires_at,available_at) SELECT ?,?,'DETECTED',?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM discovery_candidates WHERE canonical_url=?) AND (${canShare}) AND (SELECT count(*) FROM discovery_candidates)<1000 ON CONFLICT(canonical_url) DO NOTHING`,
+          id,
+          url,
+          at,
+          at,
+          iso(now + TTL),
+          at,
+          url,
+          url,
+        ),
+        // Only an already-shared URL may retry a failed candidate. Preserve the
+        // old cooldown, version advance, and terminal review/rejection rules.
+        q(
+          d,
+          `UPDATE discovery_candidates SET state='DETECTED',version=version+1,attempts=0,available_at=?,updated_at=?,expires_at=?,error_code=NULL,result_json=NULL,promoted_event_id=NULL WHERE canonical_url=? AND state='FAILED' AND updated_at<=? AND EXISTS(SELECT 1 FROM community_shared_urls WHERE canonical_url=?)`,
+          at,
+          at,
+          iso(now + TTL),
+          url,
+          iso(now - 3600000),
+          url,
+        ),
+        q(
+          d,
+          `INSERT INTO community_shared_urls(canonical_url,first_shared_at) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM community_shared_urls WHERE canonical_url=?) AND EXISTS(SELECT 1 FROM discovery_candidates WHERE canonical_url=?) AND (SELECT count(*) FROM community_shared_urls)<10000 ON CONFLICT(canonical_url) DO NOTHING`,
+          url,
+          at,
+          url,
+          url,
+        ),
+        q(
+          d,
+          `SELECT EXISTS(SELECT 1 FROM community_shared_urls WHERE canonical_url=?) AS shared,(SELECT state FROM discovery_candidates WHERE canonical_url=?) AS state,CASE WHEN EXISTS(SELECT 1 FROM community_shared_urls WHERE canonical_url=?) THEN 0 ELSE (SELECT count(*) FROM community_shared_urls)>=10000 END AS full`,
+          url,
+          url,
+          url,
+        ),
+      ]);
+      const result = check.results?.[0];
+      if (!result?.shared || !result.state)
+        return { accepted: false, reason: result?.full ? 'capacity' : 'unavailable' };
+      const duplicate = receipt.meta?.changes === 0;
+      if (duplicate && result.state === 'FAILED') return { accepted: false, reason: 'retry later' };
+      return { accepted: true, duplicate };
+    },
     // Explicit refresh is rate-limited and never overwrites an active review.
     async refresh(id, version, { failedOnly = false } = {}) {
       if (!enabled) throw new InputError('discovery disabled');

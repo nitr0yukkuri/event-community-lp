@@ -133,24 +133,22 @@ export async function handleCommunityShare(request, env) {
       ? env.EVENTS_DB.withSession('first-primary')
       : env.EVENTS_DB;
   try {
-    // Connpass is handled solely by the approved, scheduled API poller:
-    // enqueueing the same URL in generic discovery would block the API review import.
-    const queue = () =>
-      discovery(db, { policy: env.SOURCE_RULES, enabled: true }).enqueue(canonical, {
-        retryFailed: true,
-      });
     const addHints = () => recordRoleHints(db, canonical, hints);
+    // For generic sources the receipt and candidate share an atomic D1 batch.
+    // Connpass is handled solely by its approved scheduled API poller.
+    if (!connpass) {
+      const result = await discovery(db, { policy: env.SOURCE_RULES, enabled: true }).admitShared(
+        canonical,
+      );
+      if (!result.accepted) return reply(503, { error: result.reason });
+      await addHints();
+      return reply(200, result);
+    }
     const old = await db
       .prepare('SELECT 1 AS ok FROM community_shared_urls WHERE canonical_url=?')
       .bind(canonical)
       .first();
-    // A delivery retry must not reset review or override an editorial rejection.
-    // Restore an expired candidate or retry a failed one after its cooldown.
     if (old) {
-      if (!connpass) {
-        const candidate = await queue();
-        if (candidate.state === 'FAILED') return reply(503, { error: 'retry later' });
-      }
       await addHints();
       return reply(200, { accepted: true, duplicate: true });
     }
@@ -159,8 +157,6 @@ export async function handleCommunityShare(request, env) {
       .bind()
       .first();
     if (capacity.n >= 10000) return reply(503, { error: 'capacity' });
-    if (!connpass)
-      await discovery(db, { policy: env.SOURCE_RULES, enabled: true }).enqueue(canonical);
     const result = await db
       .prepare(
         'INSERT INTO community_shared_urls(canonical_url,first_shared_at) SELECT ?,? WHERE (SELECT count(*) FROM community_shared_urls)<10000 ON CONFLICT(canonical_url) DO NOTHING',

@@ -68,7 +68,10 @@ function database({ syntheticShared = true } = {}) {
             first: async () => statement.get(...args) ?? null,
             all: async () => ({ results: statement.all(...args) }),
             run: async () => ({ meta: { changes: statement.run(...args).changes } }),
-            runSync: () => ({ meta: { changes: statement.run(...args).changes } }),
+            runSync: () =>
+              /^SELECT/i.test(sql)
+                ? { results: statement.all(...args) }
+                : { meta: { changes: statement.run(...args).changes } },
           };
         },
       };
