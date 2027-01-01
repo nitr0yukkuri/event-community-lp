@@ -211,11 +211,63 @@ try {
     (await db.prepare('SELECT count(*) AS n FROM discovery_candidates').bind().first()).n,
     0,
   );
-  assert.deepEqual(await (await post()).json(), { accepted: true, duplicate: false });
-  assert.deepEqual(await (await post({ ...payload, url: url + '?utm_source=test' })).json(), {
-    accepted: true,
-    duplicate: true,
-  });
+  // Real local D1: receipt failure rolls the candidate back (not an orphan),
+  // and two concurrent requests at the shared cap cannot create two candidates.
+  const atomA = url + '/atomic-a',
+    atomB = url + '/atomic-b';
+  await db
+    .prepare(
+      "CREATE TRIGGER fixture_fail_share BEFORE INSERT ON community_shared_urls WHEN NEW.canonical_url='https://events.example.net/conference/atomic-a' BEGIN SELECT RAISE(ABORT,'synthetic receipt failure'); END",
+    )
+    .run();
+  assert.equal((await post({ ...payload, url: atomA })).status, 503);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM discovery_candidates').first()).n, 0);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM community_shared_urls').first()).n, 0);
+  await db.prepare('DROP TRIGGER fixture_fail_share').run();
+  await db
+    .prepare(
+      "WITH RECURSIVE nums(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM nums WHERE n<9999) INSERT INTO community_shared_urls SELECT 'https://seed.example.net/event/'||n,? FROM nums",
+    )
+    .bind(new Date().toISOString())
+    .run();
+  const race = await Promise.all([
+    post({ ...payload, url: atomA }),
+    post({ ...payload, url: atomB }),
+  ]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 503]);
+  assert.equal(
+    (await db.prepare('SELECT count(*) AS n FROM community_shared_urls').first()).n,
+    10000,
+  );
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM discovery_candidates').first()).n, 1);
+  assert.equal(
+    (
+      await db
+        .prepare(
+          'SELECT count(*) AS n FROM discovery_candidates c WHERE NOT EXISTS(SELECT 1 FROM community_shared_urls s WHERE s.canonical_url=c.canonical_url)',
+        )
+        .first()
+    ).n,
+    0,
+  );
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM community_events').first()).n, 0);
+  await db.batch([
+    db.prepare('DELETE FROM discovery_candidates WHERE canonical_url IN (?,?)').bind(atomA, atomB),
+    db
+      .prepare(
+        'DELETE FROM community_shared_urls WHERE canonical_url IN (?,?) OR canonical_url LIKE ?',
+      )
+      .bind(atomA, atomB, 'https://seed.example.net/event/%'),
+  ]);
+  const same = await Promise.all([post(), post({ ...payload, url: url + '?utm_source=test' })]);
+  assert.deepEqual(
+    same.map((r) => r.status),
+    [200, 200],
+  );
+  const receipts = await Promise.all(same.map((r) => r.json()));
+  assert.equal(receipts.filter((r) => r.accepted && !r.duplicate).length, 1);
+  assert.equal(receipts.filter((r) => r.accepted && r.duplicate).length, 1);
+  console.log('Local D1 generic share receipt/candidate race, rollback and replay verified.');
   assert.equal(
     (await db.prepare('SELECT count(*) AS n FROM community_shared_urls').bind().first()).n,
     1,
