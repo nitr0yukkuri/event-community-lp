@@ -58,3 +58,9 @@ One run per split, model `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, same measur
 - Test: the judge released 31 queries and the remaining 59 over-abstentions are outside its scope (`test-benefit-combination` 30 and `test-relative` 29 need rule support, not a filler judgement). p95 latency about 1.0 s over all rows.
 - Challenge: no net gain and one dangerous error. "東京は避けたい、PHPの勉強会" left the fragment "は避けたい", the model called it filler, and the result became a Tokyo search, inverting the user's intent. The judge was therefore not safe enough as released; it stays disabled by default.
 - Follow-up: fragments that express avoidance, exclusion or negation (避け, 嫌, 抜き, 除, 以外, 不要, ...) are now rejected deterministically before any model call (`NEGATION` in `llm-intent.mjs`). This rule was added after seeing the challenge result, so the challenge split is no longer an independent measure for this path; its figures above are the pre-fix numbers. The test split is unaffected by this change and still has falseReady 0. A fresh independent set is needed before enabling the path.
+
+### 多軸検索導線（コミュニティのロール対応）
+
+NATURAL_SEARCH_ENABLED=true のとき、未絞り込みの公開イベント一覧の先頭に自然文入力を配置します。絞り込み後は結果と条件を先に表示し、再検索フォームを結果下へ置きます。ホームからは通常の公開イベント一覧へ進むため、機能OFFでもリンク切れせず、検索条件の手動指定へフォールバックします。LLMが有効・利用可能な場合だけ補助AIを案内し、既定OFFやバインド不足時はルール検索であることを明記します。
+
+自然文「関西でインフラの勉強会」→ country=JP&category=meetup&region=kansai&topic=infrastructure の確認画面 → 既存の /events/。推測によるイベント情報生成・条件の自動緩和は行いません。既存の任意LLMは短いfiller判断だけで、今回新しいAIモデルや外部APIは追加しません。国内地域のグループ・技術領域を共有契約で拡張（地域を厳密な都道府県集合に、インフラを確認済み技術タグのORにする）。海外は通常Web/Discordの明示フィルターだけで扱い、自然文/MCPは日本国内限定を維持します。地域・都道府県の照合はすべて国コードJP確認済みの現地/ハイブリッドに統一し、国不明は全件一覧に留めます。通常フォームでは対象国・都道府県を編集可能にし、矛盾時はHTTP 400を維持しつつ検索条件を復元して修正を促します。

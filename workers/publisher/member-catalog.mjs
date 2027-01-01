@@ -1,4 +1,5 @@
-import { categoryLabels, validSlug } from '../../shared/catalog/domain.mjs';
+import { FACET_LABELS } from '../../shared/catalog/facets.mjs';
+import { categoryLabels, validSlug, assertGeography } from '../../shared/catalog/domain.mjs';
 import { TAGS } from '../../shared/catalog/taxonomy.mjs';
 import { searchProperties } from '../../shared/search/contract.mjs';
 import { MAX_PAGE, PAGE_SIZE, pathFor, statuses } from '../../shared/site/catalog/constants.mjs';
@@ -8,13 +9,15 @@ import { siteConfigFromEnv } from '../../shared/site/seo.mjs';
 // The smaller Discord page is a window into one public API page; it is never a DB query.
 export const SIZE = 5;
 const maxPage = (MAX_PAGE * PAGE_SIZE) / SIZE;
-const prefix = 'evlist2';
+const prefix = 'evlist3';
 const blank = () => ({
   category: '',
   support: '',
   when: 'upcoming',
   tag: '',
   region: '',
+  topic: '',
+  format: '',
   deadline: '',
   page: 1,
 });
@@ -36,14 +39,16 @@ const supports = {
   deadline_future: '学生支援期限前',
   deadline_passed: '学生支援期限経過（全期限確認済み）',
 };
-const roleAxes = ['category', 'support', 'tag', 'region'];
+const roleAxes = ['category', 'support', 'tag', 'region', 'topic', 'format'];
 function validFilter(key, value) {
   return (
     typeof value === 'string' &&
     roleAxes.includes(key) &&
     (key === 'support'
       ? value !== '' && Object.hasOwn(supports, value)
-      : searchProperties[key].enum.includes(value))
+      : key === 'region'
+        ? Object.hasOwn(FACET_LABELS.region, value)
+        : searchProperties[key].enum.includes(value))
   );
 }
 function validState(s) {
@@ -60,7 +65,9 @@ const labels = {
   support: supports,
   category: categoryLabels,
   tag: TAGS,
-  region: { kansai: '関西' },
+  region: FACET_LABELS.region,
+  topic: FACET_LABELS.topic,
+  format: { online: 'オンライン', offline: '現地開催', hybrid: 'ハイブリッド' },
 };
 function roleChoices(ids, raw) {
   if (!Array.isArray(ids) || typeof raw !== 'string' || raw.length > 16000) return [];
@@ -83,10 +90,24 @@ function roleChoices(ids, raw) {
   }
   return [...result.values()];
 }
+// Versioned enum offsets keep all custom_id values below Discord's 100-character limit.
+// Always validate the decoded state; unknown offsets, negative or oversized values fail closed.
+const stateKeys = [...roleAxes, 'when', 'deadline'];
+const valuesFor = (key) =>
+  key === 'when'
+    ? Object.keys(periods)
+    : key === 'deadline'
+      ? Object.keys(deadlines)
+      : key === 'support'
+        ? Object.keys(supports)
+        : ['', ...Object.keys(labels[key])];
 function id(action, s) {
-  return [prefix, action, s.category, s.support, s.when, s.tag, s.region, s.deadline, s.page].join(
-    '|',
-  );
+  return [
+    prefix,
+    action,
+    ...stateKeys.map((key) => valuesFor(key).indexOf(s[key]).toString(36)),
+    s.page,
+  ].join('|');
 }
 export function isMemberCatalog(i) {
   return (
@@ -106,8 +127,12 @@ function readState(i, choices) {
     for (const o of options) {
       if (!o || seen.has(o.name)) throw Error('invalid option');
       seen.add(o.name);
-      if (o.name === 'category' && o.type === 3 && validFilter('category', o.value))
-        s.category = o.value;
+      if (
+        ['category', 'topic', 'region', 'format'].includes(o.name) &&
+        o.type === 3 &&
+        validFilter(o.name, o.value)
+      )
+        s[o.name] = o.value;
       else if (o.name === 'support' && o.type === 5 && typeof o.value === 'boolean')
         s.support = o.value ? 'yes' : '';
       else if (
@@ -127,15 +152,28 @@ function readState(i, choices) {
         s.deadline = o.value;
       else throw Error('invalid option');
     }
+    assertGeography({ region: s.region || null, format: s.format || null });
     return s;
   }
   if (typeof d.custom_id !== 'string' || d.custom_id.length > 100) throw Error('invalid component');
   const parts = d.custom_id.split('|');
-  if (parts.length !== 9 || parts[0] !== prefix || !/^[1-9]\d{0,4}$/.test(parts[8]))
+  if (
+    parts.length !== stateKeys.length + 3 ||
+    parts[0] !== prefix ||
+    !/^[1-9]\d{0,4}$/.test(parts.at(-1))
+  )
     throw Error('invalid component');
-  const [, action, category, support, when, tag, region, deadline, page] = parts;
-  const s = { category, support, when, tag, region, deadline, page: Number(page) };
+  const action = parts[1];
+  const s = Object.fromEntries(
+    stateKeys.map((key, n) => {
+      const encoded = parts[n + 2];
+      if (!/^[0-9a-z]{1,2}$/.test(encoded)) throw Error('invalid component');
+      return [key, valuesFor(key)[Number.parseInt(encoded, 36)]];
+    }),
+  );
+  s.page = Number(parts.at(-1));
   if (!validState(s)) throw Error('invalid view');
+  assertGeography({ region: s.region || null, format: s.format || null });
   if (d.component_type === 2 && ['prev', 'next', 'support', 'reset'].includes(action)) return s;
   if (d.component_type !== 3 || !Array.isArray(d.values) || d.values.length !== 1)
     throw Error('invalid selection');
@@ -149,7 +187,9 @@ function readState(i, choices) {
     return { ...s, deadline: value === 'all' ? '' : value, page: 1 };
   if (action === 'role' && choices.some((o) => o.value === value)) {
     const [key, filter] = value.split(':');
-    return { ...s, page: 1, [key]: filter };
+    const next = { ...s, page: 1, [key]: filter };
+    assertGeography({ region: next.region || null, format: next.format || null });
+    return next;
   }
   throw Error('invalid selection');
 }
@@ -290,6 +330,15 @@ function field(e, origin) {
           unknown: '期限・状況未確認',
         }[e.support_state] ?? '期限・状況未確認')
       : '';
+  const verifiedAt = e.verified_at ? Date.parse(e.verified_at) : null;
+  const checked = Number.isFinite(verifiedAt) ? '公式確認：' + jst.format(verifiedAt) : '';
+  const warning =
+    e.event_recheck_required === true || e.scholarship_recheck_required === true
+      ? '要再確認'
+      : e.stale === true
+        ? '確認日から時間が経過・再確認推奨'
+        : '';
+  const freshness = [checked, warning].filter(Boolean).join(' / ');
   return {
     name:
       date +
@@ -306,7 +355,8 @@ function field(e, origin) {
       general +
       ' / ' +
       registration +
-      (student ? '\n' + student : ''),
+      (student ? '\n' + student : '') +
+      (freshness ? '\n' + freshness : ''),
   };
 }
 export function catalogAction(i, env) {
@@ -340,7 +390,9 @@ export function catalogAction(i, env) {
       const filters = [
         periods[s.when],
         s.category ? categoryLabels[s.category] : '全カテゴリ',
-        ...['support', 'tag', 'region'].filter((k) => s[k]).map((k) => labels[k][s[k]]),
+        ...['support', 'tag', 'topic', 'region', 'format']
+          .filter((k) => s[k])
+          .map((k) => labels[k][s[k]]),
         ...(s.deadline ? [deadlines[s.deadline]] : []),
       ];
       return {

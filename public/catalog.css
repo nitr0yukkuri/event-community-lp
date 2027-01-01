@@ -35,3 +35,7 @@ header nav a:not(.nav-join){color:#444;font-size:14px;text-decoration:none}
 header nav a:not(.nav-join):hover{text-decoration:underline;text-underline-offset:4px}
 
 .search-form .support-option{display:inline-flex;align-items:center;gap:6px;min-height:44px}.search-form .support-option input{flex:none}
+
+.natural-entry{margin:1rem 0;padding:1rem;border:1px solid #39445c;border-radius:12px;}
+.natural-entry form{display:grid;gap:.6rem;}
+.natural-entry textarea{max-width:100%;width:100%;box-sizing:border-box;padding:.65rem;resize:vertical;}

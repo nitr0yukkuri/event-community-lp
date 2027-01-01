@@ -1,3 +1,4 @@
+import { REGION_GROUPS, TOPIC_TAGS } from './facets.mjs';
 import { changeKinds } from './changes.mjs';
 import { insertEvent, insertRevision } from './persistence.mjs';
 import { searchTags } from './taxonomy.mjs';
@@ -475,6 +476,7 @@ export function catalog(db, { communityOnly = false } = {}) {
       region = null,
       format = null,
       tag = null,
+      topic = null,
       audience = null,
       fee = null,
       networking = null,
@@ -501,7 +503,7 @@ export function catalog(db, { communityOnly = false } = {}) {
         limit > 1000
       )
         throw new InputError('ページ指定が不正です');
-      assertGeography({ region, prefecture, format });
+      assertGeography({ region, prefecture, format, country });
       const parts = [],
         args = [];
       if (
@@ -572,11 +574,18 @@ export function catalog(db, { communityOnly = false } = {}) {
           args.push(new Date(now).toISOString(), new Date(now).toISOString());
         }
       }
-      if (region !== null) {
-        if (region !== 'kansai') throw new InputError('地域が不正です');
+      if (region === 'overseas') {
         parts.push(
-          "json_extract(payload,'$.address_region') IN ('大阪府','京都府','兵庫県','奈良県','滋賀県','和歌山県') AND json_extract(payload,'$.format') != 'online'",
+          "json_extract(payload,'$.address_country') IS NOT NULL AND json_extract(payload,'$.address_country') != 'JP' AND json_extract(payload,'$.format') IN ('offline','hybrid')",
         );
+      } else if (region !== null) {
+        const prefectures = REGION_GROUPS[region];
+        parts.push(
+          "json_extract(payload,'$.address_region') IN (" +
+            prefectures.map(() => '?').join(',') +
+            ") AND json_extract(payload,'$.format') IN ('offline','hybrid') AND json_extract(payload,'$.address_country') = 'JP'",
+        );
+        args.push(...prefectures);
       }
       if (country !== null) {
         if (country !== 'JP') throw new InputError('対象国が不正です');
@@ -586,7 +595,7 @@ export function catalog(db, { communityOnly = false } = {}) {
       if (prefecture !== null) {
         if (!PREFECTURES.includes(prefecture)) throw new InputError('都道府県が不正です');
         parts.push(
-          "json_extract(payload,'$.address_region')=? AND json_extract(payload,'$.format')!='online'",
+          "json_extract(payload,'$.address_region')=? AND json_extract(payload,'$.format') IN ('offline','hybrid') AND json_extract(payload,'$.address_country') = 'JP'",
         );
         args.push(prefecture);
       }
@@ -632,6 +641,16 @@ export function catalog(db, { communityOnly = false } = {}) {
           throw new InputError('開催形式が不正です');
         parts.push("json_extract(payload,'$.format')=?");
         args.push(format);
+      }
+      if (topic !== null) {
+        if (!Object.hasOwn(TOPIC_TAGS, topic)) throw new InputError('技術領域が不正です');
+        const tags = TOPIC_TAGS[topic];
+        parts.push(
+          "EXISTS(SELECT 1 FROM json_each(payload,'$.tags') WHERE value IN (" +
+            tags.map(() => '?').join(',') +
+            '))',
+        );
+        args.push(...tags);
       }
       if (tag !== null) {
         if (!Object.hasOwn(TAGS, tag)) throw new InputError('技術タグが不正です');

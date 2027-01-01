@@ -9,6 +9,17 @@ const llmOn = (env) =>
   env.LLM_INTENT_ENABLED === 'true' &&
   typeof env.AI?.run === 'function' &&
   typeof env.LLM_RATE_LIMIT?.limit === 'function';
+// Same-origin POST never exposes the raw sentence in the URL. Runtime flag controls this UI.
+export function naturalSearchEntry(env) {
+  if (env.NATURAL_SEARCH_ENABLED !== 'true') return '';
+  return (
+    '<section class="natural-entry" aria-labelledby="natural-entry-title"><h2 id="natural-entry-title">文章でイベントを探す</h2><p>' +
+    (llmOn(env)
+      ? '検索条件の解釈を補助するAI判定があります。'
+      : 'ルールで検索条件を抽出します。AIは使いません。') +
+    '検索前に条件をご確認ください。</p><form method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea><button type="submit">条件を確認する</button></form></section>'
+  );
+}
 export async function naturalSearchPage(request, env) {
   const c = siteConfigForRequest(env, request);
   if (!c.enabled || env.NATURAL_SEARCH_ENABLED !== 'true')

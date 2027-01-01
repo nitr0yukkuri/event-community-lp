@@ -8,6 +8,7 @@ import {
 import { requireCapability } from '../catalog/review.mjs';
 import { allowedSource } from '../sources/official.mjs';
 import { canonicalConnpassEventUrl } from '../sources/connpass-api.mjs';
+import { roleHintSuggestions } from './role-hints.mjs';
 const MAX_ATTEMPTS = 3,
   TTL = 7 * 86400000,
   LEASE = 120000;
@@ -298,6 +299,33 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       if (!rows.length) return { imported: 0 };
 
       const payload = JSON.stringify(rows);
+      // Legacy ingress may have queued a Connpass URL as a generic discovery
+      // candidate. Only untouched pending rows with an exact shared URL may
+      // transition into API review. Never replace reviewed/terminal results.
+      const updated = await q(
+        d,
+        `WITH incoming AS (
+          SELECT json_extract(value,'$.url') AS canonical_url,
+                 json_extract(value,'$.resultJson') AS result_json,
+                 CAST(key AS INTEGER) AS ordinal FROM json_each(?)
+        )
+        UPDATE discovery_candidates AS c
+        SET state='REVIEW',version=version+1,result_json=(SELECT i.result_json FROM incoming i
+                   WHERE i.canonical_url=c.canonical_url ORDER BY i.ordinal LIMIT 1),
+            error_code=NULL,updated_at=?,expires_at=?,available_at=?
+        WHERE c.expires_at>? AND (c.state='DETECTED' OR (c.state='FAILED' AND c.error_code='unsupported'))
+          AND EXISTS(SELECT 1 FROM incoming i WHERE i.canonical_url=c.canonical_url)
+          AND EXISTS(SELECT 1 FROM community_shared_urls s WHERE s.canonical_url=c.canonical_url)
+          AND NOT EXISTS(SELECT 1 FROM discovery_items i WHERE i.candidate_id=c.id)
+          AND NOT EXISTS(SELECT 1 FROM connpass_import_state s
+            WHERE s.canonical_url=c.canonical_url AND s.state IN ('REVIEW','REJECTED','PROMOTED'))
+        RETURNING id`,
+        payload,
+        at,
+        expires,
+        at,
+        at,
+      ).all();
       const inserted = await q(
         d,
         [
@@ -320,7 +348,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
         expires,
         at,
       ).all();
-      return { imported: inserted.results?.length ?? 0 };
+      return { imported: (inserted.results?.length ?? 0) + (updated.results?.length ?? 0) };
     },
     async fail(job, code, retryable = false, retryAfterMs = 0) {
       const now = clock(),
@@ -366,16 +394,29 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
     async review(limit = 20) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50)
         throw new InputError('invalid limit');
-      return (
+      const at = iso(clock());
+      const rows =
         (
           await q(
             d,
-            "SELECT c.id,c.canonical_url,c.version,c.result_json,c.updated_at,(SELECT json_group_array(json_object('index',i.item_index,'state',i.state)) FROM discovery_items i WHERE i.candidate_id=c.id AND i.generation=c.version) AS items_json FROM discovery_candidates c WHERE c.state='REVIEW' AND c.expires_at>? ORDER BY c.updated_at,c.id LIMIT ?",
-            iso(clock()),
+            "SELECT c.id,c.canonical_url,c.version,c.result_json,c.updated_at,(SELECT json_group_array(json_object('index',i.item_index,'state',i.state)) FROM discovery_items i WHERE i.candidate_id=c.id AND i.generation=c.version) AS items_json,(SELECT json_group_array(h.hint) FROM community_role_hints h WHERE h.canonical_url=c.canonical_url AND h.expires_at>?) AS hints_json FROM discovery_candidates c WHERE c.state='REVIEW' AND c.expires_at>? ORDER BY c.updated_at,c.id LIMIT ?",
+            at,
+            at,
             limit,
           ).all()
-        ).results ?? []
-      );
+        ).results ?? [];
+      return rows.map(({ hints_json, ...row }) => {
+        const hints = JSON.parse(hints_json ?? '[]');
+        const items = JSON.parse(row.result_json ?? '{}')?.candidates;
+        return {
+          ...row,
+          classification_suggestions: Array.isArray(items)
+            ? items.map((candidate) =>
+                roleHintSuggestions(candidate, hints, { ambiguous: items.length !== 1 }),
+              )
+            : [],
+        };
+      });
     },
     async failed({ limit = 20, offset = 0 } = {}) {
       if (!enabled) throw new InputError('discovery disabled');
@@ -775,6 +816,11 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       ).run();
     },
     async purgeExpired() {
+      await q(
+        d,
+        'DELETE FROM community_role_hints WHERE rowid IN (SELECT rowid FROM community_role_hints WHERE expires_at<=? ORDER BY expires_at LIMIT 100)',
+        iso(clock()),
+      ).run();
       await q(d, 'DELETE FROM revision_reviews WHERE expires_at<=?', iso(clock())).run();
       await q(
         d,

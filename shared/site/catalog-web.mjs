@@ -1,6 +1,7 @@
+import { naturalSearchEntry } from './catalog/natural-search.mjs';
 import { siteConfigForRequest } from './runtime-config.mjs';
 import { errorPage, html } from './catalog/http.mjs';
-import { listOptions, queryFor, pageLink } from './catalog/query.mjs';
+import { listOptions, conflictingListForm, queryFor, pageLink } from './catalog/query.mjs';
 import { catalog } from '../catalog/repository.mjs';
 import {
   PAGE_SIZE,
@@ -17,6 +18,7 @@ import {
 import {
   categoryIndex,
   filterForm,
+  geographyFormNotice,
   activeFilters,
   listNav,
   editorialSection,
@@ -39,7 +41,30 @@ export async function listPage(request, env, fixed = {}) {
   if (!c.enabled) return errorPage(404, 'ページが見つかりません');
   const url = new URL(request.url),
     opts = listOptions(url, fixed);
-  if (!opts) return errorPage(400, '検索条件が不正です');
+  if (!opts) {
+    const conflict = conflictingListForm(url, fixed);
+    if (!conflict) return errorPage(400, '検索条件が不正です');
+    const { opts: submitted, conflicts } = conflict;
+    const params = queryFor(url, submitted);
+    const title = '検索条件の修正';
+    return html(
+      renderPage({
+        title,
+        description: '検索条件の組み合わせを修正してください。',
+        content:
+          '<h1>' +
+          title +
+          '</h1>' +
+          geographyFormNotice(conflicts) +
+          activeFilters(params) +
+          filterForm(submitted, params),
+        index: false,
+        invite: c.invite,
+        currentPath: '/events/',
+      }),
+      { status: 400, index: false },
+    );
+  }
   try {
     const events = await catalog(env.EVENTS_DB, { communityOnly: true }).list(opts),
       hasNext = events.length > PAGE_SIZE,
@@ -78,14 +103,16 @@ export async function listPage(request, env, fixed = {}) {
     const empty = filtered
       ? '<div class="empty-state"><p>この条件に合う掲載イベントはありません。</p><p>条件を変更するか、<a href="/events/">すべての掲載イベントを見る</a>。</p></div>'
       : '<div class="empty-state"><p>現在、表示できる共有イベントはありません。</p><p>開催期間を変更するか、Discordで最新の共有情報をご確認ください。</p></div>';
+    const searchEntry =
+      naturalSearchEntry(env) +
+      '<h2>条件で絞り込む</h2>' +
+      geographyFormNotice() +
+      filterForm(opts, params);
     const content =
       '<h1>' +
       title +
       '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p>' +
-      filterForm(opts, params) +
-      (env.NATURAL_SEARCH_ENABLED === 'true'
-        ? '<p><a href="/events/ai/">文章で条件を入力する（試験）</a></p>'
-        : '') +
+      (filtered ? '' : searchEntry) +
       activeFilters(params) +
       listNav(opts, params) +
       (query.size === 0 ? editorialSection(path) : '') +
@@ -94,6 +121,7 @@ export async function listPage(request, env, fixed = {}) {
       (opts.page > 1 ? '<a href="' + pageLink(url, opts.page - 1) + '">前へ</a>' : '') +
       (hasNext ? '<a href="' + pageLink(url, opts.page + 1) + '">次へ</a>' : '') +
       '</nav>' +
+      (filtered ? searchEntry : '') +
       discordCTA(c.invite);
     return html(
       renderPage({

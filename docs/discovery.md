@@ -5,9 +5,9 @@
 ## 構成と公開境界
 
 1. 別リポジトリの event-link-guard には Discord の投稿を確認し、明示された公開 URL を送る連携案がある。Bot の採用・設定・権限・許諾は別途確認が必要。このリポジトリの main に受信側があることは、Bot が稼働中であることを意味しない。
-2. `workers/community-ingress/` は既定で無効。専用 HTTPS origin と `/share`、専用 bearer token、guild と許可 channel、rate limit、投稿された URL の `SOURCE_RULES` を検査する。許可済み送信の本文は `guild_id`, `channel_id`, `url` のみ。投稿本文・投稿者名・メッセージ ID は受信・保存しない。受信した guild/channel ID は照合に使い、カタログ DB に記録しない。
-3. 正規化された URL を候補として D1 に登録し、共有記録として `community_shared_urls` に URL と初回日時を保持する。再送は重複登録しない。受付と公開承認は別で、許可対象は個別イベントを識別できる公式 URL に限る。
-4. `workers/discovery/` の cron は既定で無効。許可された公式 origin と path からのみ、リダイレクトをたどらずサイズ・時間を制限して取得する。現行の汎用抽出は JSON-LD 中の Event を候補にし、ルール分類は提案として扱う。公式の参加条件・費用・学生支援など、不明な事項は推測しない。
+2. `workers/community-ingress/` は既定で無効。専用 HTTPS origin と `/share`、専用 bearer token、guild と許可 channel、rate limit、投稿された URL の `SOURCE_RULES` を検査する。運営者明示allowlistを送信側で検証したことを確認する `ACK_OPERATOR_ONLY_SHARING` も初期無効。通常利用者の投稿は対象外。許可済み送信の本文は従来 `guild_id`, `channel_id`, `url` のみ。別途許諾・明示有効化された場合は任意の `hints`（固定19種類の粗い分類候補）を追加できる。投稿本文・投稿者名・メッセージ ID は受信・保存しない。受信した guild/channel ID は照合に使い、カタログ DB に記録しない。
+3. Connpass以外は正規化された URL を候補として D1 に登録し、共有記録として `community_shared_urls` に URL と初回日時を保持する。再送は重複登録しない。受付と公開承認は別で、許可対象は個別イベントを識別できる公式 URL に限る。Connpassの個別URLは共有記録を元に既存APIポーラーが候補を作る（汎用取得待ちとの二重登録を避ける）。
+4. `workers/discovery/` の cron は既定で無効。許可された公式 origin と path からのみ、リダイレクトをたどらずサイズ・時間を制限して取得する。現行の汎用抽出は JSON-LD 中の Event を候補にし、ルール分類は提案として扱う。Discordロールヒントが存在する場合も、独立した公式Web分類と非公開レビュー表示で比較するだけで、自動確定しない。公式の参加条件・費用・学生支援など、不明な事項は推測しない。
 5. 専用 Editor Worker とローカル CLI/UI で候補を確認し、選択した項目を `promote` すると未公開の REVIEW 版が作られる。編集者が項目別の公式出典と確認日時を入力し、同一 actor・版の確認後に別操作で承認する。承認・公開停止の操作は自動ではない。
 6. Web・API・RSS・ICS・MCP はコミュニティ用 `community_events` を使う。公開可能な承認済み版に、対応する公式 URL の共有記録が必要。管理用 `public_events` とコミュニティ公開対象は同義ではない。公開停止後は公開経路から除外する。過去の検索サービスのキャッシュは別途対応する。
 
@@ -62,3 +62,8 @@ ConnpassポーラーはWorkerの10分ごとの起動ごとにD1から共有URL�
 07:20 UTCのAPI試行は `connpass_unavailable_fetch_type_error`。Worker互換日付 `2026-12-09` で `redirect: "error"` を使うには `fetch_redirect_error` が必要で、未対応だと送信前にTypeErrorとなる。PR #186でstaging/example両設定を修正し、07:28:25 UTCにversion `698d028e-ca45-43c6-bddb-3a5f7e3d69bf` をstagingへデプロイした。Wranglerはmigrationの追加適用なしを報告した。
 
 07:20の失敗はHTTP送信前と確認できたため、staging D1の`next_at`だけを07:29:32 UTCへ進め、要求数7は保持した。07:30 UTCの再試行は `connpass_unauthorized`。D1は要求数8、`next_at=2026-12-26T07:30:11.529Z`。この状態はHTTP 401/403のどちらかで、現在のログ分類では区別しない。共有URLのイベントID `410624` は取込状態と候補がともに0件。`CONNPASS_API_KEY` secretの登録は確認したが、値は読み出していないため、発行メールの値と一致するかは未確認。API成功はまだ確認できていない。
+
+
+## ロールヒント・Connpass候補の互換性
+
+Migration 0019は候補用の短期ヒントを追加する。公開データ・既存分類は書き換えない。承認前の公式ルール分類と候補ヒントの一致・競合を管理画面に表示し、最終入力・出典確認・承認は変更しない。既存のConnpass汎用候補が公式API取込を妨げる場合は、同じ共有済みURLで、未審査のDETECTEDまたはunsupported FAILED、期限内、既存審査項目なしの場合だけ、API応答からREVIEWへ移行する。審査済み・却下・承認・処理中は上書きしない。詳細は [ロール付き分類候補](community-role-classification.md) を参照。

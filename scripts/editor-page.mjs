@@ -1,7 +1,8 @@
 import { AUDIENCES, TAGS } from '../shared/catalog/taxonomy.mjs';
+import { FACET_LABELS } from '../shared/catalog/facets.mjs';
 
 // Trusted static operator UI. Server data is assigned through DOM text/value APIs.
-function browser(csrf, tagOptions, audienceOptions) {
+function browser(csrf, tagOptions, audienceOptions, facetLabels) {
   const $ = (id) => document.getElementById(id);
   const cmd = $('command'),
     out = $('result'),
@@ -191,7 +192,7 @@ function browser(csrf, tagOptions, audienceOptions) {
       label.append(input);
     }
   }
-  function candidateForm(item, index, extracted, manual = false) {
+  function candidateForm(item, index, extracted, manual = false, suggestions = null) {
     selectedCandidate = { id: item.id, version: item.version, index };
     const section = $('candidate-form');
     section.replaceChildren();
@@ -212,6 +213,50 @@ function browser(csrf, tagOptions, audienceOptions) {
         a.rel = 'noopener noreferrer';
       }
     } catch {}
+    if (suggestions?.requiresReview === true) {
+      const labels = (values, dict) =>
+        Array.isArray(values)
+          ? values.map((v) => (Object.hasOwn(dict, v) ? dict[v] : String(v))).join(' / ')
+          : '';
+      const roleHints = Array.isArray(suggestions.roleHints)
+        ? suggestions.roleHints
+            .map((h) => h.label)
+            .filter((v) => typeof v === 'string')
+            .join(' / ')
+        : '';
+      show(section, 'h4', '分類の候補（公開情報ではありません）');
+      show(
+        section,
+        'p',
+        '公式Webの分類候補：' +
+          (labels(suggestions.officialCategories, facetLabels.category) || '分類未確認'),
+      );
+      show(
+        section,
+        'p',
+        '公式Webから抽出した技術タグ：' +
+          (labels(suggestions.officialTags, Object.fromEntries(tagOptions)) || '未確認'),
+      );
+      if (suggestions.hintsAmbiguous)
+        show(
+          section,
+          'p',
+          '1つの公式URLに複数の候補があるため、Discordのヒントは個別イベントに適用しません。',
+        );
+      else show(section, 'p', 'Discordのロールヒント（未確認）：' + (roleHints || 'なし'));
+      show(
+        section,
+        'p',
+        '技術領域の候補：' + (labels(suggestions.candidateTopics, facetLabels.topic) || '未確認'),
+      );
+      if (suggestions.categoryConflict)
+        show(section, 'strong', '分類候補が競合しています。公式情報を優先して選択してください。');
+      show(
+        section,
+        'p',
+        'ロールは分類の手掛かりに過ぎません。以下の入力・公式出典の確認は運営者が行います。',
+      );
+    }
     const field = (key, label, value = '') => {
       const l = show(section, 'label', label);
       const e = document.createElement('input');
@@ -243,6 +288,9 @@ function browser(csrf, tagOptions, audienceOptions) {
         : '';
     field('location', '会場・開催地域', extracted.venue_name);
     field('organizer', '主催者', extracted.organizer);
+    field('address_region', '都道府県（正式名称）', extracted.address_region);
+    field('address_country', '国コード（JPなど）', extracted.address_country);
+    field('deadline', '一般募集期限（任意・タイムゾーン付き）', extracted.deadline);
     field('fee', '参加費', fee);
     if (extracted.offer_price != null && !fee)
       show(section, 'p', '参加費の通貨は未確認です。公式情報を確認して入力してください。');
@@ -266,6 +314,19 @@ function browser(csrf, tagOptions, audienceOptions) {
       ['cancelled', '中止'],
       ['completed', '終了'],
     ]);
+    choice('registration', '募集状況（公式確認）', [
+      ['unknown', '未確認'],
+      ['open', '募集あり'],
+      ['closed', '募集終了'],
+    ]);
+    choice('support', '学生支援（公式確認）', [
+      ['unknown', '未確認'],
+      ['yes', 'あり'],
+      ['no', 'なし'],
+    ]);
+    field('support_url', '学生支援公式URL');
+    field('support_deadline', '学生支援期限（任意・タイムゾーン付き）');
+    field('support_details', '学生支援の公式確認内容');
     multiFields(section, 'tags', '技術分野（複数選択可）', tagOptions, [], 'candidateArray');
     multiFields(
       section,
@@ -342,7 +403,14 @@ function browser(csrf, tagOptions, audienceOptions) {
         );
         const button = show(row, 'button', '候補を確認');
         button.type = 'button';
-        button.onclick = () => candidateForm(item, state.index, extracted ?? {});
+        button.onclick = () =>
+          candidateForm(
+            item,
+            state.index,
+            extracted ?? {},
+            false,
+            item.classification_suggestions?.[state.index],
+          );
       }
     }
     if (!rows.childElementCount) show(rows, 'p', '確認待ちの候補はありません');
@@ -573,6 +641,8 @@ export function editorPage(nonce, csrf) {
     inline(Object.entries(TAGS)) +
     ',' +
     inline(Object.entries(AUDIENCES)) +
+    ',' +
+    inline(FACET_LABELS) +
     ');</script></html>'
   );
 }

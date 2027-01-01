@@ -283,3 +283,7 @@ main,
     transition: none !important;
   }
 }
+
+.hero-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.button.button-secondary { background:transparent; color:#343434; border:1px solid currentColor; }
+.button.button-secondary:hover { background:#ececea; }

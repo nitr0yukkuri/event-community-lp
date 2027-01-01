@@ -43,3 +43,13 @@
 5. 一般ロールで一覧・絞り込み・ページ移動を、編集者ロールなしでは `/event` を実行できないことを確認します。Web側を閉じたときは取得エラーになり、過去のデータを代わりに表示しません。無効化は `MEMBER_CATALOG_ENABLED=false`。登録済みコマンドはDiscordに残っていても読み取りを拒否します。
 
 [Discord のインタラクション仕様](https://docs.discord.com/developers/interactions/receiving-and-responding)に合わせ、署名検証後はAPIを待たずに初回応答し、既存の完了処理を利用します。コンポーネントは本人のみの既存メッセージを更新します。カタログは1操作につき1リクエスト、タイムアウト4秒。外部APIの失敗・429では再試行を連打せず案内を返し、Discordの応答更新には既存の上限付きリトライを使用します。
+
+### コミュニティのロールと、明示的な複合検索
+
+ロールはフィルターの候補であり、認可や公開判定には使いません。例：/events region:関西 topic:インフラ・クラウド category:勉強会・LT。選択した独立軸は AND、技術領域がインフラの場合だけ確認済み cloud/SRE/network/Kubernetes/AWS/Azure のどれか（OR）です。単独の具体的技術タグも従来どおり検索できます。
+
+設定 MEMBER_CATALOG_ROLE_FILTERS の値は19種の正規ヒント（category:conference/hackathon/meetup、support:yes、topic:frontend/backend/infrastructure/mobile/security、region:kansai/kanto/tokai/kyushu/hokkaido/tohoku/hokuriku_koshinetsu/chugoku_shikoku/overseas、format:online）。各IDは運営者が確認して設定し、実ID例はコミットしません。既存の tag:go 等の設定も維持します。複数ロールがあっても自動で絞り込みません。地域と開催形式など矛盾する選択は拒否し、条件を勝手に緩めません。
+
+地域・都道府県は確認済み国コードJPと都道府県の両方で絞ります（国不明は地域検索に含めず全件一覧に留めます。自然文とDiscordで同一。九州7県、沖縄はWebで都道府県を指定）。地域は現地・ハイブリッドのみ、オンラインはオンライン専用（現地/ハイブリッドを自動で含めない）。海外は承認済みで国コードがJP以外の現地/ハイブリッドに限り、国不明は含めません。自然文検索とMCPは引き続き確認済み日本国内限定です。
+
+Discordの全条件・ページ状態は短いバージョン付きコンポーネントIDで維持されます。旧バージョンの画面は /events から開き直してください。すべての条件をSiteの公開APIへ送ってDBで絞り込んでからページングします。閲覧者IDやロールIDをWebへ送信しません。

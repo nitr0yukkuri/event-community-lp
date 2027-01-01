@@ -1,5 +1,7 @@
 import { discovery, candidateUrl } from '../../shared/discovery/candidates.mjs';
 import { InputError } from '../../shared/catalog/domain.mjs';
+import { canonicalConnpassEventUrl } from '../../shared/sources/connpass-api.mjs';
+import { recordRoleHints, validateRoleHints } from '../../shared/discovery/role-hints.mjs';
 import { NO_STORE_NOINDEX } from '../../shared/http/headers.mjs';
 const headers = NO_STORE_NOINDEX;
 const reply = (status, value, extra = {}) =>
@@ -46,6 +48,7 @@ export async function handleCommunityShare(request, env) {
   const url = new URL(request.url);
   if (
     env.SHARE_ENABLED !== 'true' ||
+    env.ACK_OPERATOR_ONLY_SHARING !== 'true' ||
     !env.EVENTS_DB ||
     origin.protocol !== 'https:' ||
     origin.origin !== env.SHARE_ORIGIN ||
@@ -99,15 +102,29 @@ export async function handleCommunityShare(request, env) {
     !body ||
     typeof body !== 'object' ||
     Array.isArray(body) ||
-    Object.keys(body).sort().join(',') !== 'channel_id,guild_id,url' ||
+    !['channel_id,guild_id,url', 'channel_id,guild_id,hints,url'].includes(
+      Object.keys(body).sort().join(','),
+    ) ||
     body.guild_id !== env.SHARE_GUILD_ID ||
     !snowflake(body.channel_id) ||
     !allowed.includes(body.channel_id)
   )
     return reply(403, { error: 'forbidden' });
-  let canonical;
+  let hints = [];
+  if (Object.hasOwn(body, 'hints')) {
+    if (env.SHARE_ROLE_HINTS_ENABLED !== 'true' || env.ACK_COMMUNITY_ROLE_HINTS !== 'true')
+      return reply(403, { error: 'forbidden' });
+    try {
+      hints = validateRoleHints(body.hints);
+    } catch {
+      return reply(422, { error: 'invalid classification hints' });
+    }
+  }
+  let canonical, connpass;
   try {
-    canonical = candidateUrl(body.url, env.SOURCE_RULES);
+    const allowed = candidateUrl(body.url, env.SOURCE_RULES);
+    connpass = canonicalConnpassEventUrl(allowed);
+    canonical = connpass ?? allowed;
   } catch {
     return reply(422, { error: 'unsupported official URL' });
   }
@@ -116,6 +133,13 @@ export async function handleCommunityShare(request, env) {
       ? env.EVENTS_DB.withSession('first-primary')
       : env.EVENTS_DB;
   try {
+    // Connpass is handled solely by the approved, scheduled API poller:
+    // enqueueing the same URL in generic discovery would block the API review import.
+    const queue = () =>
+      discovery(db, { policy: env.SOURCE_RULES, enabled: true }).enqueue(canonical, {
+        retryFailed: true,
+      });
+    const addHints = () => recordRoleHints(db, canonical, hints);
     const old = await db
       .prepare('SELECT 1 AS ok FROM community_shared_urls WHERE canonical_url=?')
       .bind(canonical)
@@ -123,12 +147,11 @@ export async function handleCommunityShare(request, env) {
     // A delivery retry must not reset review or override an editorial rejection.
     // Restore an expired candidate or retry a failed one after its cooldown.
     if (old) {
-      const candidate = await discovery(db, { policy: env.SOURCE_RULES, enabled: true }).enqueue(
-        canonical,
-        { retryFailed: true },
-      );
-      // Do not report acceptance while the candidate remains failed during cooldown.
-      if (candidate.state === 'FAILED') return reply(503, { error: 'retry later' });
+      if (!connpass) {
+        const candidate = await queue();
+        if (candidate.state === 'FAILED') return reply(503, { error: 'retry later' });
+      }
+      await addHints();
       return reply(200, { accepted: true, duplicate: true });
     }
     const capacity = await db
@@ -136,7 +159,8 @@ export async function handleCommunityShare(request, env) {
       .bind()
       .first();
     if (capacity.n >= 10000) return reply(503, { error: 'capacity' });
-    await discovery(db, { policy: env.SOURCE_RULES, enabled: true }).enqueue(canonical);
+    if (!connpass)
+      await discovery(db, { policy: env.SOURCE_RULES, enabled: true }).enqueue(canonical);
     const result = await db
       .prepare(
         'INSERT INTO community_shared_urls(canonical_url,first_shared_at) SELECT ?,? WHERE (SELECT count(*) FROM community_shared_urls)<10000 ON CONFLICT(canonical_url) DO NOTHING',
@@ -147,6 +171,7 @@ export async function handleCommunityShare(request, env) {
       .prepare('SELECT 1 AS ok FROM community_shared_urls WHERE canonical_url=?')
       .bind(canonical)
       .first();
+    if (saved) await addHints();
     return saved
       ? reply(200, { accepted: true, duplicate: result.meta?.changes === 0 })
       : reply(503, { error: 'capacity' });

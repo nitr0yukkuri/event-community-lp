@@ -73,6 +73,7 @@ try {
   const shareEnv = {
     EVENTS_DB: db,
     SHARE_ENABLED: 'true',
+    ACK_OPERATOR_ONLY_SHARING: 'true',
     SHARE_ORIGIN: 'https://share.example.net',
     SHARE_GUILD_ID: '123456789012345678',
     SHARE_CHANNEL_IDS: '123456789012345679',

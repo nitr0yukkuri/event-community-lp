@@ -1,3 +1,4 @@
+import { REGION_GROUPS } from './facets.mjs';
 import { TAGS, AUDIENCES, AXES, knownTags } from './taxonomy.mjs';
 const CATEGORIES = ['conference', 'hackathon', 'meetup', 'other'];
 const FORMATS = ['online', 'offline', 'hybrid'];
@@ -58,15 +59,25 @@ export const PREFECTURES = [
   '鹿児島県',
   '沖縄県',
 ];
-export function assertGeography({ region = null, prefecture = null, format = null } = {}) {
-  if (format === 'online' && (region || prefecture))
-    throw new InputError('Online event and physical venue filters conflict');
-  if (
-    region === 'kansai' &&
-    prefecture &&
-    !['大阪府', '京都府', '兵庫県', '奈良県', '滋賀県', '和歌山県'].includes(prefecture)
-  )
-    throw new InputError('Conflicting region');
+// The API and the recoverable Web form use the same geography conflict rules.
+export function geographyConflicts({
+  region = null,
+  prefecture = null,
+  format = null,
+  country = null,
+} = {}) {
+  const issues = [];
+  if (region !== null && region !== 'overseas' && !Object.hasOwn(REGION_GROUPS, region))
+    issues.push('invalid-region');
+  if (format === 'online' && (region || prefecture)) issues.push('online-venue');
+  if (region === 'overseas' && (prefecture || country === 'JP')) issues.push('overseas-japan');
+  if (region && region !== 'overseas' && prefecture && !REGION_GROUPS[region]?.includes(prefecture))
+    issues.push('prefecture-region');
+  return issues;
+}
+export function assertGeography(input = {}) {
+  const conflicts = geographyConflicts(input);
+  if (conflicts.length) throw new InputError('Conflicting geography: ' + conflicts.join(', '));
 }
 const fail = (message) => {
   throw new InputError(message);
