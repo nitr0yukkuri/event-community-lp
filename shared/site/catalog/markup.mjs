@@ -60,7 +60,22 @@ function displayTime(
   );
 }
 
-export function card(e) {
+// Show a deadline as approaching only when its timestamp and current event state are
+// trustworthy. This does not imply the organizer is still accepting applications.
+const DAY = 86400000;
+export function approachingDeadline(e, now) {
+  if (
+    e.stale ||
+    e.event_recheck_required ||
+    e.registration_state === 'closed' ||
+    ['cancelled', 'completed', 'postponed'].includes(e.event_phase ?? e.event_status)
+  )
+    return null;
+  const remaining = Date.parse(e.deadline_at) - now;
+  return remaining > 0 && remaining <= 7 * DAY ? Math.ceil(remaining / DAY) : null;
+}
+export function card(e, now = Date.now()) {
+  const approaching = approachingDeadline(e, now);
   const date = calendarParts(e.start);
   const region = e.address_region;
   const firstLocationToken = (e.location ?? '').trim().split(/[・·、,\s／/]+/, 1)[0];
@@ -103,7 +118,9 @@ export function card(e) {
         ? '公式情報の確認から時間が経過しています。'
         : '';
   return (
-    '<article class="event-card"><a class="event-row" href="' +
+    '<article class="event-card" data-category="' +
+    esc(e.category) +
+    '"><a class="event-row" href="' +
     pathFor(e.slug) +
     '">' +
     '<div class="event-date"><time datetime="' +
@@ -120,13 +137,21 @@ export function card(e) {
         esc(date.year) +
         '年</span>'
       : '<strong>—</strong><span>日程未確認</span>') +
-    '</time></div><div class="event-copy"><div class="event-kicker"><span>' +
+    '</time><span class="event-art" aria-hidden="true"></span></div><div class="event-copy"><div class="event-kicker"><span>' +
     esc(categoryLabels[e.category]) +
     '</span><span>' +
     esc(phase) +
-    '</span></div><h2>' +
+    '</span>' +
+    (approaching === null
+      ? ''
+      : '<span class="deadline-badge">一般募集期限まで' +
+        (approaching === 1 ? '24時間以内' : approaching + '日以内') +
+        '</span>') +
+    '</div><h2>' +
     esc(e.name) +
-    '</h2><p class="event-meta">' +
+    '</h2>' +
+    (e.organizer ? '<p class="event-organizer">' + esc(e.organizer) + '</p>' : '') +
+    '<p class="event-meta">' +
     esc(place) +
     ' · ' +
     esc(e.fee_kind === 'free' ? '無料' : e.fee_kind === 'paid' ? '有料' : '参加費未確認') +
@@ -178,6 +203,7 @@ export function listNav(opts, params) {
     ['カンファレンス', 'conference', false],
     ['ハッカソン', 'hackathon', false],
     ['勉強会・LT', 'meetup', false],
+    ['その他', 'other', false],
     ['学生支援', null, true],
   ];
   return (
@@ -206,6 +232,52 @@ export function listNav(opts, params) {
       })
       .join('') +
     '</nav>'
+  );
+}
+// Keep these short links on the existing server-side query contract. Changing
+// a sort or deadline only replaces that condition; queryFor already resets page.
+export function listOrder(opts, params) {
+  const links = (key, entries, current) =>
+    entries
+      .map(([value, label]) => {
+        const p = new URLSearchParams(params);
+        p.delete('page');
+        if (value === null || (key === 'sort' && value === 'date')) p.delete(key);
+        else p.set(key, value);
+        return (
+          '<a' +
+          (current === value ? ' aria-current="true"' : '') +
+          ' href="' +
+          queryLink(p) +
+          '">' +
+          label +
+          '</a>'
+        );
+      })
+      .join('');
+  return (
+    '<div class="list-order"><nav aria-label="一般募集期限"><span>募集期限</span>' +
+    links(
+      'deadline',
+      [
+        [null, 'すべて'],
+        ['future', '期限前'],
+        ['passed', '期限経過'],
+        ['unknown', '期限未確認'],
+      ],
+      opts.deadline,
+    ) +
+    '</nav><nav aria-label="並び順"><span>並び順</span>' +
+    links(
+      'sort',
+      [
+        ['date', '開催日順'],
+        ['new', '新着順'],
+        ['deadline', '募集期限順'],
+      ],
+      opts.sort,
+    ) +
+    '</nav></div>'
   );
 }
 export function filterForm(opts, params, { expanded = false } = {}) {
