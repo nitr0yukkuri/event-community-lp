@@ -269,3 +269,16 @@ main:has(> .catalog-list-view) { padding-block:30px 36px; }
   .event-list .event-row { padding:14px 13px; grid-template-columns:minmax(0,1fr) 16px; gap:7px; }
   .event-list .event-copy h2 { font-size:17px; }
 }
+
+/* The catalog's mobile tab bar is intentional. Keep the document footer in
+   normal flow and avoid repeating the policy link already in that navigation. */
+@media (max-width:700px) {
+  body:has(> main > .catalog-list-view) { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; }
+  body:has(> main > .catalog-list-view) > header,
+  body:has(> main > .catalog-list-view) > main,
+  body:has(> main > .catalog-list-view) > footer { width:100%; margin-inline:auto; }
+  body:has(> main > .catalog-list-view) > main { flex:1; margin-block:0; padding-bottom:12px; }
+  .catalog-list-view .catalog-about { display:none; }
+  body:has(> main > .catalog-list-view) > footer { margin-block:0; padding-block:8px 14px; border-top:0; }
+  body:has(> main > .catalog-list-view) > footer > a[href="/about/"] { display:none; }
+}
