@@ -189,6 +189,121 @@ try {
   console.log(
     'Local D1 new occurrence view, grant/revoke, Site + MCP SDK handler + Discord member catalog: pass',
   );
+
+  // Independent source fixture: no Discord ledger, role hints, or API fetch involved.
+  const independentUrl = 'https://organizer.example.net/public-event';
+  const independent = {
+    action: 'addIndependentOfficial',
+    policyId: 'test-policy',
+    event: {
+      url: independentUrl,
+      name: 'UniqueIndependentFixture',
+      description: 'Synthetic independent official event',
+      start: '2090-03-01T10:00+09:00',
+      category: 'conference',
+      format: 'online',
+      address_country: 'JP',
+      listing_permission: 'yes',
+      technical_relevance: 'yes',
+      source_checked_at: '2025-01-01T00:00:00Z',
+      public_access: 'yes',
+      support: 'no',
+      registration: 'unknown',
+    },
+    attest: {
+      independentlyDiscovered: true,
+      officialFactsOnly: true,
+      termsReviewed: true,
+      noPersonalData: true,
+    },
+    operationId: 'independent-create',
+  };
+  assert.equal((await editor(independent)).status, 400);
+  await db
+    .prepare('INSERT INTO independent_source_policies VALUES(?,?,?,?,?,?)')
+    .bind(
+      'test-policy',
+      'https://organizer.example.net',
+      'https://organizer.example.net/terms',
+      '2024-01-01T00:00:00.000Z',
+      '2099-01-01T00:00:00.000Z',
+      'manual-official-page',
+    )
+    .run();
+  const created = await editor(independent);
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  const { slug, proofId } = created.data.result;
+  const preview = await c.preview(slug);
+  await c.confirmReview(
+    slug,
+    1,
+    preview.event,
+    ctx(),
+    Object.fromEntries(
+      evidenceKeys(preview.event).map((k) => [
+        k,
+        { url: independentUrl, checked_at: preview.event.source_checked_at },
+      ]),
+    ),
+  );
+  await c.action('approve', slug, 1, ctx());
+  const assertIndependent = async (visible) => {
+    for (const path of ['/events/', '/api/events', '/events.xml', '/events.ics', '/sitemap.xml']) {
+      const response = await get(path);
+      assert.equal(response.status, 200, path);
+      const body = await response.text();
+      assert.equal(
+        body.includes(path === '/sitemap.xml' ? slug : 'UniqueIndependentFixture'),
+        visible,
+        path,
+      );
+      assert.ok(!body.includes(proofId), path);
+    }
+    assert.equal((await get('/api/events/' + slug)).status, visible ? 200 : 404);
+    assert.equal((await get('/events/' + slug + '/')).status, visible ? 200 : 404);
+    assert.equal((await search()).includes('UniqueIndependentFixture'), visible, 'MCP');
+    assert.equal((await discord()).includes('UniqueIndependentFixture'), visible, 'Discord');
+  };
+  await assertIndependent(false);
+  const state = (await editor({ action: 'occurrenceStatus', slug })).data.result;
+  const publish = {
+    action: 'grantIndependentOfficial',
+    slug,
+    version: 1,
+    proofId,
+    publishedAt: state.published_at,
+    priorSequence: 0,
+    operationId: 'independent-publish',
+  };
+  const competing = await Promise.all([
+    editor(publish),
+    editor({ ...publish, operationId: 'independent-racer' }),
+  ]);
+  assert.deepEqual(competing.map((x) => x.status).sort(), [200, 400]);
+  await assertIndependent(true);
+  assert.equal(
+    (
+      await editor({
+        action: 'revokeIndependentPolicy',
+        policyId: 'test-policy',
+        operationId: 'policy-revoke',
+      })
+    ).status,
+    200,
+  );
+  await assertIndependent(false);
+  assert.equal(
+    (
+      await editor(
+        competing[0].status === 200 ? publish : { ...publish, operationId: 'independent-racer' },
+      )
+    ).status,
+    200,
+  );
+  await assertIndependent(false);
+  console.log(
+    'Independent official publication and policy revocation across real D1/Site/SDK MCP/Discord: pass',
+  );
 } finally {
   if (proxy) await proxy.dispose();
   await rm(persist, { recursive: true, force: true });

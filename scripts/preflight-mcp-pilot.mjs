@@ -1,6 +1,7 @@
 // Explicit operator-only remote preflight. SELECT schema metadata and bounded
 // aggregate counts, never event payloads, private source records or credentials.
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { execFileSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -9,63 +10,59 @@ import { renderMcpPilotConfig } from './create-mcp-pilot-config.mjs';
 
 const configPath = 'workers/mcp/wrangler.pilot.generated.toml';
 export const schemaSql =
-  "SELECT name, sql FROM sqlite_schema WHERE type='view' AND name IN ('public_events','community_events') ORDER BY name";
+  "SELECT name, sql FROM sqlite_schema WHERE type='view' AND name IN ('public_events','community_events','independent_official_valid_proofs','occurrence_valid_grants') ORDER BY name";
 export const occurrenceSchemaSql =
-  "SELECT name, sql FROM sqlite_schema WHERE type='trigger' AND name IN ('community_occurrence_grant_guard','community_occurrence_immutable_update','community_occurrence_immutable_delete') ORDER BY name";
+  "SELECT name, sql FROM sqlite_schema WHERE type='trigger' AND name IN ('community_occurrence_grant_guard','community_occurrence_immutable_update','community_occurrence_immutable_delete','independent_policy_immutable_update','independent_policy_immutable_delete','independent_policy_revoke_immutable_update','independent_policy_revoke_immutable_delete','independent_proof_guard','independent_proof_immutable_update','independent_proof_immutable_delete','independent_proof_revoke_guard') ORDER BY name";
+export const independentTablesSql =
+  "SELECT name, sql FROM sqlite_schema WHERE type='table' AND name IN ('community_occurrence_actions','independent_source_policies','independent_source_policy_revocations','independent_official_attestations') ORDER BY name";
 export const migrationsSql = 'SELECT name FROM d1_migrations ORDER BY name';
 export const countsSql =
   'SELECT (SELECT count(*) FROM (SELECT 1 FROM events LIMIT 1001)) AS events, (SELECT count(*) FROM (SELECT 1 FROM community_events LIMIT 1001)) AS visible_events, (SELECT count(*) FROM (SELECT 1 FROM community_shared_urls LIMIT 10001)) AS shared_urls';
 
 const normalize = (sql) => sql.trim().replace(/;$/, '').replace(/\s+/g, ' ');
-const view = (source, name) => {
-  const sql = source.match(new RegExp('CREATE VIEW ' + name + ' AS[\\s\\S]*?;'))?.[0];
-  if (!sql) throw Error('Missing reviewed view: ' + name);
-  return normalize(sql);
-};
-const occurrenceTriggers = [
-  'community_occurrence_grant_guard',
-  'community_occurrence_immutable_update',
-  'community_occurrence_immutable_delete',
-];
-const trigger = (source, name) => {
-  // Trigger bodies contain semicolons, including CASE expressions. Match
-  // through the final END immediately before the next schema statement.
-  const sql = source.match(
-    new RegExp('CREATE TRIGGER ' + name + '\\b[\\s\\S]*?END;(?=\\s*(?:CREATE|DROP|$))'),
-  )?.[0];
-  if (!sql) throw Error('Missing reviewed trigger: ' + name);
-  return normalize(sql);
-};
-export function verifyPilotSchema({ migrations, views, occurrenceSchema }, expected) {
+function compareSchema(rows, expected, kind) {
+  assert.equal(rows.length, Object.keys(expected).length);
+  for (const name of Object.keys(expected)) {
+    const actual = rows.find((x) => x.name === name)?.sql;
+    if (typeof actual !== 'string' || normalize(actual) !== expected[name])
+      throw Error('Production ' + kind + ' differs from reviewed schema: ' + name);
+  }
+}
+export function verifyPilotSchema(
+  { migrations, views, occurrenceSchema, independentTables },
+  expected,
+) {
   assert.deepEqual(
     migrations.map((row) => row.name),
     expected.migrations,
   );
-  assert.equal(views.length, 2);
-  for (const name of ['public_events', 'community_events']) {
-    const actual = views.find((row) => row.name === name)?.sql;
-    if (typeof actual !== 'string' || normalize(actual) !== expected.views[name])
-      throw Error('Production view differs from reviewed schema: ' + name);
-  }
-  assert.equal(occurrenceSchema.length, occurrenceTriggers.length);
-  for (const name of occurrenceTriggers) {
-    const actual = occurrenceSchema.find((row) => row.name === name)?.sql;
-    if (typeof actual !== 'string' || normalize(actual) !== expected.occurrenceTriggers[name])
-      throw Error('Production trigger differs from reviewed schema: ' + name);
-  }
+  compareSchema(views, expected.views, 'view');
+  compareSchema(occurrenceSchema, expected.occurrenceTriggers, 'trigger');
+  compareSchema(independentTables, expected.independentTables, 'table');
 }
 export async function reviewedSchema() {
-  const occurrence = await readFile('migrations/0020_community_occurrence_grants.sql', 'utf8');
-  return {
-    migrations: (await readdir('migrations')).filter((name) => /^\d{4}_.+\.sql$/.test(name)).sort(),
-    views: {
-      public_events: view(await readFile('migrations/0007_freshness.sql', 'utf8'), 'public_events'),
-      community_events: view(occurrence, 'community_events'),
-    },
-    occurrenceTriggers: Object.fromEntries(
-      occurrenceTriggers.map((name) => [name, trigger(occurrence, name)]),
-    ),
-  };
+  // Apply checked-in, reviewed SQL only to a new ephemeral in-memory SQLite.
+  // Never execute a migration against the remote target of this tool.
+  const migrations = (await readdir('migrations'))
+    .filter((name) => /^\d{4}_.+\.sql$/.test(name))
+    .sort();
+  const local = new DatabaseSync(':memory:');
+  try {
+    for (const m of migrations) local.exec(await readFile('migrations/' + m, 'utf8'));
+    const get = (sql, count) => {
+      const rows = local.prepare(sql).all();
+      assert.equal(rows.length, count, 'Reviewed schema objects missing');
+      return Object.fromEntries(rows.map((x) => [x.name, normalize(x.sql)]));
+    };
+    return {
+      migrations,
+      views: get(schemaSql, 4),
+      occurrenceTriggers: get(occurrenceSchemaSql, 11),
+      independentTables: get(independentTablesSql, 4),
+    };
+  } finally {
+    local.close();
+  }
 }
 function readRemote(sql) {
   let result;
@@ -122,6 +119,7 @@ async function main() {
       migrations: readRemote(migrationsSql),
       views: readRemote(schemaSql),
       occurrenceSchema: readRemote(occurrenceSchemaSql),
+      independentTables: readRemote(independentTablesSql),
     },
     expected,
   );

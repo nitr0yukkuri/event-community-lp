@@ -51,3 +51,16 @@ Discovery編集が明示的に有効な場合、ローカル管理画面の「�
 管理画面にも同じ操作を準備するボタンがあるが、必ずJSONを確認して別の実行操作を行う。通常投稿の取得・外部掲載許諾が未確認ならこの機能の実環境公開はしない。
 
 公開日時の既存互換性: first_published_at / RSS pubDate は従来どおり公式情報の初回承認時刻であり、共有公開許可(grant)の時刻ではない。公開カタログの表示開始・再公開時刻の監査は開催回操作台帳を参照する。
+
+### 独立した公式情報の掲載（別の取得経路）
+
+Discord投稿・ロール・API由来候補を使わず、運営者自身が独立して発見し、ページ内容と利用条件を確認した主催者公式情報だけを対象にする。投稿者のデータを再利用しないため、この経路では個別のDiscord投稿者の許諾を前提にしない。掲載の権利や提供元の利用条件は別途必須であり、公開ページやAPIであることだけでは許可の証明にならない。
+
+初期状態の許可済みsource policyは0件。取得元ごとの外部公開（Web/RSS/ICS/MCP/Discord利用者向け検索を含む）の条件と非個人データの範囲、利用目的、確認元、期限を運営者が審査し、別途構成管理する。ソース許可の追加APIは提供しない。許可しない既存sourceやDiscord起点の候補、Connpass/Doorkeeper等の取得対象・利用目的を勝手に拡大しない。自動取得、API呼び出し、実データ登録、課金はこの変更に含まない。
+
+1. 「利用条件確認済みsource一覧」または {"action":"independentPolicies"} を取得する。policy ID、公式origin、利用条件URL、確認・失効日時、撤回状態を確認。
+2. 運営者が独立発見した完全なイベント情報、利用条件確認済みpolicy ID、独立取得・公式事実・利用条件・非個人情報の4つの明示確認を入力し addIndependentOfficial を準備。既存開催回は同じ公式URL・日時、slug/current versionを確認して replaceIndependentOfficial で完全な新しい版を登録。通常のadd/edit/promoteや候補結果の貼り付けでは独立証明を付けない。登録は承認待ち、全項目の既存公式確認・承認が別途必要。本初期実装は全項目が同じ正規公式ページから確認できる場合に限定する。複数出典・別URL支援制度はこの経路では未対応。
+3. occurrenceStatus の current approved version/publishedAt/sequence と valid_independent_proof_id を確認し、grantIndependentOfficial（撤回済みは regrantIndependentOfficial）を明示実行する。既存grantOccurrenceとの自動切替、旧版・通常patchへの許可継承、共有URLからの独立証明はない。独立版へ変更した開催回は以降も完全な独立再取得と新しい証拠が必要。
+4. 開催回撤回は両経路共通の revokeOccurrence。sourceの掲載条件が変わった場合は revokeIndependentPolicy（policyId と operationId）が該当policyの外部公開を一括停止し、期限切れも自動的に非表示。政策の再有効化は旧IDを改変せず、新しい審査済みpolicy ID・完全版・新grantで行う。旧公開履歴からも失効した独立版を除外する。既送信・外部キャッシュは取り消せない。
+
+操作の原子的な証拠台帳、publish版と時刻・sequenceの競合検証、許諾状態の公開投影を検証する。本番適用・保持方針・source利用条件の実確認は別途必要である。

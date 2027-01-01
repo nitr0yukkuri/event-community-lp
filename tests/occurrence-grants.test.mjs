@@ -280,3 +280,415 @@ test('grant/revoke require separate approved capabilities and fail before touchi
     f.sqlite.close();
   }
 });
+
+test('independent official full-revision attestation is explicit, policy-gated and not interchangeable with Discord grants', async () => {
+  const f = fixture();
+  try {
+    const url = 'https://organizer.example.net/independent';
+    const event = {
+      url,
+      start: '2090-01-01T10:00+09:00',
+      name: 'Independent fixture',
+      category: 'conference',
+      format: 'online',
+      source_checked_at: '2025-01-01T00:00:00Z',
+      listing_permission: 'yes',
+      technical_relevance: 'yes',
+      public_access: 'yes',
+      support: 'no',
+      registration: 'unknown',
+    };
+    const attest = {
+      independentlyDiscovered: true,
+      officialFactsOnly: true,
+      termsReviewed: true,
+      noPersonalData: true,
+    };
+    const command = {
+      action: 'addIndependentOfficial',
+      policyId: 'fixture-policy',
+      event,
+      attest,
+      operationId: 'independent-add',
+    };
+    const request = async (a) => {
+      const r = await f.request(a);
+      return { status: r.status, result: (await r.json()).result };
+    };
+    const status = async (slug) => (await request({ action: 'occurrenceStatus', slug })).result;
+    const c = catalog(f.db, { communityOnly: true });
+    assert.deepEqual((await request({ action: 'independentPolicies' })).result, []);
+    assert.equal((await request(command)).status, 400);
+    assert.equal((await f.c.stats()).total, 0);
+    f.sqlite
+      .prepare('INSERT INTO independent_source_policies VALUES(?,?,?,?,?,?)')
+      .run(
+        'fixture-policy',
+        'https://organizer.example.net',
+        'https://organizer.example.net/terms',
+        '2024-01-01T00:00:00.000Z',
+        '2099-01-01T00:00:00.000Z',
+        'manual-official-page',
+      );
+    assert.equal(
+      (await request({ ...command, attest: { ...attest, independentlyDiscovered: false } })).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request({
+          ...command,
+          event: { ...event, url: 'https://organizer.example.net.evil.test/example' },
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (await request({ ...command, event: { ...event, discordMessageId: 'fake' } })).status,
+      400,
+    );
+    assert.equal((await f.request(command, 'y'.repeat(43))).status, 401);
+    const added = await request(command);
+    assert.equal(added.status, 200);
+    const { slug, proofId } = added.result;
+    assert.equal((await request(command)).result.replayed, true);
+    assert.equal(
+      (await request({ ...command, event: { ...event, name: 'Different' } })).status,
+      400,
+    );
+    assert.equal((await request({ ...command, operationId: 'different-op' })).status, 400);
+    assert.equal((await f.c.stats()).total, 1);
+    assert.equal(await c.get(slug), null);
+    assert.equal(
+      (
+        await request({
+          action: 'grantIndependentOfficial',
+          slug,
+          version: 1,
+          priorSequence: 0,
+          publishedAt: new Date().toISOString(),
+          proofId,
+          operationId: 'premature',
+        })
+      ).status,
+      400,
+    );
+    await f.approve(slug);
+    const s = await status(slug);
+    assert.equal(s.valid_independent_proof_id, proofId);
+    f.sqlite
+      .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
+      .run(url, new Date().toISOString());
+    const grant = {
+      action: 'grantIndependentOfficial',
+      slug,
+      version: 1,
+      priorSequence: 0,
+      publishedAt: s.published_at,
+      proofId,
+      operationId: 'independent-grant',
+    };
+    // Even an explicit shared grant cannot launder an independent-source revision.
+    const { proofId: _proof, ...shared } = grant;
+    assert.equal(
+      (await request({ ...shared, action: 'grantOccurrence', operationId: 'shared-bypass' }))
+        .status,
+      400,
+    );
+    const b = await f.add(url, '2090-02-01T10:00+09:00');
+    await f.approve(b.slug);
+    assert.equal(
+      (
+        await request({
+          ...grant,
+          slug: b.slug,
+          publishedAt: (await status(b.slug)).published_at,
+          operationId: 'borrow-proof',
+        })
+      ).status,
+      400,
+    );
+    const race = await Promise.all([request(grant), request({ ...grant, operationId: 'racer' })]);
+    assert.deepEqual(race.map((x) => x.status).sort(), [200, 400]);
+    const accepted = race[0].status === 200 ? grant : { ...grant, operationId: 'racer' };
+    assert.ok(await c.get(slug));
+    assert.equal(await c.get(b.slug), null);
+    assert.equal(Object.hasOwn(await c.get(slug), 'proofId'), false);
+    assert.equal(
+      (await request({ action: 'revokeOccurrence', slug, operationId: 'independent-revoke' }))
+        .status,
+      200,
+    );
+    assert.equal(await c.get(slug), null);
+    assert.equal((await request(accepted)).result.replayed, true);
+    assert.equal(await c.get(slug), null);
+    const s2 = await status(slug);
+    assert.equal(
+      (
+        await request({
+          ...grant,
+          action: 'grantIndependentOfficial',
+          priorSequence: s2.sequence,
+          operationId: 'normal-revive',
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request({
+          ...grant,
+          action: 'regrantIndependentOfficial',
+          priorSequence: s2.sequence,
+          operationId: 'intentional-regrant',
+        })
+      ).status,
+      200,
+    );
+    // Complete new independently sourced revision, not patch/implicit source carry-over.
+    assert.equal(
+      (
+        await request({
+          ...command,
+          action: 'replaceIndependentOfficial',
+          slug,
+          version: 1,
+          event: { ...event, start: '2090-05-01T10:00+09:00' },
+          operationId: 'wrong-identity',
+        })
+      ).status,
+      400,
+    );
+    const replace = await request({
+      ...command,
+      action: 'replaceIndependentOfficial',
+      slug,
+      version: 1,
+      event: { ...event, name: 'Independent changed' },
+      operationId: 'replace-independent',
+    });
+    assert.equal(replace.status, 200);
+    assert.equal(replace.result.version, 2);
+    await f.approve(slug);
+    const s3 = await status(slug);
+    assert.equal(await c.get(slug), null);
+    assert.equal(
+      (await request({ ...grant, priorSequence: s3.sequence, operationId: 'old-proof' })).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request({
+          ...grant,
+          version: 2,
+          publishedAt: s3.published_at,
+          priorSequence: s3.sequence,
+          proofId: replace.result.proofId,
+          operationId: 'new-proof-grant',
+        })
+      ).status,
+      200,
+    );
+    assert.ok(await c.get(slug));
+    const stopPolicy = {
+      action: 'revokeIndependentPolicy',
+      policyId: 'fixture-policy',
+      operationId: 'policy-stop',
+    };
+    assert.equal((await request(stopPolicy)).status, 200);
+    assert.equal((await request(stopPolicy)).result.replayed, true);
+    assert.equal(await c.get(slug), null);
+    assert.deepEqual(await c.changes(slug, 2), []);
+    await f.c.edit(
+      slug,
+      2,
+      { name: 'Ordinary patch after independent', source_checked_at: '2025-01-01T00:00:00Z' },
+      f.ctx(),
+    );
+    await f.approve(slug);
+    const patched = await status(slug);
+    assert.ok(patched.independent_required);
+    assert.equal(
+      (
+        await request({
+          ...shared,
+          action: 'grantOccurrence',
+          version: 3,
+          publishedAt: patched.published_at,
+          priorSequence: patched.sequence,
+          operationId: 'patch-source-laundering',
+        })
+      ).status,
+      400,
+    );
+    assert.equal(await c.get(slug), null);
+    assert.equal(
+      (
+        await request({
+          ...command,
+          action: 'replaceIndependentOfficial',
+          slug,
+          version: 3,
+          operationId: 'revoked-policy-edit',
+        })
+      ).status,
+      400,
+    );
+    assert.throws(
+      () => f.sqlite.exec('DELETE FROM independent_source_policy_revocations'),
+      /immutable/,
+    );
+    // A newly reviewed policy and complete new proof can intentionally publish;
+    // old revoked-policy revisions must stay absent from public change history.
+    f.sqlite
+      .prepare('INSERT INTO independent_source_policies VALUES(?,?,?,?,?,?)')
+      .run(
+        'new-fixture-policy',
+        'https://organizer.example.net',
+        'https://organizer.example.net/new-terms',
+        '2024-01-01T00:00:00.000Z',
+        '2099-01-01T00:00:00.000Z',
+        'manual-official-page',
+      );
+    const renewed = await request({
+      ...command,
+      action: 'replaceIndependentOfficial',
+      slug,
+      version: 3,
+      policyId: 'new-fixture-policy',
+      operationId: 'renewed-policy-independent',
+      event: { ...event, name: 'New review independent' },
+    });
+    assert.equal(renewed.status, 200);
+    await f.approve(slug);
+    const newState = await status(slug);
+    const newGrant = await request({
+      ...grant,
+      version: 4,
+      proofId: renewed.result.proofId,
+      publishedAt: newState.published_at,
+      priorSequence: newState.sequence,
+      operationId: 'renewed-policy-grant',
+    });
+    assert.equal(newGrant.status, 200);
+    assert.ok(await c.get(slug));
+    assert.deepEqual(
+      (await c.changes(slug, 4)).map((x) => x.revision),
+      [4],
+    );
+    // Legacy shared evidence still works for the other occurrence, with explicit permission.
+    const sb = await status(b.slug);
+    assert.equal(
+      (
+        await request({
+          action: 'grantOccurrence',
+          slug: b.slug,
+          version: 1,
+          publishedAt: sb.published_at,
+          priorSequence: 0,
+          operationId: 'legitimate-shared',
+        })
+      ).status,
+      200,
+    );
+    assert.ok(await c.get(b.slug));
+  } finally {
+    f.sqlite.close();
+  }
+});
+
+test('independent proof cannot use mixed factual citations or expired policy; capability guards precede DB access', async () => {
+  const f = fixture();
+  try {
+    const { createIndependentOfficial, independentPolicies, revokeIndependentPolicy } =
+      await import('../shared/catalog/independent-official.mjs');
+    const statements = f.statements(),
+      noAccess = { ...f.ctx(), capabilities: [] };
+    await assert.rejects(createIndependentOfficial(f.db, {}, noAccess), /操作権限/);
+    await assert.rejects(independentPolicies(f.db, noAccess), /操作権限/);
+    await assert.rejects(revokeIndependentPolicy(f.db, 'fixture-policy', noAccess), /操作権限/);
+    assert.equal(f.statements(), statements);
+    const url = 'https://organizer.example.net/event';
+    const input = {
+      action: 'addIndependentOfficial',
+      policyId: 'expired',
+      event: {
+        url,
+        name: 'Independent synthetic',
+        start: '2090-01-01T10:00+09:00',
+        category: 'conference',
+        format: 'online',
+        listing_permission: 'yes',
+        technical_relevance: 'yes',
+        source_checked_at: '2025-01-01T00:00:00Z',
+        public_access: 'yes',
+        support: 'no',
+      },
+      attest: {
+        independentlyDiscovered: true,
+        officialFactsOnly: true,
+        termsReviewed: true,
+        noPersonalData: true,
+      },
+      operationId: 'independent-mixed',
+    };
+    const source = (id, expiry) =>
+      f.sqlite
+        .prepare('INSERT INTO independent_source_policies VALUES(?,?,?,?,?,?)')
+        .run(
+          id,
+          'https://organizer.example.net',
+          'https://organizer.example.net/terms',
+          '2024-01-01T00:00:00.000Z',
+          expiry,
+          'manual-official-page',
+        );
+    source('expired', '2025-12-01T00:00:00.000Z');
+    assert.equal((await f.request(input)).status, 400);
+    source('valid', '2099-01-01T00:00:00.000Z');
+    assert.equal(
+      (
+        await f.request({
+          ...input,
+          policyId: 'valid',
+          event: { ...input.event, description: 'https://sub.discord.com/messages/foo' },
+        })
+      ).status,
+      400,
+    );
+    const response = await f.request({ ...input, policyId: 'valid' });
+    assert.equal(response.status, 200);
+    const { slug, proofId } = (await response.json()).result;
+    const p = await f.c.preview(slug);
+    const mixed = Object.fromEntries(
+      evidenceKeys(p.event).map((k) => [
+        k,
+        {
+          url: k === 'name' ? 'https://different.example.net/source' : url,
+          checked_at: p.event.source_checked_at,
+        },
+      ]),
+    );
+    await f.c.confirmReview(slug, 1, p.event, f.ctx(), mixed);
+    await f.c.action('approve', slug, 1, f.ctx());
+    const st = await occurrenceStatus(f.db, slug, f.ctx());
+    assert.equal(st.valid_independent_proof_id, null);
+    assert.equal(
+      (
+        await f.request({
+          action: 'grantIndependentOfficial',
+          slug,
+          version: 1,
+          proofId,
+          priorSequence: 0,
+          publishedAt: st.published_at,
+          operationId: 'mixed-grant',
+        })
+      ).status,
+      400,
+    );
+    assert.equal(await catalog(f.db, { communityOnly: true }).get(slug), null);
+  } finally {
+    f.sqlite.close();
+  }
+});

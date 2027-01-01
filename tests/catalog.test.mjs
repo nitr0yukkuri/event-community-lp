@@ -46,6 +46,7 @@ const schema = [
   '0018_connpass_import_state.sql',
   '0019_community_role_hints.sql',
   '0020_community_occurrence_grants.sql',
+  '0021_independent_official_publication.sql',
 ]
   .map((name) => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
   .join('\n');
