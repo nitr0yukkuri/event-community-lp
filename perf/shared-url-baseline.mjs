@@ -58,6 +58,8 @@ try {
   const db = proxy.env.EVENTS_DB;
   const writer = catalog(db);
   const variant = process.env.PERF_COMPARE === '1';
+  const compact = process.env.PERF_COMPACT_WINDOWS === '1';
+  assert.ok(!compact || !variant, 'Compact benchmark requires the current grant projection');
   // Keep the old view explicit so comparison remains reproducible after 0016.
   await db
     .prepare(
@@ -113,6 +115,17 @@ try {
     combined: { category: 'conference', tag: 'go', q: 'Go', limit: 31 },
     deadline: { sort: 'deadline', limit: 31 },
     deepPage: { offset: 270, limit: 31 },
+    ...(compact
+      ? {
+          five: { limit: 6 },
+          page2five: { limit: 6, offset: 5 },
+          page6five: { limit: 6, offset: 25 },
+          tagfive: { tag: 'go', limit: 6 },
+          deadlinefive: { sort: 'deadline', limit: 6 },
+          nomatchfive: { q: 'not-found-synthetic', limit: 6 },
+          deepPagefive: { offset: 270, limit: 6 },
+        }
+      : {}),
   };
   let seeded = 0;
   for (const size of sizes) {

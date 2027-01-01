@@ -32,8 +32,11 @@ function list(events) {
   return async (url) => {
     const p = new URL(url).searchParams,
       page = Number(p.get('page') || 1);
-    const rows = events.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-    return Response.json({ events: rows, page, hasNext: events.length > page * PAGE_SIZE });
+    const window = Number(p.get('window'));
+    assert.ok(window >= 1 && window <= PAGE_SIZE / SIZE);
+    const offset = (page - 1) * PAGE_SIZE + (window - 1) * SIZE;
+    const rows = events.slice(offset, offset + SIZE);
+    return Response.json({ events: rows, page, window, hasNext: events.length > offset + SIZE });
   };
 }
 test('browse every row exactly once across Site pages, in both directions', async () => {
@@ -62,6 +65,7 @@ test('browse every row exactly once across Site pages, in both directions', asyn
   const prev = await catalogAction(click(button(last, '前へ')), env)(list(events));
   assert.equal(prev.embeds[0].fields.length, SIZE);
   assert.equal(new URL(button(last, 'Webで一覧を見る').url).searchParams.get('page'), '2');
+  assert.equal(new URL(button(last, 'Webで一覧を見る').url).searchParams.has('window'), false);
 });
 test('category, support and period vary independently; role filters are optional explicit presets', async () => {
   const reader = {
@@ -151,6 +155,17 @@ test('member command schema is distinct; errors and event titles cannot spill ra
       throw Error('internal detail');
     },
     async () => Response.json({ events: [], page: 5, hasNext: false }),
+    async () => Response.json({ events: [], page: 1, hasNext: false }), // old API
+    async () => Response.json({ events: [], page: 1, window: 2, hasNext: false }),
+    async () => Response.json({ events: [e(1), e(1)], page: 1, window: 1, hasNext: false }),
+    async () => Response.json({ events: [e(1)], page: 1, window: 1, hasNext: true }),
+    async () =>
+      Response.json({
+        events: Array.from({ length: SIZE + 1 }, (_, i) => e(i + 1)),
+        page: 1,
+        window: 1,
+        hasNext: false,
+      }),
   ]) {
     const result = await run(upstream);
     assert.match(result.content, /時間をおいて/);
