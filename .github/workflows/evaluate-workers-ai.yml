@@ -42,7 +42,7 @@ jobs:
       - name: Evaluate only the five fixed synthetic cases
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_AI_EVAL_TOKEN }}
           AI_EVAL_CONFIRMED_ACCOUNT: ${{ inputs.free_account }}
           AI_EVAL_FREE_CHECKED_AT: ${{ inputs.free_checked_at }}
           AI_EVAL_FREE_REMAINING: ${{ inputs.free_remaining }}
