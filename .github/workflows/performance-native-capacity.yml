@@ -30,6 +30,9 @@ on:
         default: false
 permissions:
   contents: read
+concurrency:
+  group: native-capacity-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   native-site-api-k6:
     runs-on: ubuntu-24.04

@@ -165,7 +165,7 @@ PERF_ROWS=100,1000 PERF_REPEATS=5 PERF_COMPACT_WINDOWS=1 node perf/shared-url-ba
 
 性能計測用のfixtureと切り離して、別の一時DBにおいて未承認・承認済でも開催回grantのないイベントが一覧/詳細/feed/sitemapから見えず、明示grant後のみ見え、revoke後は再度見えないことをnative HTTPで確認する。性能fixtureは従来と同じ100件（全件明示grant済）を一度だけseedし、bridgeを終了後nativeを起動、各16ルートのstatus/Content-Type/bytes/body fingerprintを照合する。検索件数、存在しない詳細404、書込method405、通常応答への計測ヘッダー漏出なしも確認。native diagnosticにはWorker/D1観測値だけを記録し、存在しないNode bridge時間を捏造しない。合成DBのみ、remote bindingsなし、既存のlocalhost限定、独立workflowにsecretなし。
 
-k6 JSONの20/40 VU各routeにサンプルがあり、p95/p99値と閾値の合否、HTTP rateとサンプル数、成功応答checkがすべて妥当なことを確認する。欠損・閾値不合格はworkflowの失敗。k6のexit99は高負荷stageにも発生し得るため、JSONにより20/40 VU必須stageを明示的に判定する。変更したい場合は別途評価とレビューが必要で、旧bridgeが失敗したときにnative成功で上書きする仕組みは設けない。
+k6 JSONは20/40 VUの30秒stage・1秒think timeに対して、1 VUあたり約30回の半数である15回以上（合計300/600件、各16 routeは最低18/37件）を保守的な完了確認条件とする。境界を含む上限31回/VU、min≤p50≤p95≤p99≤max、p95/p99値と閾値の合否、HTTP失敗rateとtrue count/総サンプル数の整合、route総数とcheck数の一致を確認する。欠損・閾値不合格はworkflowの失敗。k6のexit99は高負荷stageにも発生し得るため、JSONにより20/40 VU必須stageを明示的に判定する。変更したい場合は別途評価とレビューが必要で、旧bridgeが失敗したときにnative成功で上書きする仕組みは設けない。
 
 同じマシンでの切り分け（2027-01-01、Node22.24.0 / k6 0.57.0 / 9 vCPUクラウド環境、100件合成、CIのPrometheus remote-writeなし）：
 
