@@ -10,6 +10,8 @@ import { renderMcpPilotConfig } from './create-mcp-pilot-config.mjs';
 const configPath = 'workers/mcp/wrangler.pilot.generated.toml';
 export const schemaSql =
   "SELECT name, sql FROM sqlite_schema WHERE type='view' AND name IN ('public_events','community_events') ORDER BY name";
+export const occurrenceSchemaSql =
+  "SELECT name, sql FROM sqlite_schema WHERE type='trigger' AND name IN ('community_occurrence_grant_guard','community_occurrence_immutable_update','community_occurrence_immutable_delete') ORDER BY name";
 export const migrationsSql = 'SELECT name FROM d1_migrations ORDER BY name';
 export const countsSql =
   'SELECT (SELECT count(*) FROM (SELECT 1 FROM events LIMIT 1001)) AS events, (SELECT count(*) FROM (SELECT 1 FROM community_events LIMIT 1001)) AS visible_events, (SELECT count(*) FROM (SELECT 1 FROM community_shared_urls LIMIT 10001)) AS shared_urls';
@@ -20,7 +22,21 @@ const view = (source, name) => {
   if (!sql) throw Error('Missing reviewed view: ' + name);
   return normalize(sql);
 };
-export function verifyPilotSchema({ migrations, views }, expected) {
+const occurrenceTriggers = [
+  'community_occurrence_grant_guard',
+  'community_occurrence_immutable_update',
+  'community_occurrence_immutable_delete',
+];
+const trigger = (source, name) => {
+  // Trigger bodies contain semicolons, including CASE expressions. Match
+  // through the final END immediately before the next schema statement.
+  const sql = source.match(
+    new RegExp('CREATE TRIGGER ' + name + '\\b[\\s\\S]*?END;(?=\\s*(?:CREATE|DROP|$))'),
+  )?.[0];
+  if (!sql) throw Error('Missing reviewed trigger: ' + name);
+  return normalize(sql);
+};
+export function verifyPilotSchema({ migrations, views, occurrenceSchema }, expected) {
   assert.deepEqual(
     migrations.map((row) => row.name),
     expected.migrations,
@@ -31,17 +47,24 @@ export function verifyPilotSchema({ migrations, views }, expected) {
     if (typeof actual !== 'string' || normalize(actual) !== expected.views[name])
       throw Error('Production view differs from reviewed schema: ' + name);
   }
+  assert.equal(occurrenceSchema.length, occurrenceTriggers.length);
+  for (const name of occurrenceTriggers) {
+    const actual = occurrenceSchema.find((row) => row.name === name)?.sql;
+    if (typeof actual !== 'string' || normalize(actual) !== expected.occurrenceTriggers[name])
+      throw Error('Production trigger differs from reviewed schema: ' + name);
+  }
 }
 export async function reviewedSchema() {
+  const occurrence = await readFile('migrations/0020_community_occurrence_grants.sql', 'utf8');
   return {
     migrations: (await readdir('migrations')).filter((name) => /^\d{4}_.+\.sql$/.test(name)).sort(),
     views: {
       public_events: view(await readFile('migrations/0007_freshness.sql', 'utf8'), 'public_events'),
-      community_events: view(
-        await readFile('migrations/0016_community_shared_url_lookup.sql', 'utf8'),
-        'community_events',
-      ),
+      community_events: view(occurrence, 'community_events'),
     },
+    occurrenceTriggers: Object.fromEntries(
+      occurrenceTriggers.map((name) => [name, trigger(occurrence, name)]),
+    ),
   };
 }
 function readRemote(sql) {
@@ -95,7 +118,11 @@ async function main() {
     throw Error('Generate the disabled production pilot config first');
   const expected = await reviewedSchema();
   verifyPilotSchema(
-    { migrations: readRemote(migrationsSql), views: readRemote(schemaSql) },
+    {
+      migrations: readRemote(migrationsSql),
+      views: readRemote(schemaSql),
+      occurrenceSchema: readRemote(occurrenceSchemaSql),
+    },
     expected,
   );
   const counts = readRemote(countsSql);

@@ -1,3 +1,4 @@
+import { grantFixture } from './occurrence-grant.mjs';
 // Local-only UI preview with disposable synthetic data; never connects to production.
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -83,6 +84,7 @@ await c.confirmReview(
   ),
 );
 await c.action('approve', created.slug, 1, reviewCtx);
+await grantFixture(db, created.slug, { ...reviewCtx, operationId: 'ux-grant' });
 const origin = 'http://127.0.0.1:4322',
   env = {
     EVENTS_DB: db,

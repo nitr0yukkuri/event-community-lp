@@ -12,6 +12,7 @@ import {
   requirePublishable,
 } from '../shared/catalog/domain.mjs';
 import { catalog } from '../shared/catalog/repository.mjs';
+import { occurrenceAction, occurrenceStatus } from '../shared/catalog/occurrence-grants.mjs';
 import {
   listPage,
   detailPage,
@@ -44,6 +45,7 @@ const schema = [
   '0017_connpass_review_ingest.sql',
   '0018_connpass_import_state.sql',
   '0019_community_role_hints.sql',
+  '0020_community_occurrence_grants.sql',
 ]
   .map((name) => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
   .join('\n');
@@ -145,6 +147,22 @@ const approve = async (c, slug, version, ctx) => {
   if (v.version !== version) throw new InputError('version');
   await c.confirmReview(slug, version, v.event, ctx, evidence(v.event));
   return c.action('approve', slug, version, ctx);
+};
+// Tests that require a surfaced publication explicitly attest that exact synthetic occurrence.
+const grantFixture = async (db, slug) => {
+  const ctx = context(),
+    state = await occurrenceStatus(db, slug, ctx);
+  return occurrenceAction(
+    db,
+    {
+      action: 'grant',
+      slug,
+      version: state.published_version,
+      publishedAt: state.published_at,
+      priorSequence: state.sequence,
+    },
+    ctx,
+  );
 };
 const req = (path) => new Request('https://community.example.net' + path);
 test('input rejects unsafe URLs, invalid calendar dates, conflicts and unknown values', () => {
@@ -248,6 +266,7 @@ test('public HTML, API and sitemap never expose drafts or internal IDs; stop is 
     const path = '/events/' + event.slug + '/';
     assert.equal((await detailPage(req(path), env, event.slug)).status, 404);
     await approve(c, event.slug, 1, context());
+    await grantFixture(db, event.slug);
     const res = await detailPage(req(path), env, event.slug),
       html = await res.text();
     assert.equal(res.status, 200);
@@ -569,6 +588,7 @@ test('catalog search and summary use only approved revisions and allowlisted cat
       );
     assert.equal((await c.list({ tag: 'go' })).length, 0);
     await approve(c, v.slug, 1, context());
+    await grantFixture(db, v.slug);
     assert.equal(
       (
         await c.list({
@@ -899,6 +919,7 @@ test('category pages and sitemap share explicit editorial index gates', async ()
         context(),
       );
       await approve(c, v.slug, 1, context());
+      await grantFixture(db, v.slug);
     }
     const path = '/conferences/',
       fixed = { category: 'conference' };
@@ -969,6 +990,7 @@ test('mobile catalog navigation always links to guides independently from SEO in
     const c = catalog(db),
       event = await c.add(fixture(), context());
     await approve(c, event.slug, 1, context());
+    await grantFixture(db, event.slug);
     const enabled = { ...envFor(db), PUBLIC_GUIDES_INDEXABLE: 'true' };
     const pageResponses = [
       await listPage(req('/events/'), enabled),
@@ -1382,6 +1404,7 @@ test('support deadline filtering, publication date and cancelled calendar entrie
     const c = catalog(db),
       v = await c.add(fixture(), context());
     await approve(c, v.slug, 1, context());
+    await grantFixture(db, v.slug);
     assert.equal(
       (await c.list({ support: 'deadline_future', now: Date.parse('2089-12-01') })).length,
       1,
@@ -1393,6 +1416,7 @@ test('support deadline filtering, publication date and cancelled calendar entrie
     const first = (await c.get(v.slug)).first_published_at;
     await c.edit(v.slug, 1, fixture({ event_status: 'cancelled' }), context());
     await approve(c, v.slug, 2, context());
+    await grantFixture(db, v.slug);
     assert.equal((await c.get(v.slug)).first_published_at, first);
     assert.equal((await c.list()).length, 0);
     assert.equal((await c.list({ when: 'calendar' })).length, 1);
@@ -1492,6 +1516,7 @@ test('MCP read-only protocol and public projection lifecycle', async () => {
       ).result.structuredContent;
     assert.equal((await search()).events.length, 0);
     await approve(c, v.slug, 1, context());
+    await grantFixture(db, v.slug);
     const hits = await search();
     assert.equal(hits.events.length, 1);
     assert.deepEqual(hits.events[0].matching_scholarship_ids, ['travel']);
@@ -1628,6 +1653,7 @@ test('search refinements preserve and expose every active condition', async () =
     const c = catalog(db),
       v = await c.add(fixture({ name: 'Go勉強会', category: 'meetup', tags: ['go'] }), context());
     await approve(c, v.slug, 1, context());
+    await grantFixture(db, v.slug);
     const env = envFor(db),
       path =
         '/events/?country=JP&category=meetup&prefecture=%E5%A4%A7%E9%98%AA%E5%BA%9C&tag=go&startDate=2090-01-01&endDate=2090-02-01';
@@ -2585,6 +2611,8 @@ test('community public endpoints exclude approved but never shared events and UR
     sqlite
       .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
       .run(fixture().url, new Date().toISOString());
+    assert.equal((await detailPage(req(path), env, v.slug)).status, 404);
+    await grantFixture(db, v.slug);
     assert.equal((await detailPage(req(path), env, v.slug)).status, 200);
     assert.equal((await (await listApi(req('/api/events'), env)).json()).events.length, 1);
     await c.edit(
@@ -2618,6 +2646,8 @@ test('community matching uses the published revision canonical URL without track
     sqlite
       .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
       .run('https://events.example.net/conference', new Date().toISOString());
+    assert.equal((await detailApi(req('/api/events/' + v.slug), env, v.slug)).status, 404);
+    await grantFixture(db, v.slug);
     assert.equal((await detailApi(req('/api/events/' + v.slug), env, v.slug)).status, 200);
     assert.equal((await (await listApi(req('/api/events'), env)).json()).events.length, 1);
     await c.edit(
@@ -2761,6 +2791,8 @@ test('opt-in role hints merge with independently fetched classification only in 
     assert.equal((await c.list()).length, 0);
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_role_hints').get().n, 0);
     await approve(c, promoted.slug, 1, context());
+    assert.equal((await c.list()).length, 0);
+    await grantFixture(db, promoted.slug);
     const [published] = await c.list();
     assert.equal(published.support, 'no');
     assert.equal(published.category, 'meetup');
@@ -2942,6 +2974,8 @@ test('Discord ingress accepts only opt-in guild/channel and official source, ded
     const c = catalog(db),
       v = await c.add(fixture(), context());
     await approve(c, v.slug, 1, context());
+    assert.equal((await catalog(db, { communityOnly: true }).list()).length, 0);
+    await grantFixture(db, v.slug);
     assert.equal((await catalog(db, { communityOnly: true }).list()).length, 1);
   } finally {
     sqlite.close();
@@ -3104,6 +3138,7 @@ test('signed member catalog reads only the live public Site projection, independ
         sqlite
           .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
           .run(url, new Date().toISOString());
+      if (published && shared) await grantFixture(db, v.slug);
       if (title === 'withdrawn') await c.action('unpublish', v.slug, 1, context());
     }
     const slash = await interact(member);
@@ -3179,6 +3214,7 @@ test('signed member catalog reads only the live public Site projection, independ
       sqlite
         .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
         .run(url, new Date().toISOString());
+      await grantFixture(db, event.slug);
     };
     const noSupport = { support: 'no', support_url: null, support_deadline: null };
     const program = (id, deadline) => ({
@@ -3376,6 +3412,8 @@ test('Workers site routes use shared-only catalog, safe static fallback and HEAD
     sqlite
       .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
       .run(fixture().url, new Date().toISOString());
+    assert.equal((await handleSite(req('/events/' + v.slug + '/'), env)).status, 404);
+    await grantFixture(db, v.slug);
     assert.equal((await handleSite(req('/events/' + v.slug + '/'), env)).status, 200);
     assert.equal((await (await handleSite(req('/api/events'), env)).json()).events.length, 1);
     const head = await handleSite(
@@ -3418,7 +3456,10 @@ test('relative month intent uses the shared public search dates and excludes dra
         fixture({ name, url: 'https://events.example.net/' + name, start, end: null }),
         context(),
       );
-      if (publish) await approve(c, v.slug, 1, context());
+      if (publish) {
+        await approve(c, v.slug, 1, context());
+        await grantFixture(db, v.slug);
+      }
     }
     const intent = interpret('来月のイベント', Date.parse('2089-12-10T03:00:00Z'));
     assert.equal(intent.status, 'ready');
@@ -3460,6 +3501,7 @@ test('lodging support filters the same approved program across search, API, UI a
       context(),
     );
     await approve(c, split.slug, 1, context());
+    await grantFixture(db, split.slug);
     assert.equal((await c.list({ lodgingSupport: true })).length, 1);
     assert.equal((await c.list({ travelSupport: true, lodgingSupport: true })).length, 0);
     assert.equal((await c.list({ lodgingSupport: true, support: 'deadline_future' })).length, 1);
@@ -3471,6 +3513,7 @@ test('lodging support filters the same approved program across search, API, UI a
     );
     assert.equal((await c.list({ travelSupport: true, lodgingSupport: true })).length, 0);
     await approve(c, split.slug, 2, context());
+    await grantFixture(db, split.slug);
     assert.equal(
       (await c.list({ travelSupport: true, lodgingSupport: true, support: 'deadline_future' }))
         .length,
@@ -3548,6 +3591,7 @@ test('official MCP client interoperates with catalog and verifies all Skills', a
     const search = () => client.callTool({ name: 'search_events', arguments: {} });
     assert.equal((await search()).structuredContent.events.length, 0);
     await approve(c, v.slug, 1, context());
+    await grantFixture(db, v.slug);
     const published = await search();
     assert.equal(published.structuredContent.events.length, 1);
     assert.equal(
@@ -3598,7 +3642,10 @@ test('natural intent applies event fee and networking filters without exposing d
         }),
         context(),
       );
-      if (publish) await approve(c, v.slug, 1, context());
+      if (publish) {
+        await approve(c, v.slug, 1, context());
+        await grantFixture(db, v.slug);
+      }
     }
     const intent = interpret('懇親会付きで参加費無料のGo勉強会');
     assert.equal(intent.status, 'ready');
@@ -4108,6 +4155,7 @@ test('private MCP pilot requires dedicated auth and only returns approved, share
         .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
         .run(url, new Date().toISOString());
     await approve(c, visible.slug, 1, context());
+    await grantFixture(db, visible.slug);
     await approve(c, unshared.slug, 1, context());
     await client.connect(transport);
     assert.deepEqual((await client.listTools()).tools.map((x) => x.name).sort(), [

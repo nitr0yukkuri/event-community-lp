@@ -162,3 +162,77 @@ test('operator can inspect reserved occurrences before preparing a promotion', a
   // The read does not generate an operation ID or prepare/execute a mutation.
   expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({ action: 'stats' });
 });
+
+test('occurrence grant prepares exact status without sending a mutation', async ({ page }) => {
+  const slug = 'event-00000000-0000-0000-0000-000000000001',
+    published_at = '2027-01-01T00:00:00.000Z';
+  const commands: any[] = [];
+  let action = 'grant',
+    seq = 6,
+    head_version = 3;
+  await page.route('http://editor.test/**', async (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ contentType: 'text/html', body: editorPage('nonce', 'csrf') });
+    const command = route.request().postDataJSON();
+    commands.push(command);
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        result: {
+          slug,
+          published_at,
+          published_version: 2,
+          head_version,
+          sequence: seq,
+          action,
+          visible: false,
+        },
+      }),
+    });
+  });
+  await page.goto('http://editor.test/');
+  await page.locator('#slug').fill(slug);
+  await page.getByRole('button', { name: '開催回の公開許可を準備', exact: true }).click();
+  expect(commands).toHaveLength(0);
+  await page.getByRole('button', { name: '開催回の公開状態を確認' }).click();
+  await expect(page.locator('#result')).toContainText('"head_version": 3');
+  await page.getByRole('button', { name: '開催回の公開許可を準備', exact: true }).click();
+  await expect(page.locator('#status')).toContainText('承認済み版・撤回状態を確認してください');
+  expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({ action: 'stats' });
+  expect(commands).toHaveLength(1);
+  head_version = 2;
+  await page.getByRole('button', { name: '開催回の公開状態を確認' }).click();
+  await expect(page.locator('#result')).toContainText('"head_version": 2');
+  await page.getByRole('button', { name: '開催回の公開許可を準備', exact: true }).click();
+  expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({
+    action: 'grantOccurrence',
+    slug,
+    version: 2,
+    publishedAt: published_at,
+    priorSequence: 6,
+  });
+  expect(commands).toHaveLength(2);
+  action = 'revoke';
+  seq = 7;
+  await page.getByRole('button', { name: '開催回の公開状態を確認' }).click();
+  await expect(page.locator('#result')).toContainText('"sequence": 7');
+  await page.getByRole('button', { name: '撤回後の再公開許可を準備' }).click();
+  expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({
+    action: 'regrantOccurrence',
+    slug,
+    version: 2,
+    publishedAt: published_at,
+    priorSequence: 7,
+  });
+  await page.getByRole('button', { name: '開催回の公開撤回を準備' }).click();
+  expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({
+    action: 'revokeOccurrence',
+    slug,
+  });
+  expect(commands).toEqual([
+    { action: 'occurrenceStatus', slug },
+    { action: 'occurrenceStatus', slug },
+    { action: 'occurrenceStatus', slug },
+  ]);
+});
