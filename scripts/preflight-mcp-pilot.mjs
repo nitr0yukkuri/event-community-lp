@@ -16,6 +16,11 @@ export const occurrenceSchemaSql =
 export const independentTablesSql =
   "SELECT name, sql FROM sqlite_schema WHERE type='table' AND name IN ('community_occurrence_actions','independent_source_policies','independent_source_policy_revocations','independent_official_attestations') ORDER BY name";
 export const migrationsSql = 'SELECT name FROM d1_migrations ORDER BY name';
+// Ignore only SQLite/internal D1 objects, not arbitrary extra application objects.
+// Explicit schema definitions cover constraints whose SQLite autoindexes have NULL SQL.
+export const appSchemaSql =
+  "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND substr(name,1,7)!='sqlite_' AND name NOT IN ('d1_migrations','_cf_KV') ORDER BY type,name";
+export const knownLegacyMigration = '0019_community_direct_join.sql';
 export const countsSql =
   'SELECT (SELECT count(*) FROM (SELECT 1 FROM events LIMIT 1001)) AS events, (SELECT count(*) FROM (SELECT 1 FROM community_events LIMIT 1001)) AS visible_events, (SELECT count(*) FROM (SELECT 1 FROM community_shared_urls LIMIT 10001)) AS shared_urls';
 
@@ -28,17 +33,52 @@ function compareSchema(rows, expected, kind) {
       throw Error('Production ' + kind + ' differs from reviewed schema: ' + name);
   }
 }
+function verifyMigrationLedger(rows, expected) {
+  const actual = rows.map((row) => row.name);
+  const allowedLegacy = [...expected, knownLegacyMigration].sort();
+  if (actual.length === expected.length && actual.every((name, i) => name === expected[i]))
+    return 'canonical';
+  // The named extra is accepted only after the reviewed corrective view and
+  // both publication-basis migrations are present, never instead of 0019.
+  if (
+    expected.includes('0019_community_role_hints.sql') &&
+    expected.includes('0020_community_occurrence_grants.sql') &&
+    expected.includes('0021_independent_official_publication.sql') &&
+    !expected.includes(knownLegacyMigration) &&
+    actual.length === allowedLegacy.length &&
+    actual.every((name, i) => name === allowedLegacy[i])
+  )
+    return 'reconciled-known-legacy';
+  throw Error('Production migration ledger differs from reviewed history');
+}
+
+// Do not collapse whitespace in quoted SQL literals or comments. Exact stored
+// SQL (apart from edge whitespace and trailing semicolon) is conservative.
+function appSchemaDefinition(row) {
+  return [row.type, row.name, row.tbl_name, row.sql.trim().replace(/;$/, '')];
+}
+function verifyAppSchema(rows, expected) {
+  if (!Array.isArray(rows) || rows.length !== expected.length)
+    throw Error('Production application schema object count differs from reviewed schema');
+  for (let i = 0; i < rows.length; i++) {
+    const actual = rows[i];
+    if (
+      typeof actual?.sql !== 'string' ||
+      !appSchemaDefinition(actual).every((value, j) => value === expected[i][j])
+    )
+      throw Error('Production application schema differs from reviewed schema: ' + expected[i][1]);
+  }
+}
 export function verifyPilotSchema(
-  { migrations, views, occurrenceSchema, independentTables },
+  { migrations, views, occurrenceSchema, independentTables, appSchema },
   expected,
 ) {
-  assert.deepEqual(
-    migrations.map((row) => row.name),
-    expected.migrations,
-  );
+  const ledger = verifyMigrationLedger(migrations, expected.migrations);
   compareSchema(views, expected.views, 'view');
   compareSchema(occurrenceSchema, expected.occurrenceTriggers, 'trigger');
   compareSchema(independentTables, expected.independentTables, 'table');
+  verifyAppSchema(appSchema, expected.appSchema);
+  return ledger;
 }
 export async function reviewedSchema() {
   // Apply checked-in, reviewed SQL only to a new ephemeral in-memory SQLite.
@@ -59,6 +99,7 @@ export async function reviewedSchema() {
       views: get(schemaSql, 4),
       occurrenceTriggers: get(occurrenceSchemaSql, 11),
       independentTables: get(independentTablesSql, 4),
+      appSchema: local.prepare(appSchemaSql).all().map(appSchemaDefinition),
     };
   } finally {
     local.close();
@@ -114,12 +155,13 @@ async function main() {
   if ((await readFile(configPath, 'utf8')) !== disabled)
     throw Error('Generate the disabled production pilot config first');
   const expected = await reviewedSchema();
-  verifyPilotSchema(
+  const ledger = verifyPilotSchema(
     {
       migrations: readRemote(migrationsSql),
       views: readRemote(schemaSql),
       occurrenceSchema: readRemote(occurrenceSchemaSql),
       independentTables: readRemote(independentTablesSql),
+      appSchema: readRemote(appSchemaSql),
     },
     expected,
   );
@@ -137,6 +179,8 @@ async function main() {
     JSON.stringify({
       schema: 'matches-reviewed-migrations',
       migrations: expected.migrations.length,
+      ledger,
+      schemaObjects: expected.appSchema.length,
       ...counts[0],
       note: 'Counts only; not proof of consent, quota, website readiness or permission to activate.',
     }),
