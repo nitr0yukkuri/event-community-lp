@@ -37,6 +37,7 @@ for (const width of [375, 1280]) {
         CATALOG_ENABLED: 'true',
         NATURAL_SEARCH_ENABLED: 'true',
         PUBLIC_SITE_URL: 'https://community.example.net/',
+        PUBLIC_DISCORD_INVITE_CODE: 'test-invite',
       };
       const outsiders: string[] = [];
       await page.route('**/*', async (route) => {
@@ -84,10 +85,10 @@ for (const width of [375, 1280]) {
       await expect(cards.first()).toHaveAttribute('href', '/events/' + rows[0].slug + '/');
       await expect(page.locator('.event-list img')).toHaveCount(0);
       expect(outsiders).toEqual([]);
-      await testInfo.attach(`catalog-${width}`, {
-        body: await page.screenshot({ fullPage: true }),
-        contentType: 'image/png',
-      });
+      // Use a dedicated synthetic-only filename for the narrow CI artifact upload.
+      const screenshot = testInfo.outputPath(`synthetic-catalog-${width}.png`);
+      await page.screenshot({ path: screenshot, fullPage: true });
+      await testInfo.attach(`catalog-${width}`, { path: screenshot, contentType: 'image/png' });
       await page
         .getByRole('navigation', { name: '並び順' })
         .getByRole('link', { name: '新着順' })
