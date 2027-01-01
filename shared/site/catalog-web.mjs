@@ -21,6 +21,8 @@ import {
   geographyFormNotice,
   activeFilters,
   listNav,
+  listOrder,
+  approachingDeadline,
   editorialSection,
   card,
   discordCTA,
@@ -66,9 +68,11 @@ export async function listPage(request, env, fixed = {}) {
     );
   }
   try {
-    const events = await catalog(env.EVENTS_DB, { communityOnly: true }).list(opts),
+    const now = Date.now();
+    const events = await catalog(env.EVENTS_DB, { communityOnly: true }).list({ ...opts, now }),
       hasNext = events.length > PAGE_SIZE,
       rows = events.slice(0, PAGE_SIZE);
+    const urgentCount = rows.filter((e) => approachingDeadline(e, now) !== null).length;
     if (opts.page > 1 && !rows.length) return errorPage(404, 'ページが見つかりません');
     const title = fixed.support
       ? '学生支援のある技術イベント'
@@ -99,7 +103,9 @@ export async function listPage(request, env, fixed = {}) {
           ? '大阪・京都・兵庫・奈良・滋賀・和歌山の現地またはハイブリッド開催を、確認済みの都道府県情報に基づいて掲載します。会場・アクセスは公式情報を確認してください。'
           : '公式情報を確認・承認した技術イベントを掲載します。日程や募集条件は変更される場合があります。';
     const params = queryFor(url, opts),
-      filtered = [...params.keys()].some((k) => k !== 'when' || params.get(k) !== 'upcoming');
+      filtered = [...params.keys()].some(
+        (k) => k !== 'sort' && (k !== 'when' || params.get(k) !== 'upcoming'),
+      );
     const empty = filtered
       ? '<div class="empty-state"><p>この条件に合う掲載イベントはありません。</p><p>条件を変更するか、<a href="/events/">すべての掲載イベントを見る</a>。</p></div>'
       : '<div class="empty-state"><p>現在、表示できる共有イベントはありません。</p><p>開催期間を変更するか、Discordで最新の共有情報をご確認ください。</p></div>';
@@ -112,18 +118,27 @@ export async function listPage(request, env, fixed = {}) {
     const content =
       '<div class="catalog-heading"><p class="eyebrow">TECH EVENT INDEX</p><h1>' +
       (path === '/events/' ? 'イベントを探す' : title) +
-      '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p></div>' +
+      '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p><p class="catalog-stats"><strong>このページに' +
+      rows.length +
+      '件</strong>' +
+      (urgentCount
+        ? '<span>うち一般募集期限が7日以内：' + urgentCount + '件（受付は公式で確認）</span>'
+        : '') +
+      '</p></div>' +
       (filtered ? '' : searchEntry) +
       activeFilters(params) +
+      '<div class="catalog-refine">' +
       listNav(opts, params) +
+      listOrder(opts, params) +
+      '</div>' +
       '<section class="catalog-results" aria-labelledby="results-title"><div class="result-heading"><div><p class="eyebrow">EVENTS</p><h2 id="results-title">' +
       (filtered ? '検索結果' : '公開イベント') +
-      '</h2><p class="small">このページに' +
-      rows.length +
-      '件</p></div>' +
+      '</h2></div>' +
       (filtered ? '<a href="#event-search-controls">検索条件を変更する ↓</a>' : '') +
       '</div>' +
-      (rows.length ? rows.map(card).join('') : empty) +
+      (rows.length
+        ? '<div class="event-list">' + rows.map((e) => card(e, now)).join('') + '</div>'
+        : empty) +
       '<nav class="pagination" aria-label="ページ送り">' +
       (opts.page > 1 ? '<a href="' + pageLink(url, opts.page - 1) + '">前へ</a>' : '') +
       (hasNext ? '<a href="' + pageLink(url, opts.page + 1) + '">次へ</a>' : '') +
