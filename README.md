@@ -167,6 +167,8 @@ The public Discord invitation defaults to `TTcu3YN24`. Set `PUBLIC_DISCORD_INVIT
 
 ```sh
 cargo test --locked --manifest-path graphics/Cargo.toml
+npm run lint
+npm run format:check
 npm test
 npm run build
 npx playwright install chromium
@@ -179,6 +181,8 @@ npm run check:editor
 npm run check:ingress
 npm run test:d1
 ```
+
+`npm run lint` runs pinned Oxlint first, then the ESLint compatibility guard for strict module parsing and exact global-variable checks. `npm run lint:fast` is optional local feedback only; it does not replace the full CI gate. Prettier remains the formatter. See the [lint compatibility contract](docs/lint.md).
 
 See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for actual CI results. Local D1, Site Worker dry-run, and Pages compatibility checks do not establish production deployment or real Discord integration readiness.
 
