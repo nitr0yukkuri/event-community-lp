@@ -158,3 +158,24 @@ PERF_ROWS=100,1000 PERF_REPEATS=5 PERF_COMPACT_WINDOWS=1 node perf/shared-url-ba
 100件では一覧415→90、タグ477→102。1000件時の先頭windowの1,000検索相当は一覧441,000→90,000、タグ494,000→104,000 rows_read（同じsyntheticクエリの単純換算で実際の請求額ではない）。1000件でoffset5の6取得は168、offset25の6取得は441。締切順・一致なし・深いページの全走査は別課題であり、全ルートに改善が及ぶとは言えない。先頭一覧 p95 24.0→12.36ms、タグ 11.73→7.62ms は5回だけのローカル観測で、負荷時・本番レイテンシの保証ではない。
 
 `GET /api/events?window=1..6&page=1..1000` は従来と同じページ内のoffsetで単一SQLを発行する。window無しのWeb/API/MCP契約は変更なし。新Publisherはwindow付き応答のみ採用、旧Siteへの再試行なし。公開grant・撤回・no-storeは維持し、Site→Publisherの順で導入する。本番・実データの計測ではない。
+
+## Native Workerd の全負荷プロファイル（追加の独立ゲート）
+
+従来の Node HTTP bridge の CI は変更しない。追加の `Performance native capacity (local)` は、実際の Site Worker を同じローカル Miniflare/workerd 内で直接 listen させ、同じ `perf/site-api.k6.js` の 16 routes・100 public synthetic events・1秒think time・5/10/20/40/80/160 VU 各30秒（5秒間隔）を使う。旧 bridge の容量試験と同一の20/40 VU各route p95<300ms / p99<1000ms・HTTPエラー率<1%を必須とし、nativeの成功応答契約も20/40 VUでチェックする。80/160 VUは既存のstress観測のまま。500 VU/10秒think time/120秒は手動実行時のみ追加のnative観測として実行可能（旧bridgeの500 VU試験は従来通り）。本番へ負荷を送らない。
+
+性能計測用のfixtureと切り離して、別の一時DBにおいて未承認・承認済でも開催回grantのないイベントが一覧/詳細/feed/sitemapから見えず、明示grant後のみ見え、revoke後は再度見えないことをnative HTTPで確認する。性能fixtureは従来と同じ100件（全件明示grant済）を一度だけseedし、bridgeを終了後nativeを起動、各16ルートのstatus/Content-Type/bytes/body fingerprintを照合する。検索件数、存在しない詳細404、書込method405、通常応答への計測ヘッダー漏出なしも確認。native diagnosticにはWorker/D1観測値だけを記録し、存在しないNode bridge時間を捏造しない。合成DBのみ、remote bindingsなし、既存のlocalhost限定、独立workflowにsecretなし。
+
+k6 JSONの20/40 VU各routeにサンプルがあり、p95/p99値と閾値の合否、HTTP rateとサンプル数、成功応答checkがすべて妥当なことを確認する。欠損・閾値不合格はworkflowの失敗。k6のexit99は高負荷stageにも発生し得るため、JSONにより20/40 VU必須stageを明示的に判定する。変更したい場合は別途評価とレビューが必要で、旧bridgeが失敗したときにnative成功で上書きする仕組みは設けない。
+
+同じマシンでの切り分け（2027-01-01、Node22.24.0 / k6 0.57.0 / 9 vCPUクラウド環境、100件合成、CIのPrometheus remote-writeなし）：
+
+|対象|20 VU 最大route p95|40 VU 最大route p95|20/40 VU HTTP失敗|全6段階 HTTP失敗|
+|---|---:|---:|---:|---:|
+|base `7a4ed1b` bridge|286.9ms|497.5ms (14/16 route不合格)|0|285/5881|
+|ingress-only head `a768612` bridge|239.3ms|297.4ms (全合格)|0|130/5816|
+|base `7a4ed1b` native|95.6ms|155.4ms (全合格)|0|0/8049|
+
+旧main自体でbridgeの容量不合格が再現し、read pathに変更のないheadでは逆の結果だった。さらに、同じfixtureをABBA順で比較した既存の短い診断（816/816 requests、warm fingerprint一致、HTTP/contract失敗0）では40 VU p95がbridge 1207.5/1179.0ms、native 236.6/198.7ms、Node manager event-loop delay p95が171.7/120.7ms対10.4/10.2ms、driver p99約12msとsocket待ちp95約2–3msは同程度だった。D1の報告meta.durationはproxy待ちを含まず、CPU/待ち行列の厳密な内訳や本番の性能はこれだけで断定しない。
+
+500 VU bridge観測はbase 242/5389 timeout (4.49%、HTTP p95 4633ms)、head 410/5215 timeout (7.86%、HTTP p95 4999.8ms)、成功応答のD1 meta p95は両2ms。500 VUは別負荷モデル・観測扱いであり、20/40 VUと混同しない。少数のローカル実測から本番500人対応やSLOを保証しない。
+Nativeの全500 VU観測は6000/6000 HTTP成功、18000/18000 checks成功、HTTP p95 2690.9ms / p99 2769.4ms（全16 routeで750/1500ms目標未達）、Worker handler p95 1732.1ms / D1 meta p95 2ms。nativeでtimeoutが消えたが、500 VU latency SLOを満たしたわけではない。nativeを含め追加観測はボトルネック切分け用、旧bridge CIもそのまま残す。

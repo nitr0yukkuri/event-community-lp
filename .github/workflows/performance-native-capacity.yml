@@ -1,0 +1,107 @@
+name: Performance native capacity (local)
+on:
+  pull_request:
+    paths:
+      - 'perf/local-native-site-*.mjs'
+      - 'perf/native-capacity-gate*.mjs'
+      - 'perf/native-publication-probe.mjs'
+      - 'perf/local-site-api-fixture.mjs'
+      - 'perf/local-site-api-bridge.mjs'
+      - 'perf/native-site-comparison-contract.mjs'
+      - 'perf/site-fixture-bindings.mjs'
+      - 'perf/site-api-routes.mjs'
+      - 'perf/site-api.k6.js'
+      - 'workers/web/**'
+      - 'workers/site/**'
+      - 'shared/catalog/**'
+      - 'shared/site/**'
+      - 'migrations/**'
+      - 'workers/discovery/wrangler.example.toml'
+      - 'tests/fixtures/occurrence-grant.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.nvmrc'
+      - '.github/workflows/performance-native-capacity.yml'
+  workflow_dispatch:
+    inputs:
+      observe_500:
+        description: 'Also run the separate 500-VU observation (local only)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  native-site-api-k6:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test perf/native-capacity-gate.test.mjs perf/native-site-comparison.test.mjs
+      - name: Direct native publication checks (separate synthetic fixture)
+        run: node perf/native-publication-probe.mjs
+      - name: Native Workerd HTTP smoke and capacity (synthetic only)
+        env:
+          OBSERVE_500: ${{ inputs.observe_500 }}
+        run: |
+          set -euo pipefail
+          ready="$RUNNER_TEMP/native-site-ready.json"
+          PERF_READY_FILE="$ready" node perf/local-native-site-api-server.mjs > "$RUNNER_TEMP/native-site-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 240); do
+            if test -f "$ready"; then break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then cat "$RUNNER_TEMP/native-site-server.log"; exit 1; fi
+            sleep 1
+          done
+          test -f "$ready"
+          curl -fsS http://127.0.0.1:8788/api/events/summary > /dev/null
+          event_slug=$(node -e "process.stdout.write(JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8')).eventSlug)" "$ready")
+          run_profile() {
+            local profile="$1"
+            docker run --rm --network host --user "$(id -u):$(id -g)" \
+              -e PERF_MODE=site-api -e PERF_TRANSPORT=native -e PERF_PROFILE="$profile" \
+              -e PERF_ORIGIN=http://127.0.0.1:8788 -e PERF_EVENT_SLUG="$event_slug" \
+              -v "$PWD/perf:/scripts:ro" -v "$RUNNER_TEMP:/results" \
+              grafana/k6:0.57.0 run \
+              --summary-trend-stats='avg,min,med,max,p(50),p(95),p(99),count' \
+              --summary-export="/results/native-site-${profile}.json" /scripts/site-api.k6.js \
+              | tee "$RUNNER_TEMP/native-site-${profile}.log"
+          }
+          run_profile smoke
+          set +e
+          run_profile capacity
+          status=$?
+          set -e
+          if [[ "$status" -ne 0 && "$status" -ne 99 ]]; then exit "$status"; fi
+          # Explicit per-route 20/40-VU gates; 80/160 VU stay stress observations.
+          # A missing metric, malformed/cohort-empty result, or any baseline miss fails closed.
+          node perf/native-capacity-gate.mjs "$RUNNER_TEMP/native-site-capacity.json"
+          if [[ "$OBSERVE_500" == true ]]; then
+            set +e
+            run_profile users500
+            status=$?
+            set -e
+            if [[ "$status" -ne 0 && "$status" -ne 99 ]]; then exit "$status"; fi
+            test -s "$RUNNER_TEMP/native-site-users500.json"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-site-api-k6-local
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/native-site-ready.json
+            ${{ runner.temp }}/native-site-server.log
+            ${{ runner.temp }}/native-site-smoke.json
+            ${{ runner.temp }}/native-site-smoke.log
+            ${{ runner.temp }}/native-site-capacity.json
+            ${{ runner.temp }}/native-site-capacity.log
+            ${{ runner.temp }}/native-site-users500.json
+            ${{ runner.temp }}/native-site-users500.log
