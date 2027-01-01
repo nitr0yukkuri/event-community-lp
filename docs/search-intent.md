@@ -9,6 +9,8 @@ Relative month and weekend periods are event start dates in Japan time; the end 
 
 Natural-language requests for travel or lodging support require explicit student-support context; otherwise the preview asks the user to clarify rather than silently limiting a general request. The normal search controls and preview also label these filters as student support. This does not provide a general-attendee support filter.
 
+新しい任意の条件補完実験は [search-completion.md](search-completion.md) を参照。既存フィラー判定の実測値とは別の経路であり、実モデルの新規精度は未計測。
+
 ## Optional LLM assistance: leftover-fragment judge (disabled by default)
 
 The rules extract every search condition. Often the only thing blocking a ready result is a short filler phrase, for example "あたりって" from "広島あたりでRustの勉強会ってある？". `interpretWithLlm` (`shared/search/llm-intent.mjs`) asks a Workers AI model one question about that fragment: is it only a filler phrase, or could it be a search condition? The model never proposes, changes or removes a condition and never sees the rest of the input; a `filler` verdict only lets the rule-extracted conditions proceed to the same user confirmation step, and the page says which words the AI judged.

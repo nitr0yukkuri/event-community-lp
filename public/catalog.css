@@ -39,3 +39,4 @@ header nav a:not(.nav-join):hover{text-decoration:underline;text-underline-offse
 .natural-entry{margin:1rem 0;padding:1rem;border:1px solid #39445c;border-radius:12px;}
 .natural-entry form{display:grid;gap:.6rem;}
 .natural-entry textarea{max-width:100%;width:100%;box-sizing:border-box;padding:.65rem;resize:vertical;}
+.completion-opt-in{display:flex;align-items:flex-start;gap:.5rem;max-width:100%;font-size:.9rem;margin:.7rem 0}.completion-opt-in input{flex:none;margin-top:.25rem}.completion-preview{padding:1rem;margin:1rem 0;border:1px solid #888;border-radius:12px;overflow-wrap:anywhere}

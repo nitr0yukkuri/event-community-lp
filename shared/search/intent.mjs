@@ -63,7 +63,7 @@ export function period(now, word) {
           : day;
   return [isoDay(start), isoDay(start + (['来週', '今週'].includes(word) ? 7 : 1) * 86400000)];
 }
-export function interpret(raw, now = Date.now()) {
+export function interpret(raw, now = Date.now(), { includeRemainder = false } = {}) {
   if (typeof raw !== 'string' || raw.length > 240 || !raw.trim() || !Number.isFinite(now))
     return {
       version: INTENT_VERSION,
@@ -193,6 +193,8 @@ export function interpret(raw, now = Date.now()) {
     [args.startDate, args.endDate] = period(now, dates[0]);
     s = s.replace(dates[0], ' ');
   }
+  // The optional completion path needs the exact remaining text, not the flattened diagnostics.
+  const sourceRemainder = s.trim().replace(/\s+/gu, ' ');
   s = s.replace(
     /国内|日本|技術イベント|ITイベント|イベント|エンジニア向け|探して(?:ください)?|探したい|教えて(?:ください)?|見つけたい|ありますか|ある\?|ある？|ある|開催|参加したい|参加できる|応募できる|行きたい|行ける|受けられる|お願い|について|どこ|で|の|が|と|に|を|も|へ|、|。|？|！|\?|!|\s/gu,
     '',
@@ -204,7 +206,13 @@ export function interpret(raw, now = Date.now()) {
   } catch {
     reasons.push('条件の組み合わせが不正です');
   }
-  return { version: INTENT_VERSION, status: reasons.length ? 'clarify' : 'ready', args, reasons };
+  return {
+    version: INTENT_VERSION,
+    status: reasons.length ? 'clarify' : 'ready',
+    args,
+    reasons,
+    ...(includeRemainder && reasons.length ? { sourceRemainder } : {}),
+  };
 }
 export function intentQuery(args) {
   validateSearch(args);
