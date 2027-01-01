@@ -85,6 +85,7 @@ test('Connpass 429 is returned without an in-request retry', async () => {
 
 test('unavailable Connpass failures expose only safe transport or 5xx diagnostics', async () => {
   const service = {
+    providerRequestDue: async () => ({ due: true }),
     sharedConnpassEventIds: async () => ['123'],
     reserveProviderRequest: async () => ({ reserved: true }),
     deferProviderRequest: async () => assert.fail('unavailable failures are not deferred here'),
@@ -132,6 +133,7 @@ test('scheduled poll requests only shared Connpass event IDs and stores review c
   const reconciled = [];
   let reservations = 0;
   const service = {
+    providerRequestDue: async () => ({ due: true }),
     sharedConnpassEventIds: async () => ['123'],
     markConnpassRetry: async (ids) => reconciled.push(...ids),
     reserveProviderRequest: async () => {
@@ -196,6 +198,7 @@ test('scheduled poll requests only shared Connpass event IDs and stores review c
 
 test('disabled or empty shared URL poll sends no request and reserves no quota', async () => {
   const service = {
+    providerRequestDue: async () => ({ due: true }),
     sharedConnpassEventIds: async () => [],
     reserveProviderRequest: async () => assert.fail('empty target must not reserve'),
     importReviewCandidates: async () => assert.fail('empty target must not import'),
@@ -215,6 +218,7 @@ test('disabled or empty shared URL poll sends no request and reserves no quota',
 test('scheduled poll defers requested IDs absent from the API response', async () => {
   const retried = [];
   const service = {
+    providerRequestDue: async () => ({ due: true }),
     sharedConnpassEventIds: async () => ['123'],
     reserveProviderRequest: async () => ({ reserved: true }),
     importReviewCandidates: async (items) => ({ imported: items.length }),
@@ -238,4 +242,69 @@ test('scheduled poll defers requested IDs absent from the API response', async (
   assert.equal(result.status, 'partial');
   assert.equal(result.missing, 1);
   assert.deepEqual(retried, ['123']);
+});
+
+test('a deferred advisory quota skips target lookup, reservation, and network', async () => {
+  const env = { CONNPASS_API_ENABLED: 'true', CONNPASS_API_KEY: 'synthetic' };
+  let lookups = 0;
+  const service = {
+    providerRequestDue: async (provider, quota) => {
+      assert.equal(provider, 'connpass');
+      assert.deepEqual(quota, { intervalMs: 3600000, dailyLimit: 24 });
+      lookups++;
+      return { due: false, reason: 'interval' };
+    },
+    sharedConnpassEventIds: async () => assert.fail('deferred must not search targets'),
+    reserveProviderRequest: async () => assert.fail('deferred must not reserve'),
+  };
+  const request = () => assert.fail('deferred must not reach provider');
+  assert.deepEqual(await pollConnpass(service, env, { request }), {
+    status: 'deferred',
+    reason: 'interval',
+  });
+  assert.equal(lookups, 1);
+  assert.equal(
+    (await pollConnpass(service, { ...env, CONNPASS_API_ENABLED: 'false' }, { request })).status,
+    'disabled',
+  );
+  assert.equal(
+    (await pollConnpass(service, { ...env, CONNPASS_API_KEY: '' }, { request })).status,
+    'unconfigured',
+  );
+  assert.equal(lookups, 1);
+  service.providerRequestDue = async () => {
+    throw Error('not available');
+  };
+  assert.deepEqual(await pollConnpass(service, env, { request }), {
+    status: 'quota_lookup_failed',
+  });
+});
+
+test('an available advisory read never substitutes for the atomic reservation', async () => {
+  const calls = [];
+  const service = {
+    providerRequestDue: async () => {
+      calls.push('advisory');
+      return { due: true };
+    },
+    sharedConnpassEventIds: async () => {
+      calls.push('targets');
+      return ['123'];
+    },
+    reserveProviderRequest: async () => {
+      calls.push('atomic');
+      return { reserved: false, reason: 'daily_limit' };
+    },
+  };
+  assert.deepEqual(
+    await pollConnpass(
+      service,
+      { CONNPASS_API_ENABLED: 'true', CONNPASS_API_KEY: 'synthetic' },
+      {
+        request: () => assert.fail('lost quota race must not contact provider'),
+      },
+    ),
+    { status: 'deferred', reason: 'daily_limit' },
+  );
+  assert.deepEqual(calls, ['advisory', 'targets', 'atomic']);
 });

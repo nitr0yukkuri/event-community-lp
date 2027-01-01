@@ -16,6 +16,18 @@ const iso = (n) => new Date(n).toISOString();
 const dbSession = (db) =>
   typeof db?.withSession === 'function' ? db.withSession('first-primary') : db;
 const q = (d, sql, ...args) => d.prepare(sql).bind(...args);
+function validateProviderQuota(provider, intervalMs, dailyLimit) {
+  if (
+    typeof provider !== 'string' ||
+    !/^[a-z][a-z0-9-]{0,31}$/.test(provider) ||
+    !Number.isSafeInteger(intervalMs) ||
+    intervalMs < 1000 ||
+    !Number.isSafeInteger(dailyLimit) ||
+    dailyLimit < 1 ||
+    dailyLimit > 100
+  )
+    throw new InputError('invalid provider quota');
+}
 const MANUAL_ITEM_INDEX = -1;
 const promotionDigest = async (event) =>
   Array.from(
@@ -716,17 +728,23 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       ]);
       return (result[0]?.meta?.changes ?? 0) > 0;
     },
+    // Advisory only: skip an expensive target scan when the provider is already
+    // deferred. The atomic reserve below remains the sole admission decision.
+    async providerRequestDue(provider, { intervalMs = 60 * 60 * 1000, dailyLimit = 24 } = {}) {
+      validateProviderQuota(provider, intervalMs, dailyLimit);
+      const at = iso(clock());
+      const row = await q(
+        d,
+        'SELECT next_at,day,requests FROM discovery_provider_limits WHERE provider=?',
+        provider,
+      ).first();
+      if (row?.day === at.slice(0, 10) && row.requests >= dailyLimit)
+        return { due: false, reason: 'daily_limit' };
+      if (row && row.next_at > at) return { due: false, reason: 'interval' };
+      return { due: true };
+    },
     async reserveProviderRequest(provider, { intervalMs = 60 * 60 * 1000, dailyLimit = 24 } = {}) {
-      if (
-        typeof provider !== 'string' ||
-        !/^[a-z][a-z0-9-]{0,31}$/.test(provider) ||
-        !Number.isSafeInteger(intervalMs) ||
-        intervalMs < 1000 ||
-        !Number.isSafeInteger(dailyLimit) ||
-        dailyLimit < 1 ||
-        dailyLimit > 100
-      )
-        throw new InputError('invalid provider quota');
+      validateProviderQuota(provider, intervalMs, dailyLimit);
       const now = clock(),
         at = iso(now),
         day = at.slice(0, 10);
