@@ -3,6 +3,10 @@
 }
 
 @media (max-width: 700px) {
+  html {
+    scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
   body {
     padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
   }
@@ -18,12 +22,9 @@
     gap: 0;
     flex-wrap: nowrap;
     padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid #dededb;
-    background: rgb(250 250 249 / 97%);
-    box-shadow: 0 -4px 18px rgb(32 32 32 / 7%);
+    border-top: 1px solid var(--line, #dedee2);
+    background: var(--white, #fff);
     font-family: inherit;
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
   }
 
   .mobile-tabbar[data-tab-count='4'] {
@@ -38,8 +39,8 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    border-radius: 9px;
-    color: #62625e;
+    border-radius: 5px;
+    color: var(--muted, #62626b);
     font-size: 11px;
     font-weight: 650;
     line-height: 1.2;
@@ -59,14 +60,15 @@
 
   .mobile-tabbar__item[aria-current='page'],
   .mobile-tabbar__item[aria-current='location'] {
-    color: #202020;
-    background: #efefec;
+    color: var(--accent, #234bd4);
+    background: var(--tint, #f3f3f4);
+    box-shadow: inset 0 2px 0 var(--accent, #234bd4);
   }
 
   .mobile-tabbar__item:focus-visible {
     position: relative;
     z-index: 1;
-    outline: 3px solid #555;
+    outline: 3px solid var(--accent, #234bd4);
     outline-offset: -3px;
   }
 }

@@ -32,6 +32,13 @@ test('support filters work without JavaScript on a narrow screen', async ({ brow
       });
     });
     await page.goto('https://community.example.net/events/');
+    const details = page.locator('.filter-details');
+    await expect(details).not.toHaveAttribute('open', '');
+    const disclosure = details.locator('summary');
+    await disclosure.focus();
+    await expect(disclosure).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(details).toHaveAttribute('open', '');
     const stay = page.getByRole('checkbox', { name: '宿泊費支援あり（学生向け）', exact: true }),
       travel = page.getByRole('checkbox', { name: '交通費支援あり（学生向け）', exact: true });
     await expect(stay).toBeVisible();

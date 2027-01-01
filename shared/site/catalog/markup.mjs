@@ -6,38 +6,155 @@ import { TAGS, AUDIENCES } from '../../catalog/taxonomy.mjs';
 import { categoryRoutes } from '../routes.mjs';
 import { categoryContent, guidePath } from '../editorial.mjs';
 
+// Read the source's calendar fields without converting the event to the viewer's
+// timezone. Preserve the authoritative UTC instant and original offset on <time>.
+function calendarParts(original) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$/.exec(
+    original,
+  );
+  if (!m) return null;
+  const [, year, month, day, clock, seconds, offset] = m;
+  const weekday = '日月火水木金土'[
+    new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).getUTCDay()
+  ];
+  return {
+    year,
+    month: Number(month),
+    day: Number(day),
+    weekday,
+    clock: clock + (seconds && seconds !== '00' ? ':' + seconds : ''),
+    offset,
+  };
+}
+
+function displayTime(
+  original,
+  utc,
+  { includeDate = true, relativeYear = null, japan = false } = {},
+) {
+  const d = calendarParts(original);
+  if (!d || !utc) return localTime(original, utc);
+  const zone =
+    japan && d.offset === '+09:00'
+      ? 'JST'
+      : d.offset === 'Z' || d.offset === '+00:00'
+        ? 'UTC'
+        : 'UTC' + d.offset;
+  const date = includeDate
+    ? (d.year === relativeYear ? '' : d.year + '年') +
+      d.month +
+      '/' +
+      d.day +
+      '(' +
+      d.weekday +
+      ') '
+    : '';
+  return (
+    '<time datetime="' +
+    esc(utc) +
+    '" title="' +
+    esc(original) +
+    '">' +
+    esc(date + d.clock + ' ' + zone) +
+    '</time>'
+  );
+}
+
 export function card(e) {
-  const date = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(e.start);
-  const meta = [
-    categoryLabels[e.category],
-    formats[e.format] ?? '開催形式未確認',
+  const date = calendarParts(e.start);
+  const region = e.address_region;
+  const firstLocationToken = (e.location ?? '').trim().split(/[・·、,\s／/]+/, 1)[0];
+  const regionAlreadyShown =
+    firstLocationToken === region ||
+    (e.address_country === 'JP' &&
+      PREFECTURES.includes(region) &&
+      firstLocationToken === region.replace(/[都府県]$/, ''));
+  const place = [
+    region && e.address_country && e.format !== 'online' && !regionAlreadyShown ? region : null,
     e.location,
-    e.fee_kind === 'free' ? '無料' : e.fee_kind === 'paid' ? '有料' : '参加費未確認',
-    e.support === 'yes' ? '学生支援あり' : null,
-    statuses[e.event_phase ?? e.event_status],
+    formats[e.format] ?? '開催形式未確認',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const topicTags = e.tags.map((t) => TAGS[t]).filter(Boolean);
+  const support =
+    e.support === 'yes'
+      ? '<span class="support-badge' +
+        (e.support_state === 'closed' ? ' support-closed' : '') +
+        '">学生支援あり</span><span>' +
+        esc(
+          {
+            deadline_future: '支援期限前（受付は公式情報で確認）',
+            closed: '支援終了・受付対象外',
+            unknown: '支援期限未確認',
+          }[e.support_state] ?? '支援期限・状況未確認',
+        ) +
+        '</span>'
+      : '';
+  const reg =
     e.registration_state === 'unknown'
       ? '募集状況未確認'
-      : (registration[e.registration_state] ?? '募集状況未確認'),
-    e.start ? '開始：' + e.start.replace('T', ' ') : null,
-  ].filter(Boolean);
+      : (registration[e.registration_state] ?? '募集状況未確認');
+  const phase = statuses[e.event_phase ?? e.event_status] ?? '開催状況未確認';
+  const warning =
+    e.event_recheck_required || e.scholarship_recheck_required
+      ? '公式情報の再確認が必要です。'
+      : e.stale
+        ? '公式情報の確認から時間が経過しています。'
+        : '';
   return (
     '<article class="event-card"><a class="event-row" href="' +
     pathFor(e.slug) +
-    '"><div class="event-date">' +
-    (date ? esc(date[1]) + '年 ' + Number(date[2]) + '月' : '') +
-    '<strong>' +
-    (date ? Number(date[3]) : '—') +
-    '</strong>' +
-    (date ? esc(date[4]) : '') +
-    '</div><div><h2>' +
+    '">' +
+    '<div class="event-date"><time datetime="' +
+    esc(e.start_at) +
+    '">' +
+    (date
+      ? '<span>' +
+        date.month +
+        '月</span><strong>' +
+        date.day +
+        '<span>日</span></strong><span class="event-weekday">' +
+        esc(date.weekday) +
+        '曜日</span><span>' +
+        esc(date.year) +
+        '年</span>'
+      : '<strong>—</strong><span>日程未確認</span>') +
+    '</time></div><div class="event-copy"><div class="event-kicker"><span>' +
+    esc(categoryLabels[e.category]) +
+    '</span><span>' +
+    esc(phase) +
+    '</span></div><h2>' +
     esc(e.name) +
-    '</h2><p>' +
-    esc(meta.join(' · ')) +
-    '</p>' +
-    (e.event_recheck_required || e.scholarship_recheck_required
-      ? '<p class="warning">公式情報の再確認が必要です。</p>'
+    '</h2><p class="event-meta">' +
+    esc(place) +
+    ' · ' +
+    esc(e.fee_kind === 'free' ? '無料' : e.fee_kind === 'paid' ? '有料' : '参加費未確認') +
+    ' <span class="event-start">' +
+    displayTime(e.start, e.start_at, { includeDate: !date, japan: e.address_country === 'JP' }) +
+    '</span></p>' +
+    (topicTags.length
+      ? '<p class="event-topics">' +
+        topicTags
+          .slice(0, 3)
+          .map((t) => '<span>' + esc(t) + '</span>')
+          .join('') +
+        (topicTags.length > 3 ? '<span>他' + (topicTags.length - 3) + '件（詳細へ）</span>' : '') +
+        '</p>'
       : '') +
-    '</div></a></article>'
+    '<div class="event-status-line"><span>募集期限 <strong>' +
+    displayTime(e.deadline, e.deadline_at, {
+      relativeYear: date?.year,
+      japan: e.address_country === 'JP',
+    }) +
+    '</strong></span><span class="registration-status"' +
+    (e.registration_state === 'open' ? ' data-open' : '') +
+    '>' +
+    esc(reg) +
+    '</span></div>' +
+    (support ? '<div class="event-status-line">' + support + '</div>' : '') +
+    (warning ? '<p class="warning">' + esc(warning) + '</p>' : '') +
+    '</div><span class="row-arrow" aria-hidden="true">→</span></a></article>'
   );
 }
 export function tagMarkup(e) {
@@ -91,7 +208,7 @@ export function listNav(opts, params) {
     '</nav>'
   );
 }
-export function filterForm(opts, params) {
+export function filterForm(opts, params, { expanded = false } = {}) {
   const hidden = [...params]
     .filter(
       ([k]) =>
@@ -112,11 +229,11 @@ export function filterForm(opts, params) {
     .map(([k, v]) => '<input type="hidden" name="' + esc(k) + '" value="' + esc(v) + '">')
     .join('');
   const selectFacet = (key, name, labels) =>
-    '<label class="sr-only" for="' +
+    '<label class="filter-label" for="' +
     key +
     '">' +
     name +
-    '</label><select id="' +
+    '<select id="' +
     key +
     '" name="' +
     key +
@@ -133,18 +250,21 @@ export function filterForm(opts, params) {
           '</option>',
       )
       .join('') +
-    '</select>';
+    '</select></label>';
   return (
-    '<form class="search-form" action="/events/" method="get"><label class="sr-only" for="query">イベント検索</label><input id="query" name="q" maxlength="80" value="' +
+    '<form class="search-form" action="/events/" method="get"><div class="manual-query"><label for="query">キーワードで探す<input id="query" name="q" type="search" maxlength="80" value="' +
     esc(opts.q ?? '') +
-    '" placeholder="イベント名・主催者で検索">' +
+    '" placeholder="イベント名・主催者"></label><button type="submit">検索</button></div>' +
     hidden +
+    '<details class="filter-details"' +
+    (expanded ? ' open' : '') +
+    '><summary>地域・技術・募集期限などの条件</summary><div class="filter-grid">' +
     selectFacet('country', '対象国', { JP: '日本（確認済み）' }) +
     selectFacet('region', '開催地域', FACET_LABELS.region) +
     selectFacet('prefecture', '都道府県', Object.fromEntries(PREFECTURES.map((p) => [p, p]))) +
     selectFacet('topic', '技術領域', FACET_LABELS.topic) +
     selectFacet('format', '開催形式', formats) +
-    '<label class="sr-only" for="when">開催期間</label><select id="when" name="when"><option value="upcoming"' +
+    '<label class="filter-label" for="when">開催期間<select id="when" name="when"><option value="upcoming"' +
     (opts.when === 'upcoming' ? ' selected' : '') +
     '>開催予定</option><option value="past"' +
     (opts.when === 'past' ? ' selected' : '') +
@@ -152,7 +272,7 @@ export function filterForm(opts, params) {
     (opts.when === 'completed' ? ' selected' : '') +
     '>開催終了</option><option value="all"' +
     (opts.when === 'all' ? ' selected' : '') +
-    '>すべて</option></select><label class="sr-only" for="deadline">一般募集期限</label><select id="deadline" name="deadline">' +
+    '>すべて</option></select></label><label class="filter-label" for="deadline">一般募集期限<select id="deadline" name="deadline">' +
     [
       ['', '一般募集期限：指定なし'],
       ['future', '一般募集期限前（受付中とは限りません）'],
@@ -170,7 +290,7 @@ export function filterForm(opts, params) {
           '</option>',
       )
       .join('') +
-    '</select><label class="sr-only" for="support-filter">学生支援</label><select id="support-filter" name="support">' +
+    '</select></label><label class="filter-label" for="support-filter">学生支援<select id="support-filter" name="support">' +
     [
       ['', '学生支援：指定なし'],
       ['yes', '学生支援あり'],
@@ -188,11 +308,13 @@ export function filterForm(opts, params) {
           '</option>',
       )
       .join('') +
-    '</select><label class="support-option"><input type="checkbox" name="travelSupport" value="true"' +
+    '</select></label></div>' +
+    geographyFormNotice() +
+    '<div class="support-options"><label class="support-option"><input type="checkbox" name="travelSupport" value="true"' +
     (opts.travelSupport ? ' checked' : '') +
     '>交通費支援あり（学生向け）</label><label class="support-option"><input type="checkbox" name="lodgingSupport" value="true"' +
     (opts.lodgingSupport ? ' checked' : '') +
-    '>宿泊費支援あり（学生向け）</label><button type="submit">検索</button></form>'
+    '>宿泊費支援あり（学生向け）</label></div><button class="apply-filters" type="submit">絞り込みを適用</button></details></form>'
   );
 }
 export function geographyFormNotice(conflicts = []) {
