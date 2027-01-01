@@ -20,9 +20,9 @@ const KEYS = ['category', 'region', 'prefecture', 'format', 'tag', 'topic', 'aud
 // Regional guesses are especially prone to hallucination. Only an explicit
 // location alias can justify a new location; never infer it from preferences.
 const REGION_ALIASES = {
-  kansai: /^(京阪神|近畿|関西)$/,
-  kanto: /^(首都圏|関東)$/,
-  tokai: /^(中京|東海)$/,
+  kansai: /^(近畿|関西)$/,
+  kanto: /^関東$/,
+  tokai: /^東海$/,
   kyushu: /^九州$/,
   hokkaido: /^北海道$/,
   tohoku: /^東北$/,
@@ -217,6 +217,9 @@ function guardedQuestion(raw, remaining = raw) {
     )
   )
     return 'unsupported';
+  // These expressions do not match the catalog's regional prefecture sets.
+  // Ask rather than widening or narrowing the user's intended search area.
+  if (/京阪神|中京|首都圏/u.test(remaining)) return 'region';
   if (/行きやす|近場|近く|アクセス|家から|通える|近所|最寄り|遠すぎ|周辺/u.test(remaining))
     return 'region';
   // Unknown alternatives cannot safely become a single positive condition.
