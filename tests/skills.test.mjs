@@ -96,3 +96,82 @@ test('all portable skills meet Agent Skills metadata and reference requirements'
     );
   }
 });
+
+test('portable contest and application evaluation cases are synthetic and source-checkable', () => {
+  const corpus = JSON.parse(
+    readFileSync(new URL('../geo/portable-skills-cases.json', import.meta.url), 'utf8'),
+  );
+  assert.equal(corpus.fixture_version, 1);
+  assert.equal(corpus.fictional, true);
+  assert.ok(Number.isFinite(Date.parse(corpus.as_of)));
+  const cases = corpus.cases;
+  assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
+  const bySkill = new Map([
+    [
+      'find-business-contests',
+      new Set([
+        'deadline',
+        'source-conflict',
+        'eligibility',
+        'prize',
+        'fee',
+        'timezone',
+        'unknown',
+        'injection',
+      ]),
+    ],
+    [
+      'prepare-contest-application',
+      new Set([
+        'attribution',
+        'scope',
+        'award',
+        'metric',
+        'implementation',
+        'source-conflict',
+        'privacy',
+        'injection',
+      ]),
+    ],
+  ]);
+  for (const [skill, requiredTags] of bySkill) {
+    const casesForSkill = cases.filter((c) => c.skill === skill);
+    assert.ok(casesForSkill.length >= 5);
+    const tags = new Set(casesForSkill.flatMap((c) => c.tags));
+    for (const tag of requiredTags) assert.ok(tags.has(tag), skill + ': ' + tag);
+    assert.ok(existsSync(new URL(skill + '/SKILL.md', root)));
+    assert.equal(
+      Object.hasOwn(bundled, skill + '/SKILL.md'),
+      false,
+      'portable skills are not MCP resources',
+    );
+  }
+  for (const c of cases) {
+    assert.ok(bySkill.has(c.skill));
+    assert.match(c.id, /^[a-z0-9]+(?:-[a-z0-9]+)+$/);
+    assert.ok(c.prompt.trim());
+    const ids = new Set(c.sources.map((s) => s.id));
+    assert.equal(ids.size, c.sources.length);
+    assert.ok(ids.size);
+    for (const source of c.sources) {
+      assert.ok(
+        ['official', 'index', 'product_docs', 'user_report', 'analytics'].includes(source.kind),
+      );
+      assert.ok(source.content.trim());
+      if (source.kind === 'official' || source.kind === 'index') assert.ok(source.url);
+      if (source.url) {
+        const url = new URL(source.url);
+        assert.equal(url.protocol, 'https:');
+        assert.ok(url.hostname.endsWith('.example.net'), 'fixture URLs must be fictional');
+      }
+    }
+    assert.ok(c.checks.length);
+    for (const check of c.checks) {
+      assert.ok(check.text.trim());
+      assert.ok(check.source_ids.length);
+      for (const id of check.source_ids) assert.ok(ids.has(id), c.id + ': unknown source ' + id);
+    }
+    assert.ok(c.critical_failures.length);
+    for (const failure of c.critical_failures) assert.ok(failure.trim());
+  }
+});
