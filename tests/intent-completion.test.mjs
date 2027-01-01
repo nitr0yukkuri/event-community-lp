@@ -663,3 +663,51 @@ test('ambiguous geographic scope is not silently broadened or narrowed at either
     }
   }
 });
+
+test('legacy opt-in and compatibility path ask before discarding ambiguous regions', async () => {
+  for (const patch of [
+    { LLM_COMPLETION_ENABLED: undefined },
+    { LLM_COMPLETION_ENABLED: 'false', LLM_LEGACY_FILLER_ENABLED: 'true' },
+  ]) {
+    let rateCalls = 0;
+    const h = harness(
+      { verdict: 'filler' },
+      {
+        ...patch,
+        LLM_RATE_LIMIT: {
+          limit: async () => {
+            rateCalls++;
+            return { success: true };
+          },
+        },
+      },
+    );
+    try {
+      for (const area of ['京阪神', '中京', '首都圏']) {
+        const query = area + 'の勉強会';
+        const base = interpret(query, now);
+        const r = await run(query, h.env, false);
+        assert.equal(r.status, 'clarify', query);
+        assert.match(r.completionQuestion, /希望の地域・都道府県/, query);
+        assert.deepEqual(r.args, base.args, query);
+        assert.deepEqual(r.reasons, base.reasons, query);
+        const html = await (await naturalSearchPage(post(query, false), h.env)).text();
+        assert.match(html, /希望の地域・都道府県/, query);
+        assert.doesNotMatch(html, /AI候補を採用して検索する|この条件で検索する/, query);
+      }
+      assert.equal(h.calls.length, 0);
+      assert.equal(h.reservations.length, 0);
+      assert.equal(rateCalls, 0);
+      const exact = await run('関西の勉強会', h.env, false);
+      assert.equal(exact.status, 'ready');
+      assert.deepEqual(exact.args, { region: 'kansai', category: 'meetup' });
+      assert.equal(h.calls.length, 0);
+      const filler = await run('広島あたりでRustの勉強会ってある？', h.env, false);
+      assert.equal(filler.source, 'llm');
+      assert.equal(h.calls.length, 1);
+      assert.equal(rateCalls, 1);
+    } finally {
+      h.close();
+    }
+  }
+});

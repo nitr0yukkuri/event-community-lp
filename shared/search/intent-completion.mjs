@@ -1,5 +1,5 @@
 import { interpret } from './intent.mjs';
-import { interpretWithLlm, blocksFragment } from './llm-intent.mjs';
+import { interpretWithLlm, blocksFragment, ambiguousRegion } from './llm-intent.mjs';
 import { searchProperties, validateSearch } from './contract.mjs';
 import { TAGS } from '../catalog/taxonomy.mjs';
 import { completionBudgetLimit, reserveCompletion } from './completion-budget.mjs';
@@ -219,7 +219,7 @@ function guardedQuestion(raw, remaining = raw) {
     return 'unsupported';
   // These expressions do not match the catalog's regional prefecture sets.
   // Ask rather than widening or narrowing the user's intended search area.
-  if (/京阪神|中京|首都圏/u.test(remaining)) return 'region';
+  if (ambiguousRegion(raw)) return 'region';
   if (/行きやす|近場|近く|アクセス|家から|通える|近所|最寄り|遠すぎ|周辺/u.test(remaining))
     return 'region';
   // Unknown alternatives cannot safely become a single positive condition.
@@ -377,7 +377,11 @@ export async function interpretForNaturalSearch(
   const result = { ...baseResult, source: 'rules' };
   if (base.status === 'ready') return result;
   // Preserve the previous optional path if the new experiment is disabled.
-  if (!consent && legacyJudgeOn(env)) return interpretWithLlm(raw, env, now);
+  if (!consent && legacyJudgeOn(env)) {
+    if (typeof raw === 'string' && ambiguousRegion(raw.normalize('NFKC')))
+      return { ...result, completionQuestion: QUESTION.region };
+    return interpretWithLlm(raw, env, now);
+  }
   if (!consent || !completionOn(env) || typeof raw !== 'string' || raw.length > MAX_RAW)
     return result;
   const normalized = raw.normalize('NFKC');
