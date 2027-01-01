@@ -124,12 +124,10 @@ export async function listPage(request, env, fixed = {}) {
     const content =
       '<div class="catalog-heading"><h1>' +
       (path === '/events/' ? 'イベントを探す' : title) +
-      '</h1><p class="small">Discordで共有され、公式情報を確認したイベント。</p><p class="catalog-stats"><strong>このページに' +
+      '</h1><p class="small">Discord共有・公式確認済み。受付状況は公式へ。</p><p class="catalog-stats"><strong>このページに' +
       rows.length +
       '件</strong>' +
-      (urgentCount
-        ? '<span>うち一般募集期限が7日以内：' + urgentCount + '件（受付は公式で確認）</span>'
-        : '') +
+      (urgentCount ? '<span>うち一般募集期限が7日以内：' + urgentCount + '件</span>' : '') +
       '</p></div>' +
       (filtered ? '' : searchEntry) +
       activeFilters(params) +
