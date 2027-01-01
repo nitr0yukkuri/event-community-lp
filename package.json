@@ -11,7 +11,7 @@
     "build:wasm": "wasm-pack build graphics --target web --release --out-dir ../public/wasm --out-name graphics -- --locked",
     "preview": "astro preview",
     "test": "node --test tests/*.test.mjs",
-    "lint": "eslint .",
+    "lint": "oxlint --no-ignore=vcs . && eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:e2e": "playwright test",
@@ -35,7 +35,8 @@
     "editor:ui": "node scripts/editor-ui.mjs",
     "perf:probe": "node scripts/perf-probe.mjs",
     "check:ingress": "wrangler deploy --dry-run --config workers/community-ingress/wrangler.example.toml --outdir .wrangler/ingress",
-    "check:gateway": "wrangler deploy --dry-run --config workers/gateway/wrangler.jsonc"
+    "check:gateway": "wrangler deploy --dry-run --config workers/gateway/wrangler.jsonc",
+    "lint:fast": "oxlint --no-ignore=vcs ."
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
@@ -43,11 +44,11 @@
     "parse5": "8.1.1"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
     "@modelcontextprotocol/client": "2.5.0",
     "@playwright/test": "1.56.1",
     "eslint": "10.17.0",
     "globals": "17.15.0",
+    "oxlint": "1.100.0",
     "prettier": "3.10.3",
     "wrangler": "4.171.0"
   },

@@ -1,8 +1,8 @@
-import js from '@eslint/js';
 import globals from 'globals';
 
-// Correctness rules only. Style is Prettier's job; stylistic rules from `recommended`
-// that the existing code base deliberately violates (empty catch blocks) are not enabled.
+// Compatibility guard: Oxlint is the primary correctness linter. Keep ESLint's
+// strict module parser and exact global definitions until Oxlint can match both.
+// Do not add unrelated rules here; the rule-contract suite protects this split.
 export default [
   {
     ignores: [
@@ -16,7 +16,6 @@ export default [
       'shared/mcp/skill-files.mjs',
     ],
   },
-  js.configs.recommended,
   {
     languageOptions: {
       ecmaVersion: 'latest',
@@ -24,16 +23,8 @@ export default [
       globals: { ...globals.node, ...globals.serviceworker, HTMLRewriter: 'readonly' },
     },
     rules: {
-      'no-empty': ['error', { allowEmptyCatch: true }],
-      // Deliberate in this code base: control-character stripping regexes, unused caught errors,
-      // and sentinel assignments before try/finally.
-      'no-control-regex': 'off',
-      'no-useless-escape': 'off',
-      'no-useless-assignment': 'off',
-      'no-unused-vars': [
-        'error',
-        { caughtErrors: 'none', ignoreRestSiblings: true, args: 'after-used' },
-      ],
+      'no-undef': 'error',
+      'no-global-assign': 'error',
     },
   },
   {
