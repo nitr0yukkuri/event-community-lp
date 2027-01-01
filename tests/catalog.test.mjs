@@ -1309,6 +1309,7 @@ test('MCP read-only protocol and public projection lifecycle', async () => {
     const env = {
       ...envFor(db),
       MCP_ENABLED: 'true',
+      MCP_ACCESS_MODE: 'anonymous',
       MCP_DAILY_TOOL_LIMIT: '100',
       MCP_BUDGET: {
         idFromName: () => 1,
@@ -3317,6 +3318,7 @@ test('official MCP client interoperates with catalog and verifies all Skills', a
   const env = {
     ...envFor(db),
     MCP_ENABLED: 'true',
+    MCP_ACCESS_MODE: 'anonymous',
     MCP_RELEASE_APPROVED: 'true',
     MCP_SKILLS_ENABLED: 'true',
     MCP_SKILLS_LICENSE_APPROVED: 'true',
@@ -3781,6 +3783,220 @@ test('Connpass retry state excludes failed IDs until due and clears after succes
       .get('789');
     assert.equal(transitioned.state, 'REVIEW');
     assert.deepEqual(await service.sharedConnpassEventIds(), ['456']);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('private MCP pilot requires dedicated auth and only returns approved, shared catalog records', async () => {
+  const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
+  const { db, sqlite } = database({ syntheticShared: false });
+  const c = catalog(db);
+  const token = 'p'.repeat(43); // synthetic test credential
+  const endpoint = 'https://mcp.example.net/mcp';
+  let requests = 0,
+    admissions = 0;
+  const limiter = {
+    limit: async () => {
+      requests++;
+      return { success: true };
+    },
+  };
+  const env = {
+    EVENTS_DB: db,
+    MCP_ACCESS_MODE: 'private_bearer',
+    MCP_ENABLED: 'true',
+    MCP_RELEASE_APPROVED: 'true',
+    CATALOG_ENABLED: 'true',
+    PUBLIC_INDEXABLE: 'false', // the Site is not publicly released
+    MCP_PILOT_EXPIRES_AT: new Date(Date.now() + 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    MCP_PILOT_TOKEN: token,
+    MCP_DAILY_TOOL_LIMIT: '20',
+    MCP_PUBLIC_ORIGIN: new URL(endpoint).origin,
+    MCP_RATE_LIMIT: limiter,
+    MCP_CLIENT_LIMIT: limiter,
+    MCP_BUDGET: {
+      idFromName: () => 'pilot-budget',
+      get: () => ({
+        fetch: async () => new Response(null, { status: ++admissions <= 20 ? 204 : 429 }),
+      }),
+    },
+  };
+  const rpc = (
+    settings = env,
+    authorization = '',
+    origin,
+    url = endpoint,
+    method = 'POST',
+    params = {},
+  ) =>
+    handleMcp(
+      new Request(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          ...(authorization ? { Authorization: authorization } : {}),
+          ...(origin ? { Origin: origin } : {}),
+        },
+        ...(method === 'POST'
+          ? { body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params }) }
+          : {}),
+      }),
+      settings,
+    );
+  const client = new Client({ name: 'private-pilot-test', version: '1' });
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+    fetch: (input, init) => {
+      const req = new Request(input, init);
+      const headers = new Headers(req.headers);
+      headers.set('Authorization', 'Bearer ' + token);
+      return handleMcp(new Request(req, { headers }), env);
+    },
+  });
+  try {
+    for (const change of [
+      { MCP_ENABLED: 'false' },
+      { MCP_RELEASE_APPROVED: 'false' },
+      { CATALOG_ENABLED: 'false' },
+      { MCP_ACCESS_MODE: undefined },
+      {
+        MCP_ACCESS_MODE: 'anonymous',
+        PUBLIC_INDEXABLE: 'true',
+        PUBLIC_SITE_URL: 'https://community.example.net/',
+        PUBLIC_DISCORD_INVITE_CODE: 'test-invite',
+      },
+      { MCP_PILOT_TOKEN: undefined },
+      { MCP_PILOT_EXPIRES_AT: '2020-01-01T00:00:00Z' },
+      { MCP_DAILY_TOOL_LIMIT: '21' },
+      { MCP_DAILY_TOOL_LIMIT: '0' },
+      { MCP_SKILLS_ENABLED: 'true' },
+    ])
+      assert.equal((await rpc({ ...env, ...change }, 'Bearer ' + token)).status, 404);
+    assert.equal((await rpc()).status, 401);
+    assert.equal((await rpc(env, 'Bearer ' + 'x'.repeat(43))).status, 401);
+    assert.equal((await rpc(env, 'Bearer ' + token, 'https://unapproved.example.net')).status, 403);
+    assert.equal(
+      (await rpc(env, 'Bearer ' + token, undefined, endpoint + '?token=not-allowed')).status,
+      404,
+    );
+    assert.equal(
+      (await rpc(env, 'Bearer ' + token, undefined, 'https://other.example.net/mcp')).status,
+      404,
+    );
+    assert.equal((await rpc(env, 'Bearer ' + token, undefined, endpoint, 'GET')).status, 405);
+    assert.equal(requests, 0);
+    assert.equal(admissions, 0);
+    const visible = await c.add(
+      fixture({ name: 'pilot-visible', url: 'https://events.example.net/pilot-visible' }),
+      context(),
+    );
+    const unshared = await c.add(
+      fixture({ name: 'pilot-unshared', url: 'https://events.example.net/pilot-unshared' }),
+      context(),
+    );
+    const draft = await c.add(
+      fixture({ name: 'pilot-draft', url: 'https://events.example.net/pilot-draft' }),
+      context(),
+    );
+    for (const url of [
+      'https://events.example.net/pilot-visible',
+      'https://events.example.net/pilot-draft',
+    ])
+      sqlite
+        .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
+        .run(url, new Date().toISOString());
+    await approve(c, visible.slug, 1, context());
+    await approve(c, unshared.slug, 1, context());
+    await client.connect(transport);
+    assert.deepEqual((await client.listTools()).tools.map((x) => x.name).sort(), [
+      'get_event_details',
+      'search_events',
+      'search_scholarships',
+    ]);
+    const search = () => client.callTool({ name: 'search_events', arguments: { limit: 10 } });
+    const details = (slug) => client.callTool({ name: 'get_event_details', arguments: { slug } });
+    const hit = await search();
+    assert.equal(hit.isError ?? false, false);
+    assert.deepEqual(
+      hit.structuredContent.events.map((x) => x.slug),
+      [visible.slug],
+    );
+    const ev = hit.structuredContent.events[0];
+    assert.equal(ev.official_url, 'https://events.example.net/pilot-visible');
+    assert.equal(ev.canonical_url, null);
+    assert.ok(
+      !Object.hasOwn(ev, 'description') &&
+        !Object.hasOwn(ev, 'actor_id') &&
+        !Object.hasOwn(ev, 'identity_key'),
+    );
+    assert.match(hit.structuredContent.limitations.at(-1), /site detail links are unavailable/);
+    assert.equal((await details(visible.slug)).structuredContent.event.canonical_url, null);
+    assert.equal((await details(unshared.slug)).isError, true);
+    assert.equal((await details(draft.slug)).isError, true);
+    await c.emergencyUnpublish(visible.slug, context());
+    assert.equal((await search()).structuredContent.events.length, 0);
+    assert.equal((await details(visible.slug)).isError, true);
+    assert.equal(
+      (
+        await rpc(
+          { ...env, MCP_RATE_LIMIT: { limit: async () => ({ success: false }) } },
+          'Bearer ' + token,
+        )
+      ).status,
+      429,
+    );
+  } finally {
+    await client.close();
+    sqlite.close();
+  }
+});
+
+test('private pilot expiration during the detail read never starts history SQL', async (t) => {
+  const { executeTool } = await import('../shared/mcp/server.mjs');
+  const { db, sqlite } = database();
+  try {
+    const c = catalog(db);
+    const visible = await c.add(fixture(), context());
+    await approve(c, visible.slug, 1, context());
+    const expires = Date.parse('2027-01-05T00:00:00Z');
+    let now = expires - 1000,
+      sqlReads = 0;
+    t.mock.method(Date, 'now', () => now);
+    const delayed = {
+      withSession() {
+        return delayed;
+      },
+      prepare(sql) {
+        return {
+          bind(...args) {
+            return {
+              first: async () => {
+                sqlReads++;
+                const row = await db
+                  .prepare(sql)
+                  .bind(...args)
+                  .first();
+                now = expires;
+                return row;
+              },
+              all: async () => {
+                sqlReads++;
+                return db
+                  .prepare(sql)
+                  .bind(...args)
+                  .all();
+              },
+            };
+          },
+        };
+      },
+    };
+    await assert.rejects(
+      executeTool('get_event_details', { slug: visible.slug }, delayed, null, () => now < expires),
+      /pilot inactive/,
+    );
+    assert.equal(sqlReads, 1);
   } finally {
     sqlite.close();
   }

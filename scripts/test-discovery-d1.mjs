@@ -253,6 +253,7 @@ try {
   const mcpEnv = {
     ...env,
     MCP_ENABLED: 'true',
+    MCP_ACCESS_MODE: 'anonymous',
     MCP_DAILY_TOOL_LIMIT: '100',
     MCP_BUDGET: {
       idFromName: () => 1,
@@ -806,6 +807,124 @@ try {
     console.log(
       'Local MCP Worker HTTP, real D1, bundled Skills and global Durable Object admission passed.',
     );
+  } catch (e) {
+    console.error(logs);
+    throw e;
+  }
+
+  // A separate local worker/DO budget with the exact same synthetic D1 fixture.
+  // No actual staging deployment, account token or real data is used.
+  await stopServer();
+  server = undefined;
+  const pilotPort = await freePort();
+  const pilotOrigin = 'http://127.0.0.1:' + pilotPort;
+  const syntheticToken = 'p'.repeat(43);
+  const pilotExpires = new Date(Date.now() + 600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  logs = '';
+  spawnError = undefined;
+  server = spawn(
+    process.execPath,
+    [
+      resolve('node_modules/wrangler/bin/wrangler.js'),
+      'dev',
+      '--local',
+      '--ip',
+      '127.0.0.1',
+      '--port',
+      String(pilotPort),
+      '--persist-to',
+      persist,
+      '--config',
+      resolve('tests/fixtures/mcp-pilot-local.toml'),
+      '--var',
+      'MCP_PILOT_TOKEN:' + syntheticToken,
+      '--var',
+      'MCP_PILOT_EXPIRES_AT:' + pilotExpires,
+    ],
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+      env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
+    },
+  );
+  server.on('error', (e) => {
+    spawnError = e;
+  });
+  for (const pipe of [server.stdout, server.stderr])
+    pipe.on('data', (chunk) => {
+      logs = (logs + chunk.toString()).slice(-12000);
+    });
+  try {
+    let response;
+    for (let i = 0; i < 120; i++) {
+      if (spawnError || server.exitCode !== null) throw Error('MCP pilot worker exited');
+      try {
+        response = await fetch(pilotOrigin + '/health', { signal: AbortSignal.timeout(1000) });
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
+    assert.equal(response?.status, 404);
+    const endpoint = new URL('/mcp', pilotOrigin);
+    const ping = (token) =>
+      fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      });
+    assert.equal((await ping()).status, 401);
+    assert.equal((await ping('q'.repeat(43))).status, 401);
+    const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
+    const client = new Client({ name: 'mcp-pilot-local-workerd', version: '1' });
+    const transport = new StreamableHTTPClientTransport(endpoint, {
+      fetch: (input, init) => {
+        const request = new Request(input, init);
+        const headers = new Headers(request.headers);
+        headers.set('Authorization', 'Bearer ' + syntheticToken);
+        return fetch(new Request(request, { headers }));
+      },
+    });
+    try {
+      await client.connect(transport);
+      assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
+        'get_event_details',
+        'search_events',
+        'search_scholarships',
+      ]);
+      const hit = await client.callTool({ name: 'search_events', arguments: { tag: 'go' } });
+      assert.equal(hit.isError ?? false, false);
+      assert.deepEqual(
+        hit.structuredContent.events.map((e) => e.slug),
+        [visibleSoon.slug, visible.slug, visibleMiddle.slug, visibleLater.slug],
+      );
+      assert.ok(hit.structuredContent.events.every((e) => e.canonical_url === null));
+      assert.equal(hit.structuredContent.events[0].official_url, url + '/visible-sooner');
+      const scholarship = await client.callTool({
+        name: 'search_scholarships',
+        arguments: { limit: 1 },
+      });
+      assert.equal(scholarship.isError ?? false, false);
+      assert.ok(Array.isArray(scholarship.structuredContent.events));
+      const detail = await client.callTool({
+        name: 'get_event_details',
+        arguments: { slug: visible.slug },
+      });
+      assert.equal(detail.isError ?? false, false);
+      assert.equal(detail.structuredContent.event.canonical_url, null);
+      const exhausted = await client.callTool({ name: 'search_events', arguments: { tag: 'go' } });
+      assert.equal(exhausted.isError, true);
+      assert.match(exhausted.structuredContent.error, /budget exhausted/);
+      console.log(
+        'Authenticated MCP pilot: official SDK, approved/shared D1 projection, null canonical, real DO cap passed.',
+      );
+    } finally {
+      await client.close();
+    }
   } catch (e) {
     console.error(logs);
     throw e;

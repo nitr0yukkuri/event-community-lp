@@ -27,6 +27,8 @@
     "classify:report": "node scripts/classification-report.mjs",
     "geo:probe": "node scripts/geo-probe.mjs",
     "check:mcp": "wrangler deploy --dry-run --config workers/mcp/wrangler.example.toml --outdir .wrangler/mcp",
+    "preflight:mcp:pilot": "node scripts/preflight-mcp-pilot.mjs",
+    "check:mcp:pilot": "node scripts/create-mcp-pilot-config.mjs && wrangler deploy --dry-run --config workers/mcp/wrangler.pilot.generated.toml --outdir .wrangler/mcp-pilot",
     "check:mcp:staging": "wrangler deploy --dry-run --config workers/mcp/wrangler.staging.toml --outdir .wrangler/mcp-staging",
     "editor": "node scripts/editor.mjs",
     "check:editor": "wrangler deploy --dry-run --config workers/editor/wrangler.example.toml --outdir .wrangler/editor",

@@ -43,6 +43,9 @@ jobs:
       - run: npm run check:publisher
       - run: npm run check:mcp
       - run: npm run check:mcp:staging
+      - run: npm run check:mcp:pilot
+        env:
+          MCP_PILOT_ENABLED: "false"
       - run: npm run check:editor
       - run: npm run check:ingress
       - run: npm run check:gateway

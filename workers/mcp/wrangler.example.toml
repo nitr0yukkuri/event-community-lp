@@ -4,6 +4,7 @@ compatibility_date = "2026-12-09"
 workers_dev = false
 preview_urls = false
 [vars]
+MCP_ACCESS_MODE = "anonymous"
 MCP_ENABLED = "false"
 MCP_SKILLS_ENABLED = "false"
 MCP_SKILLS_LICENSE_APPROVED = "false"
