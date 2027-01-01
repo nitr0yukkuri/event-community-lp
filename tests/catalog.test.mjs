@@ -607,7 +607,7 @@ test('catalog search and summary use only approved revisions and allowlisted cat
     assert.equal(result.counts.conference, 1);
     const page = await listPage(req('/events/?q=Synthetic&tag=go&fee=free'), env);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /最新のイベント情報はDiscordで/);
+    assert.match(await page.text(), /Discordに参加/);
     const tracking = await listPage(req('/events/?utm_source=test'), env);
     const h = await tracking.text();
     assert.match(h, /rel="canonical" href="https:\/\/community\.example\.net\/events\/"/);
@@ -622,6 +622,35 @@ test('catalog search and summary use only approved revisions and allowlisted cat
     sqlite.close();
   }
 });
+test('detail retains the original timezone, venue and student support moved out of list cards', async () => {
+  const { db, sqlite } = database();
+  try {
+    const c = catalog(db),
+      v = await c.add(
+        fixture({
+          start: '2090-01-20T00:10+14:00',
+          end: '2090-01-20T17:00+14:00',
+          deadline: '2090-01-19T18:00-05:00',
+          location: 'Synthetic Island venue',
+          address_country: 'KI',
+          support_details: 'Synthetic travel support',
+        }),
+        context(),
+      );
+    await approve(c, v.slug, 1, context());
+    await grantFixture(db, v.slug);
+    const response = await detailPage(req('/events/' + v.slug + '/'), envFor(db), v.slug);
+    assert.equal(response.status, 200);
+    const page = await response.text();
+    assert.match(page, /datetime="2090-01-19T10:10:00.000Z">2090-01-20 00:10\+14:00/);
+    assert.match(page, /2090-01-19 18:00-05:00/);
+    assert.match(page, /Synthetic Island venue/);
+    assert.match(page, /Synthetic travel support/);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('candidate service is disabled by default and never publishes or retains message content', async () => {
   const { db, sqlite } = database();
   try {

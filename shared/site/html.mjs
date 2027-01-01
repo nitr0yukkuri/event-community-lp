@@ -17,21 +17,24 @@ export function renderPage({
   index = false,
   schema = null,
   crumbs = null,
+  showBreadcrumbs = true,
+  compactFooter = false,
   invite = null,
   eventHref = '/events/',
   currentPath = '/events/',
 }) {
-  const breadcrumb = crumbs
-    ? '<nav aria-label="パンくずリスト" class="breadcrumbs">' +
-      crumbs
-        .map((c, i) =>
-          i === crumbs.length - 1
-            ? '<span aria-current="page">' + escapeHtml(c.name) + '</span>'
-            : '<a href="' + escapeHtml(c.path) + '">' + escapeHtml(c.name) + '</a>',
-        )
-        .join('') +
-      '</nav>'
-    : '';
+  const breadcrumb =
+    crumbs && showBreadcrumbs
+      ? '<nav aria-label="パンくずリスト" class="breadcrumbs">' +
+        crumbs
+          .map((c, i) =>
+            i === crumbs.length - 1
+              ? '<span aria-current="page">' + escapeHtml(c.name) + '</span>'
+              : '<a href="' + escapeHtml(c.path) + '">' + escapeHtml(c.name) + '</a>',
+          )
+          .join('') +
+        '</nav>'
+      : '';
   const image = canonical ? escapeHtml(new URL('/ogp.png', canonical).href) : null;
   const social = image
     ? '<meta property="og:image" content="' +
@@ -83,7 +86,7 @@ export function renderPage({
     breadcrumb +
     content +
     '</main><footer><a href="/about/">情報の確認・訂正について</a>' +
-    (invite
+    (invite && !compactFooter
       ? '<a class="cta" href="' +
         escapeHtml(invite) +
         '" rel="noopener noreferrer">Discordコミュニティに参加する</a>'

@@ -229,7 +229,8 @@ test('canonical roles, Web/manual and Discord combined filters query only approv
     assert.doesNotMatch(web, /bad-topic|wrong-region|not-shared/);
     assert.match(web, /name="topic"/);
     assert.match(web, /name="region"/);
-    assert.ok(web.indexOf('osaka-azure') < web.indexOf('action="/events/ai/"'));
+    assert.ok(web.indexOf('action="/events/ai/"') < web.indexOf('osaka-azure'));
+    assert.match(web, /<details class="catalog-filter-disclosure"><summary>絞り込み/);
     const initial = await (await listPage(req('/events/'), env)).text();
     assert.ok(initial.indexOf('action="/events/ai/"') < initial.indexOf('name="topic"'));
     const disabled = await (
