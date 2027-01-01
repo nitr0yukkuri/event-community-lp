@@ -27,6 +27,7 @@
   "main": "index.mjs",
   "vars": {
     "CATALOG_ENABLED": "false",
+    "OFFICIAL_NAVIGATION_UTM_URLS": "[]",
     "PUBLIC_INDEXABLE": "false",
     "PUBLIC_GUIDES_INDEXABLE": "false",
     "NATURAL_SEARCH_ENABLED": "false",
