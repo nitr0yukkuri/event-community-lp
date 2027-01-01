@@ -6,7 +6,15 @@ import { catalog } from '../catalog/repository.mjs';
 import { siteConfigFromEnv } from '../site/seo.mjs';
 import { InputError } from '../catalog/domain.mjs';
 import { NO_STORE_NOINDEX } from '../http/headers.mjs';
-import { tools, validateArgs, project, VERSION, LIMITATIONS } from './contract.mjs';
+import {
+  tools,
+  validateArgs,
+  project,
+  projectFit,
+  VERSION,
+  LIMITATIONS,
+  PROJECT_LIMITATIONS,
+} from './contract.mjs';
 const headers = NO_STORE_NOINDEX;
 const reply = (body, status = 200, extra = {}) =>
   Response.json(body, { status, headers: { ...headers, ...extra } });
@@ -107,11 +115,14 @@ export async function executeTool(name, args, db, origin, mayRead = () => true) 
   const events = await c.list({ ...filters, now });
   assertReadable();
   return result({
-    events: events.slice(0, pageSize).map((e) => project(e, origin, filters, now)),
+    events: events.slice(0, pageSize).map((e) => ({
+      ...project(e, origin, filters, now),
+      ...(filters.projectTags ? { project_fit: projectFit(e, filters.projectTags) } : {}),
+    })),
     page,
     hasNext: events.length > pageSize && page < 20,
     truncated: events.length > pageSize && page === 20,
-    limitations,
+    limitations: filters.projectTags ? [...limitations, ...PROJECT_LIMITATIONS] : limitations,
   });
 }
 export async function handleMcp(req, env) {

@@ -2,7 +2,7 @@
 name: find-student-scholarships
 description: 学生向け技術イベントのスカラシップ、交通費・宿泊費・参加費支援、専門学校生の応募資格、応募期限を調べるときに使用する。
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 # find-student-scholarships
 

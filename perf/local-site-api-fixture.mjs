@@ -44,8 +44,9 @@ export async function openLocalFixture(persist) {
   return proxyFor(persist);
 }
 
-export async function createLocalFixture(rows = 100) {
+export async function createLocalFixture(rows = 100, { country = null } = {}) {
   assert.ok(validRows(rows));
+  assert.ok(country === null || country === 'JP');
   const persist = await mkdtemp(join(await realpath(tmpdir()), 'event-site-api-k6-'));
   let proxy;
   try {
@@ -91,6 +92,7 @@ export async function createLocalFixture(rows = 100) {
         deadline: dateAt(i, 0),
         category: hasGoTag ? 'conference' : 'meetup',
         format: 'online',
+        ...(country === 'JP' ? { address_country: 'JP' } : {}),
         description: 'Synthetic event for local API capacity testing only.',
         tags: hasGoTag ? ['go'] : ['web'],
         public_access: 'yes',

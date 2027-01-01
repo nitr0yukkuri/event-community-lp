@@ -477,6 +477,7 @@ export function catalog(db, { communityOnly = false } = {}) {
       format = null,
       tag = null,
       topic = null,
+      projectTags = null,
       audience = null,
       fee = null,
       networking = null,
@@ -662,6 +663,38 @@ export function catalog(db, { communityOnly = false } = {}) {
         );
         args.push(...tags);
       }
+      // Reverse project search is an MCP-only, read-only shortlist. The exact
+      // reviewed tags are preferences (OR), separate from hard tag/topic filters.
+      if (projectTags !== null) {
+        if (
+          !communityOnly ||
+          country !== 'JP' ||
+          when !== 'upcoming' ||
+          sort !== 'date' ||
+          q !== null ||
+          limit > 11 ||
+          offset > 190 ||
+          !Array.isArray(projectTags) ||
+          projectTags.length < 1 ||
+          projectTags.length > 3 ||
+          new Set(projectTags).size !== projectTags.length ||
+          projectTags.some((x) => typeof x !== 'string' || !Object.hasOwn(TAGS, x))
+        )
+          throw new InputError('作品の技術タグが不正です');
+        parts.push(
+          "EXISTS(SELECT 1 FROM json_each(payload,'$.tags') WHERE value IN (" +
+            projectTags.map(() => '?').join(',') +
+            '))',
+        );
+        args.push(...projectTags);
+        // An application opportunity must be upcoming, not a current/past event.
+        // Unknown registration/deadline status is retained for human confirmation.
+        parts.push(
+          "start_at>? AND coalesce(json_extract(payload,'$.registration'),'unknown')!='closed' AND (deadline_at IS NULL OR deadline_at>?)",
+        );
+        const at = new Date(now).toISOString();
+        args.push(at, at);
+      }
       if (audience !== null) {
         if (!Object.hasOwn(AUDIENCES, audience)) throw new InputError('参加対象が不正です');
         parts.push("EXISTS(SELECT 1 FROM json_each(payload,'$.audiences') WHERE value=?)");
@@ -685,14 +718,21 @@ export function catalog(db, { communityOnly = false } = {}) {
         args.push(q.trim());
       }
       if (!['date', 'new', 'deadline'].includes(sort)) throw new InputError('並び順が不正です');
-      const order =
-        sort === 'new'
+      // With one requested tag, every matching row has score 1. Avoid the
+      // unnecessary correlated count/sort and keep the indexed date order.
+      const rankByProject = projectTags !== null && projectTags.length > 1;
+      const order = rankByProject
+        ? "(SELECT count(DISTINCT value) FROM json_each(payload,'$.tags') WHERE value IN (" +
+          projectTags.map(() => '?').join(',') +
+          ')) DESC,start_at ASC'
+        : sort === 'new'
           ? 'first_published_at DESC'
           : sort === 'deadline'
             ? 'CASE WHEN deadline_at IS NULL OR deadline_at<=? THEN 1 ELSE 0 END, deadline_at ASC'
             : 'start_at ' + (when === 'upcoming' || when === 'calendar' ? 'ASC' : 'DESC');
       const where = parts.length ? ' WHERE ' + parts.join(' AND ') : '';
-      if (sort === 'deadline') args.push(new Date(now).toISOString());
+      if (rankByProject) args.push(...projectTags);
+      else if (sort === 'deadline') args.push(new Date(now).toISOString());
       const r = await stmt(
         primary(db),
         select + where + ' ORDER BY ' + order + ',slug ASC LIMIT ? OFFSET ?',
