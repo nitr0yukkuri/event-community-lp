@@ -93,7 +93,19 @@ export function naturalSearchEntry(env) {
         : 'AIは使わず、地域や技術などの検索条件を整理します。') +
     '検索前に確認できます。</p><form class="natural-form" method="post" action="/events/ai/"><label for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="2" maxlength="240" placeholder="例：関西でインフラの勉強会" required></textarea>' +
     completionOptIn(env) +
-    '<div class="natural-actions"><button type="submit">条件を確認する <span aria-hidden="true">→</span></button></div></form></section>'
+    '<div class="natural-actions"><button type="submit">条件を確認する <span aria-hidden="true">→</span></button></div></form>' +
+    '<form class="natural-presets" method="post" action="/events/ai/" aria-label="自然言語検索の例"><span>例</span>' +
+    ['関西でインフラの勉強会', 'オンラインのハッカソン', '交通費支援のあるカンファレンス']
+      .map(
+        (query) =>
+          '<button type="submit" name="query" value="' +
+          esc(query) +
+          '">' +
+          esc(query) +
+          '</button>',
+      )
+      .join('') +
+    '</form></section>'
   );
 }
 export async function naturalSearchPage(request, env) {
