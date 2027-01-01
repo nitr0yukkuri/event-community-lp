@@ -83,7 +83,7 @@ for (const width of [375, 1280]) {
       );
       // Use a dedicated synthetic-only filename for the narrow CI artifact upload.
       const screenshot = testInfo.outputPath(`synthetic-catalog-${width}.png`);
-      await page.screenshot({ path: screenshot, fullPage: true });
+      await page.screenshot({ path: screenshot, fullPage: width >= 680 });
       await testInfo.attach(`catalog-${width}`, { path: screenshot, contentType: 'image/png' });
       const boxes = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
       expect(boxes.every(Boolean)).toBe(true);
@@ -94,6 +94,22 @@ for (const width of [375, 1280]) {
       const mobileNav = page.locator('.mobile-tabbar');
       const navBox = width < 680 ? await mobileNav.boundingBox() : null;
       const visibleBottom = navBox?.y ?? height;
+      if (width < 680) {
+        await expect(mobileNav).toBeVisible();
+        expect(navBox!.y + navBox!.height).toBeCloseTo(height, 1);
+        await expect(mobileNav.getByRole('link', { name: '運営情報' })).toHaveAttribute('href', '/about/');
+        await expect(page.locator('.catalog-about')).toBeHidden();
+        await expect(page.locator('footer > a[href="/about/"]')).toBeHidden();
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const endNav = await mobileNav.boundingBox();
+        const footer = await page.locator('footer').boundingBox();
+        expect(endNav!.y + endNav!.height).toBeCloseTo(height, 1);
+        expect(footer!.y + footer!.height).toBeLessThanOrEqual(endNav!.y + 1);
+        const bottomScreenshot = testInfo.outputPath('synthetic-catalog-375-bottom.png');
+        await page.screenshot({ path: bottomScreenshot });
+        await testInfo.attach('catalog-375-bottom', { path: bottomScreenshot, contentType: 'image/png' });
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
       expect(dateBox && titleBox).toBeTruthy();
       expect(boxes[0]!.y).toBeLessThan(visibleBottom - 60);
       expect(dateBox!.y + dateBox!.height).toBeLessThan(visibleBottom);
