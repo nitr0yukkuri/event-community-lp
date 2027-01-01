@@ -79,6 +79,10 @@ for (const width of [375, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
+      // Use a dedicated synthetic-only filename for the narrow CI artifact upload.
+      const screenshot = testInfo.outputPath(`synthetic-catalog-${width}.png`);
+      await page.screenshot({ path: screenshot, fullPage: true });
+      await testInfo.attach(`catalog-${width}`, { path: screenshot, contentType: 'image/png' });
       const boxes = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
       expect(boxes.every(Boolean)).toBe(true);
       // The card list starts in the initial viewport, not below multiple search screens.
@@ -88,10 +92,12 @@ for (const width of [375, 1280]) {
       await expect(cards.first()).toHaveAttribute('href', '/events/' + rows[0].slug + '/');
       await expect(page.locator('.event-list img')).toHaveCount(0);
       expect(outsiders).toEqual([]);
-      // Use a dedicated synthetic-only filename for the narrow CI artifact upload.
-      const screenshot = testInfo.outputPath(`synthetic-catalog-${width}.png`);
-      await page.screenshot({ path: screenshot, fullPage: true });
-      await testInfo.attach(`catalog-${width}`, { path: screenshot, contentType: 'image/png' });
+      const manual = page.locator('.manual-search-disclosure');
+      await expect(manual).not.toHaveAttribute('open', '');
+      await manual.locator(':scope > summary').click();
+      await expect(manual.locator('#query')).toBeVisible();
+      await manual.locator(':scope > summary').click();
+      await expect(manual).not.toHaveAttribute('open', '');
       const details = page.locator('.list-order-details');
       await expect(details).not.toHaveAttribute('open', '');
       await details.locator('summary').click();
