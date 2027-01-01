@@ -217,3 +217,59 @@ main caption { text-align: left; margin: 8px 0; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* Catalog only: small category illustrations use CSS, not external images.
+   Dates remain real text; illustrations are decorative and never act as OGP fetches. */
+.catalog-stats { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin:10px 0 0; font-size:13px; color:var(--muted); }
+.catalog-stats strong { color:var(--ink); font-size:15px; font-weight:730; }
+.natural-presets { display:flex; flex-wrap:wrap; align-items:center; gap:2px 6px; margin-top:12px; font-size:12px; color:var(--muted); grid-column:1 / -1; }
+.natural-presets > span { padding-right:4px; }
+.natural-presets button { min-height:44px; background:var(--white); color:var(--muted); border:1px solid var(--line); border-radius:5px; font-size:12px; font-weight:600; padding:4px 9px; max-width:100%; white-space:normal; text-align:left; }
+.natural-presets button:hover { background:var(--tint); color:var(--ink); }
+.catalog-refine { display:grid; gap:5px; padding:10px 14px; margin:18px 0 14px; background:var(--white); border:1px solid var(--line); border-radius:8px; }
+.catalog-refine .filters { margin:0; border:0; gap:3px 6px; }
+.catalog-refine .filters a, .list-order nav a { padding:5px 10px; border:1px solid transparent; border-radius:5px; min-height:44px; color:var(--muted); text-decoration:none; font-size:12px; font-weight:650; }
+.catalog-refine .filters a[aria-current], .list-order nav a[aria-current] { color:var(--ink); background:var(--tint); border-color:var(--line); font-weight:760; }
+.catalog-refine a:hover { color:var(--accent); text-decoration:underline; }
+.list-order { display:grid; }
+.list-order nav { align-items:center; gap:2px 5px; border-top:1px solid var(--line); padding-top:5px; }
+.list-order nav > span { min-width:65px; font-weight:700; font-size:12px; color:var(--muted); padding-right:6px; }
+.event-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding-top:14px; }
+.event-list .event-card { --card-bg:#f1f4f9; --card-ink:#52688b; border:1px solid var(--line); border-radius:8px; background:var(--white); min-width:0; }
+.event-list .event-card[data-category="hackathon"] { --card-bg:#edf5ef; --card-ink:#557862; }
+.event-list .event-card[data-category="meetup"] { --card-bg:#f5f1e9; --card-ink:#867344; }
+.event-list .event-card[data-category="other"] { --card-bg:#f2f2f4; --card-ink:#696b75; }
+.event-list .event-row { display:flex; flex-direction:column; gap:0; height:100%; padding:0; border-radius:8px; min-width:0; }
+.event-list .event-row:hover { background:var(--white); }
+.event-list .event-date { width:100%; min-height:78px; position:relative; padding:11px 15px; margin:0; background:var(--card-bg); color:var(--card-ink); border:0; border-radius:7px 7px 0 0; text-align:left; overflow:hidden; }
+.event-list .event-date time { display:flex; flex-wrap:wrap; align-items:baseline; position:relative; z-index:1; max-width:calc(100% - 68px); gap:3px 6px; }
+.event-list .event-date time > span:last-child { flex-basis:100%; }
+.event-list .event-date strong { color:var(--ink); font-size:28px; }
+.event-list .event-art { position:absolute; right:19px; top:12px; width:56px; height:56px; color:var(--card-ink); opacity:.82; }
+.event-art::before, .event-art::after { content:''; position:absolute; box-sizing:border-box; }
+.event-art::before { width:40px; height:29px; top:7px; right:4px; border:2px solid currentColor; border-radius:3px; transform:rotate(-12deg); }
+.event-art::after { width:40px; height:29px; bottom:4px; left:0; border:2px solid currentColor; border-radius:3px; transform:rotate(12deg); }
+.event-card[data-category="hackathon"] .event-art::before, .event-card[data-category="hackathon"] .event-art::after { width:21px; height:21px; top:17px; border:0; border-radius:1px; background:none; transform:rotate(45deg); }
+.event-card[data-category="hackathon"] .event-art::before { left:8px; border-left:2px solid currentColor; border-bottom:2px solid currentColor; }
+.event-card[data-category="hackathon"] .event-art::after { right:8px; left:auto; border-right:2px solid currentColor; border-top:2px solid currentColor; }
+.event-card[data-category="meetup"] .event-art::before, .event-card[data-category="meetup"] .event-art::after { width:30px; height:30px; border-radius:50%; transform:none; }
+.event-card[data-category="other"] .event-art::before, .event-card[data-category="other"] .event-art::after { width:28px; height:28px; border-radius:4px; transform:rotate(45deg); }
+.event-list .event-copy { width:100%; padding:15px 16px 5px; flex:1; }
+.event-list .event-copy h2 { font-size:18px; text-wrap:wrap; }
+.event-list .event-organizer { font-size:12px; line-height:1.55; color:var(--muted); overflow-wrap:anywhere; }
+.event-list .event-kicker { align-items:center; gap:4px 8px; }
+.event-list .event-kicker .deadline-badge { display:inline-block; font-size:11px; font-weight:700; color:#75451a; background:#fff2df; border-radius:3px; padding:2px 5px; }
+.event-list .row-arrow { align-self:flex-end; padding:0 16px 10px; margin:0; display:inline-block; }
+.event-list .event-start { display:inline-block; white-space:normal; margin-left:4px; }
+@media (min-width:1050px) {
+  .event-list { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:680px) {
+  .event-list { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .event-list .event-date { min-height:69px; padding:8px 13px; }
+  .event-list .event-art { top:8px; }
+  .event-list .event-copy { padding:12px 13px 4px; }
+  .event-list .event-copy h2 { font-size:17px; }
+  .catalog-refine { padding:8px; }
+  .catalog-refine .filters a, .list-order nav a { padding-inline:8px; }
+}
