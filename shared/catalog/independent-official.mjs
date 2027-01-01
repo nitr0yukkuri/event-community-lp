@@ -11,6 +11,7 @@ import {
 } from './domain.mjs';
 import { insertEvent, insertRevision } from './persistence.mjs';
 import { requireCapability } from './review.mjs';
+import { requireIndependentPublicFacts } from './independent-privacy.mjs';
 
 const primary = (db) =>
   typeof db.withSession === 'function' ? db.withSession('first-primary') : db;
@@ -43,8 +44,6 @@ function validPolicy(p, e, checked, at) {
     return false;
   }
 }
-const discordReference =
-  /(?:^|[^a-z0-9])(?:[a-z0-9-]+\.)*(?:discord\.com|discord\.gg|discordapp\.com|discordapp\.net|discord\.media|discordcdn\.com)(?:[^a-z0-9]|$)/i;
 function validated(input) {
   if (
     !object(input.event) ||
@@ -54,11 +53,11 @@ function validated(input) {
     !validActorId(input.policyId)
   )
     throw new InputError('Independent source and explicit review required');
+  requireIndependentPublicFacts(input.event);
   const e = requirePublishable(validateEvent(input.event));
+  requireIndependentPublicFacts(e);
   if (Object.keys(input.event).some((k) => !Object.hasOwn(e, k)))
     throw new InputError('Unsupported event fields');
-  if (discordReference.test(JSON.stringify(e)))
-    throw new InputError('Discord references are not independent official facts');
   if (identityKey(e) !== e.url + '\n' + e.start_at)
     throw new InputError('Use the canonical event URL without tracking parameters');
   // Initial scope: one independently sourced canonical event page only.

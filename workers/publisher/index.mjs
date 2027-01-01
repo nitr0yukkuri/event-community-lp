@@ -1,3 +1,7 @@
+import {
+  canAutomaticallyFetchEvent,
+  guardAutomaticEventRequest,
+} from '../../shared/catalog/independent-source-boundary.mjs';
 import { catalog } from '../../shared/catalog/repository.mjs';
 import { InputError, officialUrl } from '../../shared/catalog/domain.mjs';
 import { runMaintenance } from './maintenance.mjs';
@@ -222,9 +226,15 @@ export async function execute(command, i, db, env = {}, request = fetch, capabil
       if (env.SOURCE_FETCH_ENABLED !== 'true')
         throw new InputError('公式情報の自動取得は未有効化です。');
       const v = await c.preview(opts.id);
+      if (!(await canAutomaticallyFetchEvent(db, opts.id, true)))
+        throw new InputError('独立公式情報は手動確認のみ許可されています。');
       let fetched;
       try {
-        fetched = await fetchOfficial(v.event.url, env.SOURCE_RULES, request);
+        fetched = await fetchOfficial(
+          v.event.url,
+          env.SOURCE_RULES,
+          guardAutomaticEventRequest(db, opts.id, request, true),
+        );
       } catch {
         throw new InputError(
           '許可済み公式サイトから情報を取得できませんでした。手動で確認してください。',

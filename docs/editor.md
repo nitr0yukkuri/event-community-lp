@@ -61,6 +61,11 @@ Discord投稿・ロール・API由来候補を使わず、運営者自身が独�
 1. 「利用条件確認済みsource一覧」または {"action":"independentPolicies"} を取得する。policy ID、公式origin、利用条件URL、確認・失効日時、撤回状態を確認。
 2. 運営者が独立発見した完全なイベント情報、利用条件確認済みpolicy ID、独立取得・公式事実・利用条件・非個人情報の4つの明示確認を入力し addIndependentOfficial を準備。既存開催回は同じ公式URL・日時、slug/current versionを確認して replaceIndependentOfficial で完全な新しい版を登録。通常のadd/edit/promoteや候補結果の貼り付けでは独立証明を付けない。登録は承認待ち、全項目の既存公式確認・承認が別途必要。本初期実装は全項目が同じ正規公式ページから確認できる場合に限定する。複数出典・別URL支援制度はこの経路では未対応。
 3. occurrenceStatus の current approved version/publishedAt/sequence と valid_independent_proof_id を確認し、grantIndependentOfficial（撤回済みは regrantIndependentOfficial）を明示実行する。既存grantOccurrenceとの自動切替、旧版・通常patchへの許可継承、共有URLからの独立証明はない。独立版へ変更した開催回は以降も完全な独立再取得と新しい証拠が必要。
-4. 開催回撤回は両経路共通の revokeOccurrence。sourceの掲載条件が変わった場合は revokeIndependentPolicy（policyId と operationId）が該当policyの外部公開を一括停止し、期限切れも自動的に非表示。政策の再有効化は旧IDを改変せず、新しい審査済みpolicy ID・完全版・新grantで行う。旧公開履歴からも失効した独立版を除外する。既送信・外部キャッシュは取り消せない。
+4. 開催回撤回は両経路共通の revokeOccurrence。sourceの掲載条件が変わった場合は revokeIndependentPolicy（policyId と operationId）が該当policyの外部公開を一括停止し、期限切れも自動的に非表示。source policyの再有効化は旧IDを改変せず、新しい審査済みpolicy ID・完全版・新grantで行う。旧公開履歴からも失効した独立版を除外する。既送信・外部キャッシュは取り消せない。
 
 操作の原子的な証拠台帳、publish版と時刻・sequenceの競合検証、許諾状態の公開投影を検証する。本番適用・保持方針・source利用条件の実確認は別途必要である。
+
+手動限定のsource policyによるイベントは、独立証拠の作成時点から承認前・公開撤回後・通常編集後を含めて自動再取得の対象外。イベント/支援制度の定期監視およびDiscord管理コマンド refresh は独立取得履歴を確認してネット通信を拒否する。独立経路へ切り替える前の正当に許可済みリクエストが既に開始されていた場合、その通信自体は取り消せないが、後続取得・旧観測の保存と新しい版への引継ぎは拒否する。手動レビューで情報鮮度を維持する。別の既存共有イベントの取得許可は変更しない。
+
+明白なメールアドレス、電話番号、Discordメンション/識別子、Discord参照、認証情報や個人識別URLなどは独立登録及びgrant前に拒否する。これは不完全な機械的補助で、全ての個人情報・権利問題や取得元を自動判定できない。運営者は氏名・個人住所なども含まないこと、個人データでない会場情報と公式事実だけであることを毎回目視確認する。
+source policy追加の運用審査には、提供元、正確なoriginと許可範囲、Web/API/RSS/ICS/MCP/Discord等の再提供目的、許可されたフィールド・非個人情報範囲、公式利用条件URLと掲載許諾根拠、確認担当者、承認日・失効日、手動のみか自動取得も別途許可されるかを文書化する。この実装は手動限定のため、自動取得可能な別の契約・source adapter追加は別途レビューが必要。origin全体の許可が確認できない場合、曖昧な許可を登録しない。許可済みsourceの初期値は0件。

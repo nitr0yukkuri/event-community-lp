@@ -692,3 +692,363 @@ test('independent proof cannot use mixed factual citations or expired policy; ca
     f.sqlite.close();
   }
 });
+
+test('independent publication rejects recognizable contacts, credentials and Discord identifiers in every submitted public string', async () => {
+  const f = fixture();
+  try {
+    const base = 'https://organizer.example.net/event?year=2090';
+    const event = {
+      url: base,
+      name: 'Go & Kotlin',
+      start: '2090-01-01T10:00+09:00',
+      category: 'conference',
+      format: 'online',
+      listing_permission: 'yes',
+      technical_relevance: 'yes',
+      source_checked_at: '2025-01-01T00:00:00Z',
+      support: 'yes',
+      scholarship_programs: [{ id: 'travel', name: 'Travel', url: base }],
+    };
+    const command = {
+      action: 'addIndependentOfficial',
+      policyId: 'test-policy',
+      event,
+      attest: {
+        independentlyDiscovered: true,
+        officialFactsOnly: true,
+        termsReviewed: true,
+        noPersonalData: true,
+      },
+      operationId: 'private-string-test',
+    };
+    f.sqlite
+      .prepare('INSERT INTO independent_source_policies VALUES(?,?,?,?,?,?)')
+      .run(
+        'test-policy',
+        'https://organizer.example.net',
+        'https://organizer.example.net/terms',
+        '2024-01-01T00:00:00.000Z',
+        '2099-01-01T00:00:00.000Z',
+        'manual-official-page',
+      );
+    for (const fields of [
+      { description: 'Contact demo@example.net <@123456789012345678>' },
+      { name: 'Talk <#123456789012345678>' },
+      { location: 'Another <@&123456789012345678>' },
+      { organizer: 'contact＠example．net' },
+      { venue_name: 'Help desk 090-1234-5678' },
+      { support_details: 'id 123456789012345678' },
+      {
+        url: 'https://organizer.example.net/events?email=demo%40example.net',
+        scholarship_programs: [],
+        support: 'no',
+      },
+      {
+        url: 'https://organizer.example.net/events/123456789012345678',
+        scholarship_programs: [],
+        support: 'no',
+      },
+      {
+        url: 'https://organizer.example.net/events?token=synthetic-secret',
+        scholarship_programs: [],
+        support: 'no',
+      },
+      { description: 'https://organizer.example.net/events?message_id=12345' },
+      { description: 'Encoded demo%40example.net' },
+      {
+        scholarship_programs: [
+          { id: 'travel', name: 'Travel', url: base, eligibility: 'Ask demo@example.net' },
+        ],
+      },
+    ]) {
+      const result = await f.request({ ...command, event: { ...event, ...fields } });
+      assert.equal(result.status, 400, JSON.stringify(fields));
+      assert.equal((await f.c.stats()).total, 0);
+    }
+    const accepted = await f.request(command);
+    assert.equal(
+      accepted.status,
+      200,
+      'Legitimate event query/year and ordinary facts must remain usable',
+    );
+    const { slug } = (await accepted.json()).result;
+    assert.equal(await catalog(f.db, { communityOnly: true }).get(slug), null);
+
+    // Synthetic pre-fix record bypasses the service to demonstrate that a
+    // previously prepared private payload is rejected again at grant time.
+    const old = await f.c.add(
+      {
+        ...event,
+        url: 'https://organizer.example.net/old',
+        name: 'Old private fixture',
+        description: 'demo@example.net <@123456789012345678>',
+        support: 'no',
+        scholarship_programs: [],
+      },
+      f.ctx(),
+    );
+    const r = f.sqlite
+      .prepare(
+        'SELECT e.id,r.operation_id FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=1 WHERE e.slug=?',
+      )
+      .get(old.slug);
+    f.sqlite
+      .prepare('INSERT INTO independent_official_attestations VALUES(?,?,?,?,?,?,?,1)')
+      .run(
+        'old-private-proof',
+        r.id,
+        1,
+        'test-policy',
+        'https://organizer.example.net/old',
+        r.operation_id,
+        '2025-01-01T00:00:00.000Z',
+      );
+    await f.approve(old.slug);
+    const st = await occurrenceStatus(f.db, old.slug, f.ctx());
+    const denial = await f.request({
+      action: 'grantIndependentOfficial',
+      slug: old.slug,
+      version: 1,
+      priorSequence: 0,
+      publishedAt: st.published_at,
+      proofId: 'old-private-proof',
+      operationId: 'old-private-grant',
+    });
+    assert.equal(denial.status, 400);
+    const pub = catalog(f.db, { communityOnly: true });
+    assert.equal(await pub.get(old.slug), null);
+    assert.deepEqual(await pub.changes(old.slug, 1), []);
+  } finally {
+    f.sqlite.close();
+  }
+});
+
+test('independent manual-only history blocks all auto source transports before grant, after revoke, and after ordinary edit', async () => {
+  const f = fixture();
+  try {
+    const { checkSources, checkScholarshipSources } =
+      await import('../workers/publisher/maintenance.mjs');
+    const { execute } = await import('../workers/publisher/index.mjs');
+    const url = 'https://organizer.example.net/manual-event';
+    const event = {
+      url,
+      name: 'Independent manual fixture',
+      start: '2090-01-01T10:00+09:00',
+      category: 'conference',
+      format: 'online',
+      listing_permission: 'yes',
+      technical_relevance: 'yes',
+      source_checked_at: '2025-01-01T00:00:00Z',
+      support: 'yes',
+      scholarship_programs: [{ id: 'travel', name: 'Travel', url }],
+    };
+    f.sqlite
+      .prepare('INSERT INTO independent_source_policies VALUES(?,?,?,?,?,?)')
+      .run(
+        'manual-policy',
+        'https://organizer.example.net',
+        'https://organizer.example.net/terms',
+        '2024-01-01T00:00:00.000Z',
+        '2099-01-01T00:00:00.000Z',
+        'manual-official-page',
+      );
+    const added = await f.request({
+      action: 'addIndependentOfficial',
+      policyId: 'manual-policy',
+      event,
+      attest: {
+        independentlyDiscovered: true,
+        officialFactsOnly: true,
+        termsReviewed: true,
+        noPersonalData: true,
+      },
+      operationId: 'manual-only',
+    });
+    assert.equal(added.status, 200);
+    const { slug, proofId } = (await added.json()).result;
+    const env = {
+      SOURCE_FETCH_ENABLED: 'true',
+      SOURCE_CRON_ENABLED: 'true',
+      SCHOLARSHIP_CHECK_ENABLED: 'true',
+      EVENTS_DB: f.db,
+      SOURCE_RULES: JSON.stringify([{ origin: 'https://organizer.example.net', pathPrefix: '/' }]),
+    };
+    const calls = [];
+    const mock = async (input) => {
+      calls.push(String(input));
+      return new Response(
+        JSON.stringify({
+          '@type': 'Event',
+          name: 'Ordinary shared fixture',
+          startDate: '2090-02-01T10:00+09:00',
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+    const interaction = { id: 'fixture-refresh', member: { user: { id: 'fixture-operator' } } };
+    const assertNoFetch = async () => {
+      const before = calls.length;
+      assert.deepEqual(await checkSources(env, mock), []);
+      assert.deepEqual(await checkScholarshipSources(env, mock), []);
+      await assert.rejects(
+        execute({ name: 'refresh', opts: { id: slug } }, interaction, f.db, env, mock),
+        /手動確認のみ/,
+      );
+      assert.equal(calls.length, before);
+    };
+    await assertNoFetch();
+    await f.approve(slug);
+    await assertNoFetch();
+    const s = await occurrenceStatus(f.db, slug, f.ctx());
+    assert.equal(
+      (
+        await f.request({
+          action: 'grantIndependentOfficial',
+          slug,
+          version: 1,
+          publishedAt: s.published_at,
+          priorSequence: 0,
+          proofId,
+          operationId: 'manual-grant',
+        })
+      ).status,
+      200,
+    );
+    await assertNoFetch();
+    assert.equal(
+      (await f.request({ action: 'revokeOccurrence', slug, operationId: 'manual-revoke' })).status,
+      200,
+    );
+    await assertNoFetch();
+    await f.c.edit(
+      slug,
+      1,
+      { name: 'Ordinary patch after independent', source_checked_at: '2025-01-01T00:00:00Z' },
+      f.ctx(),
+    );
+    await f.approve(slug);
+    await assertNoFetch();
+    assert.equal(
+      (
+        await f.request({
+          action: 'revokeIndependentPolicy',
+          policyId: 'manual-policy',
+          operationId: 'manual-policy-stop',
+        })
+      ).status,
+      200,
+    );
+    await assertNoFetch();
+    assert.equal(calls.length, 0);
+    // Separate ordinary event remains eligible under existing SOURCE_RULES.
+    const sharedUrl = 'https://organizer.example.net/ordinary';
+    const shared = await f.c.add(
+      {
+        ...event,
+        url: sharedUrl,
+        name: 'Ordinary shared fixture',
+        start: '2090-02-01T10:00+09:00',
+        scholarship_programs: [{ id: 'travel', name: 'Travel', url: sharedUrl }],
+      },
+      f.ctx(),
+    );
+    await f.approve(shared.slug);
+    assert.deepEqual(await checkSources(env, mock), ['match']);
+    assert.deepEqual(await checkScholarshipSources(env, mock), ['baseline']);
+    await execute({ name: 'refresh', opts: { id: shared.slug } }, interaction, f.db, env, mock);
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every((x) => x === sharedUrl));
+  } finally {
+    f.sqlite.close();
+  }
+});
+
+test('independent conversion during an old authorized fetch prevents automatic retry and observation carryover', async () => {
+  const f = fixture();
+  try {
+    const { checkSources, checkScholarshipSources } =
+      await import('../workers/publisher/maintenance.mjs');
+    const env = {
+      SOURCE_FETCH_ENABLED: 'true',
+      SOURCE_CRON_ENABLED: 'true',
+      SCHOLARSHIP_CHECK_ENABLED: 'true',
+      EVENTS_DB: f.db,
+      SOURCE_RULES: JSON.stringify([{ origin: 'https://organizer.example.net', pathPrefix: '/' }]),
+    };
+    f.sqlite
+      .prepare('INSERT INTO independent_source_policies VALUES(?,?,?,?,?,?)')
+      .run(
+        'manual-policy',
+        'https://organizer.example.net',
+        'https://organizer.example.net/terms',
+        '2024-01-01T00:00:00.000Z',
+        '2099-01-01T00:00:00.000Z',
+        'manual-official-page',
+      );
+    for (const [i, check] of [checkSources, checkScholarshipSources].entries()) {
+      const url = 'https://organizer.example.net/race-' + i;
+      const event = {
+        url,
+        name: 'Synthetic race event',
+        start: '2090-01-01T10:00+09:00',
+        category: 'conference',
+        format: 'online',
+        listing_permission: 'yes',
+        technical_relevance: 'yes',
+        source_checked_at: '2025-01-01T00:00:00Z',
+        support: 'yes',
+        scholarship_programs: [{ id: 'travel', name: 'Travel', url }],
+      };
+      const old = await f.c.add(event, f.ctx());
+      await f.approve(old.slug);
+      let started,
+        finish,
+        calls = 0;
+      const startedPromise = new Promise((resolve) => {
+        started = resolve;
+      });
+      const response = new Promise((resolve) => {
+        finish = resolve;
+      });
+      const pending = check(env, async () => {
+        calls++;
+        started();
+        return response;
+      });
+      await startedPromise;
+      const conversion = await f.request({
+        action: 'replaceIndependentOfficial',
+        slug: old.slug,
+        version: 1,
+        policyId: 'manual-policy',
+        event,
+        attest: {
+          independentlyDiscovered: true,
+          officialFactsOnly: true,
+          termsReviewed: true,
+          noPersonalData: true,
+        },
+        operationId: 'conversion-' + i,
+      });
+      assert.equal(conversion.status, 200);
+      await f.approve(old.slug);
+      finish(new Response('synthetic old result', { headers: { 'Content-Type': 'text/html' } }));
+      assert.deepEqual(await pending, ['superseded']);
+      assert.equal(calls, 1);
+      const id = f.sqlite.prepare('SELECT id FROM events WHERE slug=?').get(old.slug).id;
+      assert.equal(
+        f.sqlite.prepare('SELECT count(*) AS count FROM source_checks WHERE event_id=?').get(id)
+          .count,
+        0,
+      );
+      assert.equal(
+        f.sqlite
+          .prepare('SELECT count(*) AS count FROM scholarship_source_checks WHERE event_id=?')
+          .get(id).count,
+        0,
+      );
+    }
+  } finally {
+    f.sqlite.close();
+  }
+});

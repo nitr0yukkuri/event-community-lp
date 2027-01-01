@@ -1,5 +1,6 @@
 import { InputError, validActorId, validSlug, validVersion } from './domain.mjs';
 import { requireCapability } from './review.mjs';
+import { requireIndependentPublicFacts } from './independent-privacy.mjs';
 
 const primary = (db) =>
   typeof db.withSession === 'function' ? db.withSession('first-primary') : db;
@@ -59,6 +60,18 @@ export async function occurrenceAction(
   };
   const old = await existing();
   if (old) return replay(old);
+  // Exact immutable candidate revision is rechecked before independent grant.
+  // The DB guard still enforces version, publication epoch, proof and CAS.
+  if (independentProofId !== null) {
+    const revision = await q(
+      d,
+      'SELECT r.payload FROM event_revisions r JOIN events e ON e.id=r.event_id WHERE e.slug=? AND r.version=?',
+      slug,
+      version,
+    ).first();
+    if (!revision) throw new InputError('Independent revision not found');
+    requireIndependentPublicFacts(JSON.parse(revision.payload));
+  }
   try {
     const now = new Date().toISOString();
     const row =

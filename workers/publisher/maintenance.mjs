@@ -1,4 +1,9 @@
 import { fetchOfficial, allowedSource, extractCandidates } from '../../shared/sources/official.mjs';
+import {
+  canAutomaticallyFetchEvent,
+  guardAutomaticEventRequest,
+  noIndependentHistorySql,
+} from '../../shared/catalog/independent-source-boundary.mjs';
 import { validateEvent } from '../../shared/catalog/domain.mjs';
 const primary = (db) =>
   typeof db.withSession === 'function' ? db.withSession('first-primary') : db;
@@ -39,6 +44,7 @@ export function classifyCandidates(event, candidates) {
 // Capture the exact support baseline before network I/O. Writes are revision-bound
 // and reject concurrent observations rather than replacing a newer baseline.
 async function observeEvent(db, row, env, request, at) {
+  if (!(await canAutomaticallyFetchEvent(db, row.id))) return 'superseded';
   const e = validateEvent(JSON.parse(row.payload));
   let result,
     supportResult = 'not_applicable',
@@ -46,7 +52,12 @@ async function observeEvent(db, row, env, request, at) {
   try {
     allowedSource(e.url, env.SOURCE_RULES);
     try {
-      const f = await fetchOfficial(e.url, env.SOURCE_RULES, request);
+      if (!(await canAutomaticallyFetchEvent(db, row.id))) return 'superseded';
+      const f = await fetchOfficial(
+        e.url,
+        env.SOURCE_RULES,
+        guardAutomaticEventRequest(db, row.id, request),
+      );
       result = classifyCandidates(e, extractCandidates(f.text, f.url, f.contentType));
     } catch {
       result = 'unavailable';
@@ -72,7 +83,12 @@ async function observeEvent(db, row, env, request, at) {
     try {
       allowedSource(e.support_url, env.SOURCE_RULES);
       try {
-        const f = await fetchOfficial(e.support_url, env.SOURCE_RULES, request);
+        if (!(await canAutomaticallyFetchEvent(db, row.id))) return 'superseded';
+        const f = await fetchOfficial(
+          e.support_url,
+          env.SOURCE_RULES,
+          guardAutomaticEventRequest(db, row.id, request),
+        );
         supportHash = Array.from(
           new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(f.text))),
           (x) => x.toString(16).padStart(2, '0'),
@@ -91,7 +107,7 @@ async function observeEvent(db, row, env, request, at) {
   }
   const saved = await prepare(
     db,
-    `INSERT INTO source_checks(event_id,revision,checked_at,result,support_result,support_hash,pending_event_change,pending_support_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.id=? AND e.published_version=? AND c.checked_at IS ? AND c.support_hash IS ? ON CONFLICT(event_id,revision) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,support_result=excluded.support_result,support_hash=coalesce(excluded.support_hash,source_checks.support_hash),pending_event_change=max(source_checks.pending_event_change,excluded.pending_event_change),pending_support_change=max(source_checks.pending_support_change,excluded.pending_support_change) WHERE source_checks.checked_at<excluded.checked_at`,
+    `INSERT INTO source_checks(event_id,revision,checked_at,result,support_result,support_hash,pending_event_change,pending_support_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.id=? AND ${noIndependentHistorySql} AND e.published_version=? AND c.checked_at IS ? AND c.support_hash IS ? ON CONFLICT(event_id,revision) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,support_result=excluded.support_result,support_hash=coalesce(excluded.support_hash,source_checks.support_hash),pending_event_change=max(source_checks.pending_event_change,excluded.pending_event_change),pending_support_change=max(source_checks.pending_support_change,excluded.pending_support_change) WHERE source_checks.checked_at<excluded.checked_at`,
     at,
     result,
     supportResult,
@@ -121,7 +137,7 @@ export async function checkSources(env, request = fetch, now = Date.now()) {
     (
       await prepare(
         db,
-        `WITH due AS (SELECT e.id,e.published_version,r.payload,c.checked_at,c.support_hash,r.start_at,coalesce(c.checked_at,'') AS last_checked,CASE WHEN (r.deadline_at BETWEEN ? AND ?) OR (json_extract(r.payload,'$.support_deadline_at') BETWEEN ? AND ?) OR EXISTS(SELECT 1 FROM json_each(r.payload,'$.scholarship_programs') j WHERE json_extract(j.value,'$.deadline_at') BETWEEN ? AND ?) THEN 0 ELSE 1 END AS priority FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.published_version IS NOT NULL AND EXISTS(SELECT 1 FROM public_events p WHERE p.slug=e.slug) AND coalesce(json_extract(r.payload,'$.end_at'),r.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?)), ranked AS (SELECT *,row_number() OVER(ORDER BY last_checked,start_at,id) AS oldest FROM due) SELECT * FROM ranked ORDER BY CASE WHEN oldest=1 THEN 0 ELSE 1 END,priority,last_checked,start_at,id LIMIT 5`,
+        `WITH due AS (SELECT e.id,e.published_version,r.payload,c.checked_at,c.support_hash,r.start_at,coalesce(c.checked_at,'') AS last_checked,CASE WHEN (r.deadline_at BETWEEN ? AND ?) OR (json_extract(r.payload,'$.support_deadline_at') BETWEEN ? AND ?) OR EXISTS(SELECT 1 FROM json_each(r.payload,'$.scholarship_programs') j WHERE json_extract(j.value,'$.deadline_at') BETWEEN ? AND ?) THEN 0 ELSE 1 END AS priority FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=e.published_version LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=e.published_version WHERE e.published_version IS NOT NULL AND ${noIndependentHistorySql} AND EXISTS(SELECT 1 FROM public_events p WHERE p.slug=e.slug) AND coalesce(json_extract(r.payload,'$.end_at'),r.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?)), ranked AS (SELECT *,row_number() OVER(ORDER BY last_checked,start_at,id) AS oldest FROM due) SELECT * FROM ranked ORDER BY CASE WHEN oldest=1 THEN 0 ELSE 1 END,priority,last_checked,start_at,id LIMIT 5`,
         at,
         soon,
         at,
@@ -140,7 +156,7 @@ export async function checkSources(env, request = fetch, now = Date.now()) {
     if (result === 'superseded') {
       const latest = await prepare(
         db,
-        `SELECT e.id,e.published_version,p.payload,c.checked_at,c.support_hash FROM events e JOIN public_events p ON p.slug=e.slug LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=p.published_version WHERE e.id=? AND p.published_version<>? AND coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?)`,
+        `SELECT e.id,e.published_version,p.payload,c.checked_at,c.support_hash FROM events e JOIN public_events p ON p.slug=e.slug LEFT JOIN source_checks c ON c.event_id=e.id AND c.revision=p.published_version WHERE e.id=? AND ${noIndependentHistorySql} AND p.published_version<>? AND coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>=? AND (c.checked_at IS NULL OR c.checked_at<=?)`,
         row.id,
         row.published_version,
         at,
@@ -232,7 +248,7 @@ export async function checkScholarshipSources(env, request = fetch, now = Date.n
     (
       await prepare(
         db,
-        `WITH due AS (SELECT e.id,p.published_version,json_extract(j.value,'$.id') AS program_id,json_extract(j.value,'$.url') AS source_url,c.content_hash,coalesce(c.checked_at,'') AS last_checked,CASE WHEN json_extract(j.value,'$.deadline_at') BETWEEN ? AND ? THEN 0 ELSE 1 END AS priority FROM public_events p JOIN events e ON e.slug=p.slug JOIN json_each(p.payload,'$.scholarship_programs') j LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>? AND json_extract(p.payload,'$.event_status') NOT IN ('cancelled','completed','postponed') AND (c.checked_at IS NULL OR c.checked_at<=?)), ranked AS (SELECT *,row_number() OVER(ORDER BY last_checked,id,program_id) AS oldest FROM due) SELECT * FROM ranked ORDER BY CASE WHEN oldest=1 THEN 0 ELSE 1 END,priority,last_checked,id,program_id LIMIT 3`,
+        `WITH due AS (SELECT e.id,p.published_version,json_extract(j.value,'$.id') AS program_id,json_extract(j.value,'$.url') AS source_url,c.content_hash,coalesce(c.checked_at,'') AS last_checked,CASE WHEN json_extract(j.value,'$.deadline_at') BETWEEN ? AND ? THEN 0 ELSE 1 END AS priority FROM public_events p JOIN events e ON e.slug=p.slug JOIN json_each(p.payload,'$.scholarship_programs') j LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE ${noIndependentHistorySql} AND coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>? AND json_extract(p.payload,'$.event_status') NOT IN ('cancelled','completed','postponed') AND (c.checked_at IS NULL OR c.checked_at<=?)), ranked AS (SELECT *,row_number() OVER(ORDER BY last_checked,id,program_id) AS oldest FROM due) SELECT * FROM ranked ORDER BY CASE WHEN oldest=1 THEN 0 ELSE 1 END,priority,last_checked,id,program_id LIMIT 3`,
         at,
         soon,
         at,
@@ -242,15 +258,21 @@ export async function checkScholarshipSources(env, request = fetch, now = Date.n
   const results = [],
     fetched = new Map();
   const observe = async (row, cache) => {
+    if (!(await canAutomaticallyFetchEvent(db, row.id))) return 'superseded';
     let hash = null,
       result;
     try {
       allowedSource(row.source_url, env.SOURCE_RULES);
       try {
+        if (!(await canAutomaticallyFetchEvent(db, row.id))) return 'superseded';
         if (!cache.has(row.source_url))
           cache.set(
             row.source_url,
-            fetchOfficial(row.source_url, env.SOURCE_RULES, request).then(async (f) =>
+            fetchOfficial(
+              row.source_url,
+              env.SOURCE_RULES,
+              guardAutomaticEventRequest(db, row.id, request),
+            ).then(async (f) =>
               Array.from(
                 new Uint8Array(
                   await crypto.subtle.digest('SHA-256', new TextEncoder().encode(f.text)),
@@ -276,7 +298,7 @@ export async function checkScholarshipSources(env, request = fetch, now = Date.n
     // Equal timestamps never overwrite a completed observation; stale results are discarded.
     const saved = await prepare(
       db,
-      `INSERT INTO scholarship_source_checks(event_id,revision,program_id,checked_at,source_url,result,content_hash,pending_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug JOIN json_each(p.payload,'$.scholarship_programs') j ON json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.url')=? LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE e.id=? AND (e.published_version=? OR c.checked_at IS NOT NULL) AND c.checked_at IS nullif(?,'') AND c.content_hash IS ? ON CONFLICT(event_id,revision,program_id) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,content_hash=coalesce(excluded.content_hash,scholarship_source_checks.content_hash),pending_change=max(scholarship_source_checks.pending_change,excluded.pending_change) WHERE scholarship_source_checks.checked_at<excluded.checked_at`,
+      `INSERT INTO scholarship_source_checks(event_id,revision,program_id,checked_at,source_url,result,content_hash,pending_change) SELECT e.id,e.published_version,?,?,?,?,?,? FROM events e JOIN public_events p ON p.slug=e.slug JOIN json_each(p.payload,'$.scholarship_programs') j ON json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.url')=? LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE e.id=? AND ${noIndependentHistorySql} AND (e.published_version=? OR c.checked_at IS NOT NULL) AND c.checked_at IS nullif(?,'') AND c.content_hash IS ? ON CONFLICT(event_id,revision,program_id) DO UPDATE SET checked_at=excluded.checked_at,result=excluded.result,content_hash=coalesce(excluded.content_hash,scholarship_source_checks.content_hash),pending_change=max(scholarship_source_checks.pending_change,excluded.pending_change) WHERE scholarship_source_checks.checked_at<excluded.checked_at`,
       row.program_id,
       at,
       row.source_url,
@@ -299,7 +321,7 @@ export async function checkScholarshipSources(env, request = fetch, now = Date.n
       // and source, still due. Do not reuse a response from before approval.
       const latest = await prepare(
         db,
-        `SELECT e.id,p.published_version,json_extract(j.value,'$.id') AS program_id,json_extract(j.value,'$.url') AS source_url,c.content_hash,coalesce(c.checked_at,'') AS last_checked FROM public_events p JOIN events e ON e.slug=p.slug JOIN json_each(p.payload,'$.scholarship_programs') j ON json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.url')=? LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE e.id=? AND p.published_version<>? AND coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>? AND json_extract(p.payload,'$.event_status') NOT IN ('cancelled','completed','postponed') AND (c.checked_at IS NULL OR c.checked_at<=?)`,
+        `SELECT e.id,p.published_version,json_extract(j.value,'$.id') AS program_id,json_extract(j.value,'$.url') AS source_url,c.content_hash,coalesce(c.checked_at,'') AS last_checked FROM public_events p JOIN events e ON e.slug=p.slug JOIN json_each(p.payload,'$.scholarship_programs') j ON json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.url')=? LEFT JOIN scholarship_source_checks c ON c.event_id=e.id AND c.revision=p.published_version AND c.program_id=json_extract(j.value,'$.id') WHERE e.id=? AND ${noIndependentHistorySql} AND p.published_version<>? AND coalesce(json_extract(p.payload,'$.end_at'),p.start_at)>? AND json_extract(p.payload,'$.event_status') NOT IN ('cancelled','completed','postponed') AND (c.checked_at IS NULL OR c.checked_at<=?)`,
         row.program_id,
         row.source_url,
         row.id,

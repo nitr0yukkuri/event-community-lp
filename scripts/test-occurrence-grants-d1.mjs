@@ -10,6 +10,7 @@ import { handleEditor } from '../workers/editor/index.mjs';
 import { handleSite } from '../workers/site/index.mjs';
 import { handleMcp } from '../shared/mcp/server.mjs';
 import { catalogAction } from '../workers/publisher/member-catalog.mjs';
+import { checkSources, checkScholarshipSources } from '../workers/publisher/maintenance.mjs';
 const persist = await mkdtemp(join(tmpdir(), 'occurrence-d1-'));
 const configPath = resolve('workers/discovery/wrangler.example.toml');
 let proxy;
@@ -230,6 +231,18 @@ try {
       'manual-official-page',
     )
     .run();
+  assert.equal(
+    (
+      await editor({
+        ...independent,
+        event: {
+          ...independent.event,
+          description: 'Synthetic demo@example.net <@123456789012345678>',
+        },
+      })
+    ).status,
+    400,
+  );
   const created = await editor(independent);
   assert.equal(created.status, 200, JSON.stringify(created.data));
   const { slug, proofId } = created.data.result;
@@ -281,6 +294,21 @@ try {
   ]);
   assert.deepEqual(competing.map((x) => x.status).sort(), [200, 400]);
   await assertIndependent(true);
+  const maintenanceEnv = {
+    ...env,
+    SOURCE_FETCH_ENABLED: 'true',
+    SOURCE_CRON_ENABLED: 'true',
+    SCHOLARSHIP_CHECK_ENABLED: 'true',
+    SOURCE_RULES: JSON.stringify([{ origin: 'https://organizer.example.net', pathPrefix: '/' }]),
+  };
+  let calls = 0;
+  const mockUpstream = async () => {
+    calls++;
+    throw Error('No external network permitted');
+  };
+  await checkSources(maintenanceEnv, mockUpstream);
+  await checkScholarshipSources(maintenanceEnv, mockUpstream);
+  assert.equal(calls, 0, 'manual-only independent event cannot trigger HTTP');
   assert.equal(
     (
       await editor({
@@ -301,6 +329,9 @@ try {
     200,
   );
   await assertIndependent(false);
+  await checkSources(maintenanceEnv, mockUpstream);
+  await checkScholarshipSources(maintenanceEnv, mockUpstream);
+  assert.equal(calls, 0, 'revoked independent event cannot trigger HTTP');
   console.log(
     'Independent official publication and policy revocation across real D1/Site/SDK MCP/Discord: pass',
   );

@@ -81,15 +81,18 @@ test('complex pages are reported for manual review in discovery and publisher', 
     format: 'online',
   };
   const db = {
-    prepare: () => ({
+    prepare: (sql) => ({
       bind: () => ({
-        first: async () => ({
-          slug,
-          state: 'REVIEW',
-          head_version: 1,
-          published_version: null,
-          payload: JSON.stringify(event),
-        }),
+        first: async () =>
+          sql.includes('SELECT 1 AS eligible')
+            ? { eligible: 1 }
+            : {
+                slug,
+                state: 'REVIEW',
+                head_version: 1,
+                published_version: null,
+                payload: JSON.stringify(event),
+              },
       }),
     }),
   };
@@ -143,15 +146,18 @@ test('XHTML is not silently interpreted with HTML parsing rules', async () => {
     format: 'online',
   };
   const db = {
-    prepare: () => ({
+    prepare: (sql) => ({
       bind: () => ({
-        first: async () => ({
-          slug,
-          state: 'REVIEW',
-          head_version: 1,
-          published_version: null,
-          payload: JSON.stringify(event),
-        }),
+        first: async () =>
+          sql.includes('SELECT 1 AS eligible')
+            ? { eligible: 1 }
+            : {
+                slug,
+                state: 'REVIEW',
+                head_version: 1,
+                published_version: null,
+                payload: JSON.stringify(event),
+              },
       }),
     }),
   };
