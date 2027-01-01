@@ -10,6 +10,13 @@
 - 合成SQLite: 0001〜0018 → 観測済み直JOIN → 正規の0019 → 0020 → 0021 と、新規DBの正規順は全アプリスキーマで一致した。integrity/foreign key検査正常。既存共有URLは保ったまま旧URL単位の許可を開催回grantへ移さない。
 - Free planの当時の余力を確認したが、利用量は共有され変動するため料金・可用性は保証しない。MCP pilotの事前ゲート、WAF/停止手段の実証はまだ完了していない。
 
+## 2027-01-01 更新結果（Web側のみ）
+
+- 運営者の明示承認のもと、Site の正本 D1 UUID を変えず、正規0019・0020・0021のみ適用。適用直前にワーカーbinding・未適用ファイル・Time Travel復元ポイント・スキーマ・件数を確認した。
+- 適用後の全73アプリスキーマ定義は正規の新規DBと一致、ledgerは正規21ファイルと既知の追加履歴1ファイルだけ、未適用なし。`PRAGMA foreign_key_check` に不整合なし。公開grant・独立出典policyを自動作成していない。
+- 旧Publisher DBは更新・削除・コピーしていない。WebカタログとMCPの公開offを維持し、トップ200・カタログAPI404・staging MCP404を確認した。現在稼働するGatewayの送信先である旧Publisherのbindingやコードは変更していない。
+- 以下は当初の収束手順として保持する。次のwriter統合は [Publisher cutover](publisher-cutover.md) の別手順・明示承認と検証が必要。
+
 ## 正本の方針
 
 [architecture](architecture.md) の設計は同じカタログD1をSite/MCP reader、認証済みPublisher/Editor/Discovery writerが利用する構成。root DBを将来の正本とすることを推奨する。ただし古いPublisherのDBを今すぐ切り替えない。旧DBの既存レコードは保存し、別途運営者が権限・公開根拠・正しい開催回を確認し、必要なら公式情報を再取得・独立審査して登録する。利用者の投稿や旧承認を無条件に複製・公開しない。古いDBとWorkerの停止、binding変更、データ移動は別のレビューと明示承認を必要とする。
