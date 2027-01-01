@@ -94,7 +94,7 @@ for (const width of [375, 1280]) {
       );
       // Use a dedicated synthetic-only filename for the narrow CI artifact upload.
       const screenshot = testInfo.outputPath(`synthetic-catalog-${width}.png`);
-      await page.screenshot({ path: screenshot, fullPage: width >= 680 });
+      await page.screenshot({ path: screenshot });
       await testInfo.attach(`catalog-${width}`, { path: screenshot, contentType: 'image/png' });
       const boxes = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
       expect(boxes.every(Boolean)).toBe(true);
