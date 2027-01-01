@@ -38,7 +38,7 @@ export async function reviewedSchema() {
     views: {
       public_events: view(await readFile('migrations/0007_freshness.sql', 'utf8'), 'public_events'),
       community_events: view(
-        await readFile('migrations/0016_community_shared_url_lookup.sql', 'utf8'),
+        await readFile('migrations/0020_community_occurrence_grants.sql', 'utf8'),
         'community_events',
       ),
     },

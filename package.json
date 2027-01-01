@@ -22,7 +22,7 @@
     "check:discovery": "wrangler deploy --dry-run --config workers/discovery/wrangler.example.toml --outdir .wrangler/discovery",
     "check:discovery:staging": "wrangler deploy --dry-run --config workers/discovery/wrangler.staging.toml --outdir .wrangler/discovery-staging",
     "check:publisher": "wrangler deploy --dry-run --config workers/publisher/wrangler.example.toml --outdir .wrangler/publisher",
-    "test:d1": "node scripts/test-discovery-d1.mjs",
+    "test:d1": "node scripts/test-discovery-d1.mjs && node scripts/test-occurrence-grants-d1.mjs",
     "test:completion-budget:d1": "node scripts/test-completion-budget-d1.mjs",
     "classify:report": "node scripts/classification-report.mjs",
     "geo:probe": "node scripts/geo-probe.mjs",

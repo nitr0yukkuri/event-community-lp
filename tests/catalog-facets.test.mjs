@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { InputError } from '../shared/catalog/domain.mjs';
 import { catalog } from '../shared/catalog/repository.mjs';
+import { occurrenceAction, occurrenceStatus } from '../shared/catalog/occurrence-grants.mjs';
 import { listApi, listPage, naturalSearchPage } from '../shared/site/catalog-web.mjs';
 import { catalogAction } from '../workers/publisher/member-catalog.mjs';
 import { validateSearch } from '../shared/search/contract.mjs';
@@ -129,7 +130,24 @@ test('canonical roles, Web/manual and Discord combined filters query only approv
         sqlite
           .prepare('INSERT INTO community_shared_urls(canonical_url, first_shared_at) VALUES (?,?)')
           .run(url, new Date().toISOString());
-      if (publicVersion) await approve(c, v.slug, 1, context());
+      if (publicVersion) {
+        await approve(c, v.slug, 1, context());
+        if (shared) {
+          const ctx = context(),
+            state = await occurrenceStatus(db, v.slug, ctx);
+          await occurrenceAction(
+            db,
+            {
+              action: 'grant',
+              slug: v.slug,
+              version: state.published_version,
+              publishedAt: state.published_at,
+              priorSequence: state.sequence,
+            },
+            ctx,
+          );
+        }
+      }
       return v;
     };
     await create('osaka-azure', {}, true, true);

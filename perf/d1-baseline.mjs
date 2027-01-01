@@ -1,3 +1,4 @@
+import { grantFixture } from '../tests/fixtures/occurrence-grant.mjs';
 // Disposable local workerd only. Never connect to remote D1.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -126,6 +127,7 @@ try {
         .prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)')
         .bind(event.url, checkedAt)
         .run();
+      await grantFixture(db, added.slug, ctx());
     }
     const logs = [];
     const env = {

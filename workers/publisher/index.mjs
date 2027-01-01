@@ -144,7 +144,7 @@ function previewResponse(v, e) {
       v.state +
       ' / 公開版: ' +
       (v.publishedVersion ?? 'なし') +
-      '\\n公式情報を確認し、承認するとこの版の内容がインターネットに公開されます。',
+      '\\n公式情報を確認してください。外部公開には別途、管理画面で開催回・版ごとの明示共有許可が必要です。',
     embeds: chunks.map((description) => ({ description })),
   };
 }
@@ -160,7 +160,7 @@ export async function execute(command, i, db, env = {}, request = fetch, capabil
           ? await c.add(opts, ctx)
           : await c.edit(opts.id, opts.version, opts, ctx);
       return (
-        '確認待ちとして登録しました。公式情報を確認し、/event preview → /event approve で公開してください。\nID: ' +
+        '確認待ちとして登録しました。公式情報を確認し、/event preview → /event approve で承認してください。外部公開には管理画面で開催回の共有許可も必要です。\nID: ' +
         result.slug +
         '\n版: ' +
         result.version +
@@ -183,7 +183,7 @@ export async function execute(command, i, db, env = {}, request = fetch, capabil
       const result = await c.action(command.name, opts.id, opts.version, ctx);
       return (
         {
-          approve: '承認済み版を公開しました。',
+          approve: '公式情報の版を承認しました。外部公開には開催回の共有許可が必要です。',
           reject: '確認待ちの版を却下しました。以前の公開版は維持されます。',
           unpublish: '公開を停止しました。検索サービスの既存キャッシュは別途対応が必要です。',
         }[command.name] +

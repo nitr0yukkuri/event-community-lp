@@ -1,3 +1,4 @@
+import { grantFixture } from '../tests/fixtures/occurrence-grant.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -113,6 +114,7 @@ export async function createLocalFixture(rows = 100) {
         .prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)')
         .bind(event.url, checkedAt)
         .run();
+      await grantFixture(db, added.slug, context());
     }
     assert.match(sampleSlug, /^event-[a-f0-9-]{36}$/i);
 

@@ -4,9 +4,9 @@ The dedicated editor Worker is a CLI/service interface, not a public admin web p
 ## Workflow
 1. Set EDITOR_ORIGIN and EDITOR_TOKEN in local environment; run npm run editor -- command.local.json. Use a unique random operationId for each mutation, reuse it only for an exact retry. No auto-confirm or auto-approval. 
 2. Add with {"action":"add","operationId":"unique-id","event":{...}} (see domain.mjs for fields); or enqueue an allowlisted public official URL with {"action":"enqueue","url":"..."} when discovery is explicitly enabled. Use candidates, then promote with exact id/version/itemIndex and manually reviewed event. Promotion remains REVIEW.
-3. Use {"action":"preview","slug":"..."} to retrieve exact event and requiredEvidence. Edit with slug, current version, patch and operationId. The previous approved version remains public. 
+3. Use {"action":"preview","slug":"..."} to retrieve exact event and requiredEvidence. Edit with slug, current version, patch and operationId. The previous approved version remains in the internal approved catalog; external display also requires its explicit active occurrence grant.
 4. Inspect official sources for every requiredEvidence key. Confirm with {"action":"confirm","slug":"...","version":1,"operationId":"unique-id","event":{...exact preview event...},"sources":{"name":{"url":"...","checked_at":"2026-12-10T10:00:00+09:00"}}}. Supply ALL required keys, including each scholarship program's own source URL. This example intentionally omits fields; it cannot be approved. Review is actor- and revision-bound and expires in 15 minutes.
-5. Approve separately with action, slug, version, operationId after checking preview again. Reject or emergency unpublish via respective command. No automatic publication. Same actor must confirm and approve.
+5. Approve separately with action, slug, version, operationId after checking preview again. Reject or emergency unpublish via respective command. No automatic external publication. Same actor must confirm and approve; external display requires the separate occurrence grant below.
 6. Poll {"action":"observations","limit":20,"offset":0} for pending program observations and unavailable sources. Check official information; if facts changed, edit and approve corrected revision, then explicitly acknowledge observation on current revision only after verifying it still matches. For unchanged content use {"action":"resolve","slug":"...","version":2,"operationId":"unique-id","observation":{"program_id":"...","content_hash":"...","source_url":"...","observed_at":"...","verified_at":"...offset timestamp..."}}. Exact observation version/hash/time CAS; concurrent updates require recheck. Unavailable sources cannot be acknowledged as unchanged. No raw page content saved. This acknowledgment attests human review; it does not update event facts or their verification timestamp. No push notifications: operators poll the private review queues.
 7. Review queue supports current published program observations; legacy event-level monitor observations remain in source_checks. Monitor reserves oldest-due capacity, maximum 12 program rows/day at current cron; no guaranteed 24h freshness for larger backlogs. Existing source limits and terms must be reviewed before enabling. Public warning is conservative, not automatically verified status. Same program ID + URL observations carried across consecutive approvals, not across removal/withdrawal/source change. In-flight program observations may follow an approval only when the same source/program and exact carried baseline still match. Other superseded observations are counted separately; new revisions without observations are due on the next scheduled check. Event monitoring also re-fetches a newly approved, due revision once when an in-flight write loses its compare-and-set; repeated publication races remain bounded and are retried on later scheduled checks. Equal-time writes are rejected. Event-level warnings appear on public details and API/MCP projections. 
 8. Test staging D1/Worker, credentials, role ownership, backup and emergency stop before production. No production deploy, records, credentials, operational SLO verification performed by this change.
@@ -35,6 +35,17 @@ Discovery編集が明示的に有効な場合、ローカル管理画面の「�
 
 「手動で確認」で、イベント名・日時・種類・形式・状況・実際に確認した日時を入力し、確認できた場合だけ技術タグや参加対象を選ぶ。「登録案を準備」→内容確認→実行で作成されるのは承認待ちの下書きであり、自動取得の成功、掲載許諾、技術イベント対象、公開を意味しない。同じ候補の版を同時に処理したり、URL・日時が既存のイベントと重複した場合はエラーになる。正確な再送には同じ操作IDを使う。
 
-下書きのプレビューでは開催情報、参加費、懇親会、学生支援、国・地域、技術タグなどの共通項目を編集できる。編集するときは、変更後に実際に公式情報を再確認した日時を入力する。外部掲載の許諾・技術イベント対象・一般公開対象は、それぞれの根拠が確認できた場合だけ明示する。個別の学生支援制度など複雑な項目には引き続きJSON入力が必要。その後、項目ごとの出典と確認日時を入力し、確認操作と承認操作を別々に行う。共有済みURLの条件も引き続き必要である。
+下書きのプレビューでは開催情報、参加費、懇親会、学生支援、国・地域、技術タグなどの共通項目を編集できる。編集するときは、変更後に実際に公式情報を再確認した日時を入力する。外部掲載の許諾・技術イベント対象・一般公開対象は、それぞれの根拠が確認できた場合だけ明示する。個別の学生支援制度など複雑な項目には引き続きJSON入力が必要。その後、項目ごとの出典と確認日時を入力し、確認操作と承認操作を別々に行う。外部公開には共有済みURLに加え、開催回・承認版・公開時刻の明示許可が必要である。
 
 失敗候補は従来どおり保持期限を過ぎると削除される。手動復旧は一候補につき一件の下書きを作る。複数イベントを含むページは残りを別途登録・審査する。送信前のDiscord掲載許諾、取得元の条件、本番設定と実機確認はこの機能を追加しただけでは完了しない。詳細な設計上の制約は [ADR](adr/2026-12-14-manual-failed-candidates.md) を参照。
+
+### 開催回ごとの外部公開許可と撤回
+
+公式情報の版を承認する操作と、共有カタログに外部公開する操作は別である。同じURLの共有台帳は候補取得の根拠で、開催回の掲載許諾ではない。既存URLからの自動移行・自動公開は行わない。新しい公開版（延期、編集）には改めて明示許可が必要。
+
+1. `{"action":"occurrenceStatus","slug":"event-..."}` で現在の承認済み公開候補版、公開時刻、操作sequenceと共有状態を確認。
+2. 公式情報と共有対象の開催回が一致すること、掲載の根拠と許諾を人が確認。 `{"action":"grantOccurrence","slug":"event-...","version":1,"publishedAt":"<statusのpublished_at>","priorSequence":0,"operationId":"unique-action-id"}` を明示実行。旧status/競合は失敗する。未承認の改訂がある場合はgrantを停止し、承認済み最新版と公式URL・開催日時を再確認する。
+3. 共有開催回の撤回は `{"action":"revokeOccurrence","slug":"event-...","operationId":"unique-revoke-id"}`。次回のWeb/API/feeds/MCP/Discord検索結果から除外する。既に利用者に送った内容、外部キャッシュは取り消せない。再送で復活しない。撤回後の再公開は改めて許諾を確認し、最新statusで別の `regrantOccurrence` を実行する。通常grantでは復活不可。
+4. 公式情報の独立掲載許諾自体の取消は従来の `unpublish` で別に停止する。投稿単位の削除やURL単位候補取消はまだ実装しない。投稿者・本文・メッセージIDを新規保存せず、管理操作の最小限の監査のみを保持する。
+
+管理画面にも同じ操作を準備するボタンがあるが、必ずJSONを確認して別の実行操作を行う。通常投稿の取得・外部掲載許諾が未確認ならこの機能の実環境公開はしない。

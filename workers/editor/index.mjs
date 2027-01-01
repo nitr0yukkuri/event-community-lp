@@ -1,4 +1,5 @@
 import { catalog } from '../../shared/catalog/repository.mjs';
+import { occurrenceAction, occurrenceStatus } from '../../shared/catalog/occurrence-grants.mjs';
 import { identityMatches } from '../../shared/catalog/identity-review.mjs';
 import { discovery } from '../../shared/discovery/candidates.mjs';
 import { InputError, validActorId } from '../../shared/catalog/domain.mjs';
@@ -49,6 +50,10 @@ const commands = {
   eventObservations: ['limit', 'offset'],
   preview: ['slug'],
   identityMatches: ['url', 'start'],
+  occurrenceStatus: ['slug'],
+  grantOccurrence: ['slug', 'version', 'priorSequence', 'publishedAt', 'operationId'],
+  regrantOccurrence: ['slug', 'version', 'priorSequence', 'publishedAt', 'operationId'],
+  revokeOccurrence: ['slug', 'operationId'],
   add: ['event', 'operationId'],
   edit: ['slug', 'version', 'event', 'operationId'],
   confirm: ['slug', 'version', 'event', 'sources', 'operationId'],
@@ -70,6 +75,9 @@ const mutations = new Set([
   'approve',
   'reject',
   'unpublish',
+  'grantOccurrence',
+  'regrantOccurrence',
+  'revokeOccurrence',
   'resolve',
   'promote',
   'promoteManual',
@@ -148,6 +156,24 @@ export async function handleEditor(req, env) {
         break;
       case 'identityMatches':
         value = await identityMatches(env.EVENTS_DB, { url: a.url, start: a.start }, ctx);
+        break;
+      case 'occurrenceStatus':
+        value = await occurrenceStatus(env.EVENTS_DB, a.slug, ctx);
+        break;
+      case 'grantOccurrence':
+      case 'regrantOccurrence':
+      case 'revokeOccurrence':
+        value = await occurrenceAction(
+          env.EVENTS_DB,
+          {
+            action: a.action.replace('Occurrence', ''),
+            slug: a.slug,
+            version: a.version,
+            priorSequence: a.priorSequence,
+            publishedAt: a.publishedAt,
+          },
+          ctx,
+        );
         break;
       case 'add':
         value = await c.add(a.event, ctx);

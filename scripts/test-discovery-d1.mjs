@@ -1,3 +1,4 @@
+import { grantFixture } from '../tests/fixtures/occurrence-grant.mjs';
 // Real local D1 binding via Wrangler/workerd, no production access or Discord.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -284,7 +285,7 @@ try {
     fetch,
     ['catalog:approve'],
   );
-  assert.match(publisherReply, /承認済み版を公開しました/);
+  assert.match(publisherReply, /公式情報の版を承認しました/);
   assert.ok(await c.get(publisherDraft.slug));
   await c.action('unpublish', publisherDraft.slug, publisherDraft.version, context());
   assert.equal(await c.get(publisherDraft.slug), null);
@@ -362,6 +363,7 @@ try {
     ),
   );
   await c.action('approve', promoted.slug, 1, reviewCtx);
+  await grantFixture(db, promoted.slug, context());
   assert.equal((await detailPage(req(path), env, promoted.slug)).status, 200);
   assert.equal(
     (await (await listApi(req('/api/events?tag=go'), env)).json()).events[0].slug,
@@ -426,6 +428,7 @@ try {
   );
   await c.confirmReview(stay.slug, 1, staySnapshot, stayCtx, staySources);
   await c.action('approve', stay.slug, 1, stayCtx);
+  await grantFixture(db, stay.slug, context());
   const stayResult = await executeTool(
     'search_scholarships',
     { lodgingSupport: true, travelSupport: true, support: 'deadline_future' },
@@ -457,6 +460,7 @@ try {
     );
     await c.confirmReview(created.slug, 1, snapshot, reviewContext, evidence);
     await c.action('approve', created.slug, 1, reviewContext);
+    await grantFixture(db, created.slug, context());
     return created;
   };
   // Exercise the supplied OSC Osaka Connpass URL in disposable local D1 only.
@@ -514,6 +518,7 @@ try {
     ospnEvidence,
   );
   await c.action('approve', ospnCreated.slug, ospnCreated.version, ospnReview);
+  await grantFixture(db, ospnCreated.slug, context());
   const ospnHit = await ospnSearch();
   assert.equal(ospnHit.structuredContent.events.length, 1);
   assert.equal(ospnHit.structuredContent.events[0].official_url, ospnUrl);

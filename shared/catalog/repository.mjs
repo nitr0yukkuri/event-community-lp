@@ -451,7 +451,7 @@ export function catalog(db, { communityOnly = false } = {}) {
         (
           await stmt(
             primary(db),
-            `SELECT r.version,r.payload,max(a.occurred_at) AS published_at FROM ${scope} p JOIN events e ON e.slug=p.slug JOIN event_revisions r ON r.event_id=e.id JOIN publication_evidence pe ON pe.event_id=r.event_id AND pe.version=r.version JOIN event_actions a ON a.event_id=r.event_id AND a.version=r.version AND a.action='approve' WHERE p.slug=? AND p.published_version=? AND r.version<=p.published_version AND r.version>coalesce((SELECT max(version) FROM event_actions WHERE event_id=e.id AND action='unpublish'),0) GROUP BY r.version,r.payload ORDER BY r.version DESC LIMIT 11`,
+            `SELECT r.version,r.payload,max(a.occurred_at) AS published_at FROM ${scope} p JOIN events e ON e.slug=p.slug JOIN event_revisions r ON r.event_id=e.id JOIN publication_evidence pe ON pe.event_id=r.event_id AND pe.version=r.version JOIN event_actions a ON a.event_id=r.event_id AND a.version=r.version AND a.action='approve' WHERE p.slug=? AND p.published_version=? AND r.version<=p.published_version ${communityOnly ? "AND EXISTS(SELECT 1 FROM community_occurrence_actions g WHERE g.event_id=e.id AND g.version=r.version AND g.action IN ('grant','regrant') AND g.published_at=a.occurred_at AND g.sequence>coalesce((SELECT max(sequence) FROM community_occurrence_actions x WHERE x.event_id=e.id AND x.action='revoke'),0))" : ''} AND r.version>coalesce((SELECT max(version) FROM event_actions WHERE event_id=e.id AND action='unpublish'),0) GROUP BY r.version,r.payload ORDER BY r.version DESC LIMIT 11`,
             slug,
             revision,
           ).all()
