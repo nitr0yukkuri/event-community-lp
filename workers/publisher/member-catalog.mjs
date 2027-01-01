@@ -1,5 +1,11 @@
 import { FACET_LABELS } from '../../shared/catalog/facets.mjs';
-import { categoryLabels, validSlug, assertGeography } from '../../shared/catalog/domain.mjs';
+import { EDITORIAL_NOTE } from '../../shared/catalog/editorial-attribution.mjs';
+import {
+  categoryLabels,
+  validSlug,
+  assertGeography,
+  officialUrl,
+} from '../../shared/catalog/domain.mjs';
 import { TAGS } from '../../shared/catalog/taxonomy.mjs';
 import { searchProperties } from '../../shared/search/contract.mjs';
 import {
@@ -348,6 +354,15 @@ function field(e, origin) {
         ? '確認日から時間が経過・再確認推奨'
         : '';
   const freshness = [checked, warning].filter(Boolean).join(' / ');
+  // Bound the extra link so five Discord fields stay within the embed size limit.
+  // Long/missing/invalid URLs still have an explicit source via the detail link.
+  let source = '出典：詳細ページの公式リンク';
+  try {
+    if (typeof e.url === 'string' && e.url.length <= 250 && officialUrl(e.url) === e.url)
+      source = '出典：[公式ページ](<' + e.url + '>)';
+  } catch {
+    // The trusted Site projection may be older or malformed; do not render an unsafe link.
+  }
   return {
     name:
       date +
@@ -365,7 +380,9 @@ function field(e, origin) {
       ' / ' +
       registration +
       (student ? '\n' + student : '') +
-      (freshness ? '\n' + freshness : ''),
+      (freshness ? '\n' + freshness : '') +
+      '\n' +
+      source,
   };
 }
 export function catalogAction(i, env) {
@@ -414,12 +431,14 @@ export function catalogAction(i, env) {
             title: '共有イベント一覧',
             description:
               filters.join(' ／ ') +
+              '\n' +
+              EDITORIAL_NOTE +
               '\n期限前・募集ありは現在の受付を保証しません。' +
               (fields.length
                 ? ''
                 : '\nこのページに該当するイベントはありません。絞り込みや期間を変えてみてください。'),
             fields,
-            footer: { text: 'ページ ' + s.page + ' · サーバーで共有された公開済みの情報のみ' },
+            footer: { text: 'ページ ' + s.page + ' · 公開許可済みの情報のみ' },
           },
         ],
         components: controls(s, web, choices, result.hasNext),

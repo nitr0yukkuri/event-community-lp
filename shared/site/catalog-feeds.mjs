@@ -1,3 +1,4 @@
+import { EDITORIAL_NOTE } from '../catalog/editorial-attribution.mjs';
 import { catalog } from '../catalog/repository.mjs';
 import { siteConfigForRequest } from './runtime-config.mjs';
 const esc = (s) =>
@@ -65,7 +66,8 @@ export function calendar(events, origin) {
           [
             warning(e),
             e.description,
-            '公式情報: ' + e.url,
+            '出典: ' + e.url,
+            EDITORIAL_NOTE,
             '公式確認日: ' + (e.source_checked_at ?? '未確認'),
           ]
             .filter(Boolean)
@@ -101,7 +103,14 @@ export function rss(events, origin) {
         esc(link) +
         '</guid><description>' +
         esc(
-          [warning(e), e.description, '開催: ' + e.start, '公式: ' + e.url]
+          [
+            warning(e),
+            e.description,
+            '開催: ' + e.start,
+            '出典: ' + e.url,
+            '公式確認日: ' + (e.source_checked_at ?? '未確認'),
+            EDITORIAL_NOTE,
+          ]
             .filter(Boolean)
             .join(' / '),
         ) +

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { getPlatformProxy } from 'wrangler';
 import { catalog } from '../shared/catalog/repository.mjs';
+import { EDITORIAL_NOTE } from '../shared/catalog/editorial-attribution.mjs';
 import { evidenceKeys } from '../shared/catalog/review.mjs';
 import { handleEditor } from '../workers/editor/index.mjs';
 import { handleSite } from '../workers/site/index.mjs';
@@ -354,8 +355,27 @@ try {
     }
     assert.equal((await get('/api/events/' + slug)).status, visible ? 200 : 404);
     assert.equal((await get('/events/' + slug + '/')).status, visible ? 200 : 404);
-    assert.equal((await search()).includes('UniqueIndependentFixture'), visible, 'MCP');
-    assert.equal((await discord()).includes('UniqueIndependentFixture'), visible, 'Discord');
+    const mcpText = await search();
+    const discordText = await discord();
+    assert.equal(mcpText.includes('UniqueIndependentFixture'), visible, 'MCP');
+    assert.equal(discordText.includes('UniqueIndependentFixture'), visible, 'Discord');
+    if (visible) {
+      const api = await (await get('/api/events/' + slug)).json();
+      assert.equal(api.editorial_note, EDITORIAL_NOTE);
+      assert.equal(api.url, independentUrl);
+      const html = await (await get('/events/' + slug + '/')).text();
+      assert.ok(html.includes(EDITORIAL_NOTE));
+      assert.ok(html.includes('出典：<a href="' + independentUrl));
+      for (const path of ['/events.xml', '/events.ics']) {
+        const text = (await (await get(path)).text()).replace(/\r\n /g, '');
+        assert.ok(text.includes(EDITORIAL_NOTE), path);
+        assert.ok(text.includes('出典: ' + independentUrl), path);
+      }
+      assert.ok(mcpText.includes(EDITORIAL_NOTE));
+      assert.ok(mcpText.includes(independentUrl));
+      assert.ok(discordText.includes(EDITORIAL_NOTE));
+      assert.ok(discordText.includes(independentUrl));
+    }
   };
   await assertIndependent(false);
   const state = (await editor({ action: 'occurrenceStatus', slug })).data.result;

@@ -247,3 +247,34 @@ test('the 19 community role presets and combined slash facets keep compact indep
     ),
   );
 });
+
+test('official source labels have bounded safe links, with detail fallback for long or invalid URLs', async () => {
+  const good = 'https://events.example.net/a?lang=ja&item=1';
+  const urls = [
+    good,
+    'https://events.example.net/' + 'a'.repeat(1000),
+    'javascript:alert(1)',
+    'https://events.example.net/a?token=secret',
+    null,
+  ];
+  const input = urls.map((url, i) => ({
+    ...e(i + 1),
+    url,
+    name: '*'.repeat(150),
+    editorial_note: 'override',
+  }));
+  const out = await catalogAction(slash(), env)(list(input));
+  const embed = out.embeds[0];
+  assert.match(embed.description, /公式情報をイベント共有鯖が整理/);
+  assert.doesNotMatch(JSON.stringify(out), /override|javascript:|token=secret/);
+  assert.ok(embed.fields[0].value.includes('出典：[公式ページ](<' + good + '>)'));
+  for (const f of embed.fields.slice(1)) assert.match(f.value, /出典：詳細ページの公式リンク/);
+  assert.ok(embed.fields.every((f) => f.value.length <= 1024));
+  assert.ok(
+    embed.title.length +
+      embed.description.length +
+      embed.footer.text.length +
+      embed.fields.reduce((n, f) => n + f.value.length + f.name.length, 0) <=
+      6000,
+  );
+});

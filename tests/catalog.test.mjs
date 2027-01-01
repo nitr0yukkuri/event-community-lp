@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { EDITORIAL_NOTE } from '../shared/catalog/editorial-attribution.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import {
   validateEvent,
@@ -285,6 +286,10 @@ test('public HTML, API and sitemap never expose drafts or internal IDs; stop is 
       body = await listed.json();
     assert.equal(body.events.length, 1);
     assert.ok(!('actor_id' in body.events[0]));
+    assert.equal(body.events[0].editorial_note, EDITORIAL_NOTE);
+    assert.equal(body.events[0].url, fixture().url);
+    assert.ok(html.includes(EDITORIAL_NOTE));
+    assert.ok(html.includes('出典：<a href="' + fixture().url));
     assert.equal((await detailApi(req(path), env, event.slug)).status, 200);
     const sitemap = await (
       await sitemapResponse(req('/sitemap.xml'), env, () => Response.error())
@@ -479,6 +484,10 @@ test('feeds escape text, use stable UIDs, and disappear on unpublish', async () 
     assert.ok(ical.includes('SUMMARY:テスト\\,日本語\\;イベント'));
     assert.ok(xml.includes('&lt;a&gt;'));
     assert.ok(xml.includes('A &amp; B'));
+    assert.ok(xml.includes(EDITORIAL_NOTE));
+    assert.ok(xml.includes('出典: ' + e.url));
+    assert.ok(ical.replace(/\r\n /g, '').includes(EDITORIAL_NOTE));
+    assert.ok(ical.replace(/\r\n /g, '').includes('出典: ' + e.url));
     assert.ok(
       fold('日本語'.repeat(50))
         .split('\r\n')
@@ -3180,6 +3189,8 @@ test('signed member catalog reads only the live public Site projection, independ
     const [field] = slash.result.embeds[0].fields;
     assert.equal(slash.result.embeds[0].fields.length, 1);
     assert.match(field.value, /\[visible\]/);
+    assert.ok(field.value.includes('出典：[公式ページ](<https://events.example.net/visible>)'));
+    assert.ok(slash.result.embeds[0].description.includes(EDITORIAL_NOTE));
     assert.match(field.name, /学生支援あり/);
     assert.equal(slash.reads.length, 1);
     const comps = slash.result.components.flatMap((r) => r.components);
@@ -4374,6 +4385,9 @@ test('official navigation attribution changes only the public HTML CTA after a g
       /href="https:\/\/events\.example\.net\/conference\?id=123&amp;lang=ja&amp;utm_source=techsaba" data-analytics-event="official-event"/,
     );
     assert.match(tagged, /href="https:\/\/events\.example\.net\/support" rel=/);
+    assert.ok(
+      tagged.includes('出典：<a href="https://events.example.net/conference?id=123&amp;lang=ja"'),
+    );
     assert.equal(
       (await (await detailApi(req('/api/events/' + v.slug), env, v.slug)).json()).url,
       url,
@@ -4526,6 +4540,7 @@ test('MCP project reverse search ranks exact approved tags, keeps hard filters a
     assert.equal(output.events[0].stale, true);
     assert.equal(output.events[0].project_fit.application_status, 'needs_official_confirmation');
     assert.equal(output.events[0].official_url, 'https://events.example.net/project/two-tags');
+    assert.equal(output.events[0].editorial_note, EDITORIAL_NOTE);
     assert.deepEqual(output.events[0].matching_scholarship_ids, ['travel-vocational']);
     assert.deepEqual(output.events[1].project_fit.unmatched_project_tags, ['typescript']);
     assert.equal(output.events[1].registration_state, 'unknown');

@@ -1,3 +1,4 @@
+import { EDITORIAL_NOTE } from '../catalog/editorial-attribution.mjs';
 import { officialNavigationUrl } from './catalog/official-navigation.mjs';
 import { naturalSearchEntry, naturalSearchExamples } from './catalog/natural-search.mjs';
 import { siteConfigForRequest } from './runtime-config.mjs';
@@ -140,7 +141,9 @@ export async function listPage(request, env, fixed = {}) {
       '<nav class="pagination" aria-label="ページ送り">' +
       (opts.page > 1 ? '<a href="' + pageLink(url, opts.page - 1) + '">前へ</a>' : '') +
       (hasNext ? '<a href="' + pageLink(url, opts.page + 1) + '">次へ</a>' : '') +
-      '</nav></section><p class="catalog-source-note">公式情報の確認時点で掲載。受付・日程は公式ページでご確認ください。</p>' +
+      '</nav></section><p class="catalog-source-note">' +
+      EDITORIAL_NOTE +
+      ' 受付・日程と出典は各詳細ページでご確認ください。</p>' +
       (editorial
         ? '<details class="catalog-about"><summary>イベントの探し方・掲載方針</summary>' +
           editorial +
@@ -282,7 +285,11 @@ export async function detailPage(request, env, slug) {
         : '') +
       '<p class="small">公式確認：' +
       esc(e.source_checked_at?.slice(0, 10) ?? '未確認') +
-      ' · イベント共有鯖は主催者ではありません。</p><p><a class="cta" href="' +
+      ' · 出典：<a href="' +
+      esc(e.url) +
+      '" rel="noopener noreferrer">公式ページ</a>。' +
+      EDITORIAL_NOTE +
+      '</p><p><a class="cta" href="' +
       esc(officialNavigationUrl(e.url, env.OFFICIAL_NAVIGATION_UTM_URLS)) +
       '" data-analytics-event="official-event" rel="noopener noreferrer">公式サイトで詳細を確認</a></p>' +
       (historyHtml
