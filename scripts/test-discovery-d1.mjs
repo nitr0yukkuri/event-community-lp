@@ -650,6 +650,7 @@ try {
     ...event,
     name: 'Later integration event',
     url: url + '/visible-later',
+    tags: ['go', 'typescript'],
     start: '2090-02-10T10:00+09:00',
     end: '2090-02-10T18:00+09:00',
   });
@@ -1051,19 +1052,47 @@ try {
     });
     try {
       await client.connect(transport);
-      assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
+      const discovered = (await client.listTools()).tools;
+      assert.deepEqual(discovered.map((t) => t.name).sort(), [
         'get_event_details',
         'search_events',
         'search_scholarships',
       ]);
-      const hit = await client.callTool({ name: 'search_events', arguments: { tag: 'go' } });
+      const projectSchema = discovered.find((t) => t.name === 'search_events').inputSchema
+        .properties.projectTags;
+      assert.ok(projectSchema.items.enum.includes('go'));
+      assert.ok(projectSchema.items.enum.includes('typescript'));
+      // The client discovers the actual HTTP tool schema, sends only known tags
+      // and bounded hard filters, and uses one of the existing three permits.
+      const projectSearch = () =>
+        client.callTool({
+          name: 'search_events',
+          arguments: {
+            projectTags: ['go', 'typescript'],
+            category: 'conference',
+            limit: 2,
+          },
+        });
+      const hit = await projectSearch();
       assert.equal(hit.isError ?? false, false);
+      assert.equal(hit.structuredContent.hasNext, true);
       assert.deepEqual(
         hit.structuredContent.events.map((e) => e.slug),
-        [visibleSoon.slug, visible.slug, visibleMiddle.slug, visibleLater.slug],
+        [visibleLater.slug, visibleSoon.slug],
       );
       assert.ok(hit.structuredContent.events.every((e) => e.canonical_url === null));
-      assert.equal(hit.structuredContent.events[0].official_url, url + '/visible-sooner');
+      assert.equal(hit.structuredContent.events[0].official_url, url + '/visible-later');
+      assert.deepEqual(
+        hit.structuredContent.events.map((e) => ({
+          matched: e.project_fit.matched_tags,
+          unmatched: e.project_fit.unmatched_project_tags,
+          eligibility: e.project_fit.general_attendance_eligibility,
+        })),
+        [
+          { matched: ['go', 'typescript'], unmatched: [], eligibility: 'unverified' },
+          { matched: ['go'], unmatched: ['typescript'], eligibility: 'unverified' },
+        ],
+      );
       const scholarship = await client.callTool({
         name: 'search_scholarships',
         arguments: { limit: 1 },
@@ -1076,11 +1105,11 @@ try {
       });
       assert.equal(detail.isError ?? false, false);
       assert.equal(detail.structuredContent.event.canonical_url, null);
-      const exhausted = await client.callTool({ name: 'search_events', arguments: { tag: 'go' } });
+      const exhausted = await projectSearch();
       assert.equal(exhausted.isError, true);
       assert.match(exhausted.structuredContent.error, /budget exhausted/);
       console.log(
-        'Authenticated MCP pilot: official SDK, approved/shared D1 projection, null canonical, real DO cap passed.',
+        'Authenticated MCP pilot: official SDK projectTags ranking, null canonical, and real three-tool DO cap passed.',
       );
     } finally {
       await client.close();

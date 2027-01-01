@@ -53,7 +53,7 @@
 | 計測 / SEO測定 | GA4はIDと設定確認フラグの両方がある場合だけ起動。Cloudflare Web Analytics・Search Consoleにも対応。リポジトリ既定の計測IDと、確認したWorker版のGA4・Cloudflare計測IDは空。静的ビルド、Search Consoleプロパティ、実際の収集状況は未確認 |
 | Discord通常投稿からの連携 | 許諾済みチャンネル向け専用受信Worker・Go Bot連携を実装。実環境での設定と検証は未実施 |
 | AI検索 / 特化型モデル | 日本語の検索条件を抽出するMVP。週末・今月・来月の期間検索と宿泊費支援条件に対応。応募期限との混同時は確認を求める。ルールが取り残した短い語句が言い回しかどうかだけを Workers AI で判定する経路も実装（既定無効。条件の抽出はルールのみ）。実データでの精度評価は未実施 |
-| MCP / Agent Skills | 読取専用MCP試験実装（無効）・6つのSkills。公式SDKを固定済み、実クライアント検証・ライセンス確認は残る |
+| MCP / Agent Skills | 読取専用MCP試験実装（無効）・6つのSkills（MCP同梱4つ）。認証付き本番パイロット準備と作品タグ逆引き、公式SDKローカル統合テストは実装済み。実ホスト・本番・ライセンス確認は残る |
 | 英語対応 / 国際SEO・GEO | 低優先度の将来構想 |
 
 **本番公開の前提:** Cloudflare設定、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。カタログ・自然言語検索・インデックス登録・共有受信は無効が既定です。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
@@ -130,11 +130,11 @@ flowchart TD
 
 | Proposed tool | Purpose |
 | --- | --- |
-| `search_events` | 国内技術イベント検索 |
+| `search_events` | 国内技術イベント検索。任意の `projectTags`（1〜3個）で作品の技術タグから参加候補を逆引き。一般参加資格・採択予測ではない |
 | `search_scholarships` | 学生支援・応募条件検索 |
 | `get_event_details` | 公式出典付きイベント詳細 |
 
-Agent Skillsは `find-tech-events`、`find-student-scholarships`、`find-hackathons`、`find-conference-opportunities` の4つを [skills/](skills/README.md) に収録し、公式情報の確認手順とMCP未接続時の代替手段を提供します。実クライアント互換性と配布ライセンスは未確認です。
+Agent Skillsは [skills/](skills/README.md) に6つ収録し、MCP同梱は `find-tech-events`、`find-student-scholarships`、`find-hackathons`、`find-conference-opportunities` の4つです。コンテスト検索・応募資料準備は単体用です。明示共有の開催回grant、または独立した公式情報の審査済みsource policy・proofと開催回grantを満たす公開投影だけをMCPから参照します。利用条件・実ホスト互換性・配布ライセンス・本番稼働は未確認です。
 
 MCPは既存検索ロジックを再利用し、サーバー側LLMなし・Cloudflare無料枠優先とする方針です。無料運用とクライアント互換性は実測・実機確認が必要です。
 
