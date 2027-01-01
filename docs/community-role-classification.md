@@ -40,7 +40,7 @@
 ## 導入ゲート（未実施）
 
 1. #42の許諾・利用条件・停止/撤回方針を確認する。既存URLの許諾だけではロールヒント送信の許諾とみなさない。対象チャンネルに追加のデータ利用を明示し、必要な同意を得る。許諾がなければ無効のまま。
-2. Migration 0019を検証済みのステージングD1に適用し、Discovery、Editor、Ingressを同じschemaに合わせて更新する。公開ビューや既存のevent revisionの内容を書き換えるmigrationではない。
+2. 正規migrationを0021まで検証済みのステージングD1に順番に適用し、Discovery、Editor、Ingressを同じschemaに合わせて更新する。0019自体は短期ヒントを追加するmigrationであり、公開ビューと既存のevent revisionを書き換えない。0020/0021の明示grantと独立公式情報の公開境界も適用する。
 3. Ingressの `ACK_OPERATOR_ONLY_SHARING=true` は、Bot側で `COMMUNITY_SHARE_OPERATOR_IDS` に運営者を明示設定し、許可チャンネルの運営者の意図した共有だけが送信されることを検証した場合に限る。未設定・不正なBot設定の共有は fail closed。Ingressは投稿者IDを受信しないためこの前段照合を信頼し、別途認証・許可guild/channel・公式URLで検証する。Ingressの `SHARE_ROLE_HINTS_ENABLED` と `ACK_COMMUNITY_ROLE_HINTS` はどちらも初期値false。Bot側も別PRの `COMMUNITY_SHARE_ROLE_HINTS_ENABLED`・`ACK_COMMUNITY_ROLE_HINTS` は初期値off。既存のURL共有のみのpayload形式はそのまま使用できるが、共有の有効化には運営者限定ゲートも必要。
 4. 許諾後にテストギルド・チャンネル・実ロールIDへのマッピングを確認する。先に受信側を更新し、その後Botのヒント機能を有効にする。ロールヒント送信の停止はBot側フラグをoff、Ingress側もoffに戻す。公開・審査や検索のfeature flagは独立を維持。
 5. 1件の共有→公式抽出→分類提案（ロールなし、競合、複数URL/複数候補）→人間が登録・出典確認・承認→Discord/Web一致→公開停止をステージングで確認する。新しい本番権限、過去ログ収集、外部AI API、実ソースの取得範囲拡張は今回対象外。
@@ -55,4 +55,4 @@ Connpassは既に許可された共有済みイベントIDのサーバー定期�
 
 [Discord Developer Policy](https://support-dev.discord.com/hc/ja/articles/8563934450327) と [Developer Terms of Service](https://support-dev.discord.com/hc/ja/articles/8562894815383) の目的外利用・開示・保持/削除に関する要件、必要なIntent/審査を確認する。実運用前に運営者の明示共有チャンネル、Web掲載の目的、対象URL・短期ヒントの保持期間と利用先、訂正・削除依頼の窓口を告知し、必要な同意と公式取得元の利用条件を確認する（法的な適合や参加者の許諾を取得済みとはみなさない）。普通の利用者の投稿、DM、非公開領域、過去の履歴を収集しない。
 
-削除の依頼を受けたら運営者が対象公式URL・公開版を照合し、まず既存unpublishでWeb・Discord・Feed・MCPから公開停止する。必要に応じて認可された管理経路で共有URL記録を削除し（短期ヒントはcascade削除）、残る未公開候補を却下・削除する。Discord上の投稿削除だけでは外部記録は自動削除されない。既存URL記録の保持は #42 管理方針に従い、短期ロールヒントは7日上限。エラー対応や削除依頼の際に投稿内容、利用者名、DiscordのIDを新たに保存・公開しない。
+削除の依頼を受けたら運営者が対象公式URL・公開版を照合し、まず対象開催回の明示revokeまたはunpublishでWeb・Discord・Feed・MCPから公開停止する。旧URL台帳だけでは共有公開grantにならない。必要に応じて認可された管理経路で共有URL記録を削除し（短期ヒントはcascade削除）、残る未公開候補を却下・削除する。Discord上の投稿削除だけでは外部記録は自動削除されない。既存URL記録の保持は #42 管理方針に従い、短期ロールヒントは7日上限。エラー対応や削除依頼の際に投稿内容、利用者名、DiscordのIDを新たに保存・公開しない。
