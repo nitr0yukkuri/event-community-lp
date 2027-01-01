@@ -168,7 +168,8 @@ test('occurrence grant prepares exact status without sending a mutation', async 
     published_at = '2027-01-01T00:00:00.000Z';
   const commands: any[] = [];
   let action = 'grant',
-    seq = 6;
+    seq = 6,
+    head_version = 3;
   await page.route('http://editor.test/**', async (route) => {
     if (route.request().method() === 'GET')
       return route.fulfill({ contentType: 'text/html', body: editorPage('nonce', 'csrf') });
@@ -178,7 +179,15 @@ test('occurrence grant prepares exact status without sending a mutation', async 
       contentType: 'application/json',
       body: JSON.stringify({
         ok: true,
-        result: { slug, published_at, published_version: 2, sequence: seq, action, visible: false },
+        result: {
+          slug,
+          published_at,
+          published_version: 2,
+          head_version,
+          sequence: seq,
+          action,
+          visible: false,
+        },
       }),
     });
   });
@@ -187,7 +196,14 @@ test('occurrence grant prepares exact status without sending a mutation', async 
   await page.getByRole('button', { name: '開催回の公開許可を準備', exact: true }).click();
   expect(commands).toHaveLength(0);
   await page.getByRole('button', { name: '開催回の公開状態を確認' }).click();
-  await expect(page.locator('#result')).toContainText(published_at);
+  await expect(page.locator('#result')).toContainText('"head_version": 3');
+  await page.getByRole('button', { name: '開催回の公開許可を準備', exact: true }).click();
+  await expect(page.locator('#status')).toContainText('承認済み版・撤回状態を確認してください');
+  expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({ action: 'stats' });
+  expect(commands).toHaveLength(1);
+  head_version = 2;
+  await page.getByRole('button', { name: '開催回の公開状態を確認' }).click();
+  await expect(page.locator('#result')).toContainText('"head_version": 2');
   await page.getByRole('button', { name: '開催回の公開許可を準備', exact: true }).click();
   expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({
     action: 'grantOccurrence',
@@ -196,7 +212,7 @@ test('occurrence grant prepares exact status without sending a mutation', async 
     publishedAt: published_at,
     priorSequence: 6,
   });
-  expect(commands).toHaveLength(1);
+  expect(commands).toHaveLength(2);
   action = 'revoke';
   seq = 7;
   await page.getByRole('button', { name: '開催回の公開状態を確認' }).click();
@@ -215,6 +231,7 @@ test('occurrence grant prepares exact status without sending a mutation', async 
     slug,
   });
   expect(commands).toEqual([
+    { action: 'occurrenceStatus', slug },
     { action: 'occurrenceStatus', slug },
     { action: 'occurrenceStatus', slug },
   ]);
