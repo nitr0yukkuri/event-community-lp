@@ -51,6 +51,16 @@ jobs:
       - run: npm run check:gateway
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Upload synthetic catalog UI preview (no other test data)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-ui-synthetic-preview
+          path: |
+            test-results/**/synthetic-catalog-375.png
+            test-results/**/synthetic-catalog-1280.png
+          retention-days: 3
+          if-no-files-found: warn
       - name: Verify unapproved events stay hidden
         env:
           PUBLIC_CATALOG_ENABLED: 'false'
