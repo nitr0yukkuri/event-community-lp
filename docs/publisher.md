@@ -1,5 +1,7 @@
 # Event Publisher — implementation / runbook
 
+> **Deployment hold (2027-01-01):** the existing production and staging Publisher names are destinations of the deployed legacy Gateway. The current repository Publisher supports `/interactions` only; it is not a drop-in replacement for the legacy ingestion handler. Do not deploy/rebind either existing worker, run the historical staging workflow, reuse its credentials, or register commands as a cutover shortcut. The default example is a non-routed dry-run candidate; see [Publisher cutover](publisher-cutover.md).
+
 ## ADR 001: boundaries and render strategy
 - Separate Discord application and Worker from Event Link Guard; the guard does not fetch destinations. No shared tokens, permissions or DB.
 - Keep the Astro LP and guides as static assets on Cloudflare Workers Static Assets. Route dynamic catalog pages through `workers/site`; this avoids an Astro server adapter and keeps immediate unpublish behavior through authoritative D1 reads with `no-store`. `functions/` contains thin Pages compatibility adapters only and is not the production route.
@@ -9,7 +11,9 @@
 - Source provenance: official event URL, optional support URL and manual verification/approval timestamp. Individual auto-extracted candidate source URL is returned as a suggestion; per-field automatic provenance and scheduled freshness are follow-up.
 - Index event details only when an original description is available and canonical production config is valid. Event markup is conservative for real physical venues with complete postal address. Empty/unproven category pages and filtered queries remain noindex. Useful guides can be indexed once production is enabled. No guaranteed rich results or AI citations.
 
-## Staging setup
+## Historical staging setup (paused)
+
+The following is historical configuration and validation evidence, not current deployment instructions or authorization to rerun. The workflow and config generator now refuse execution before any credentials, migrations, deployment or command-registration actions. A separate isolated staging target requires a reviewed plan.
 
 The manual `Deploy Publisher staging` workflow targets only the `publisher-staging` GitHub Environment and the isolated Worker `event-community-publisher-staging`. It does not deploy the Site Worker or production resources.
 

@@ -1,8 +1,11 @@
-name = "event-community-publisher"
+# Dry-run only. The deployed legacy Publisher still accepts Gateway ingest.
+# Do not create or deploy this isolated candidate before the reviewed cutover.
+name = "event-community-publisher-candidate"
 main = "index.mjs"
 compatibility_date = "2026-12-09"
-workers_dev = true
+workers_dev = false
 preview_urls = false
+keep_vars = true
 
 [vars]
 DISCORD_APPLICATION_ID = "REPLACE_APPLICATION_ID"
@@ -21,13 +24,10 @@ SOURCE_RULES = "[]"
 # Operator must approve retention before setting a duration (30–365 days).
 AUDIT_RETENTION_DAYS = ""
 
-[triggers]
-crons = ["15 */6 * * *"]
-
 [[d1_databases]]
 binding = "EVENTS_DB"
 database_name = "event-community-catalog"
-database_id = "REPLACE_DATABASE_ID"
+database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "../../migrations"
 
 # Set DISCORD_PUBLIC_KEY as a Wrangler secret. No bot token required at runtime.

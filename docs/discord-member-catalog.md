@@ -23,7 +23,9 @@
 
 公開APIは通常30件を返しますが、Discordは `window=1..6` で同じページ内の5件だけを取得します。DBは次ページ判定用の1件を合わせて最大6件取得し、別クエリやキャッシュは追加しません。境界を越えたときだけ次のWebページ番号になります。Webリンクにはwindowを送らず、通常APIの応答形式も維持します。過去に含めるかどうかを除き、ロールで権限や掲載範囲が増えることはありません。編集機能、取り込みの許可チャンネル、掲載同意や承認フローは変更しません。
 
-## 導入（まずステージングで）
+## 導入計画（現在は保留）
+
+**現在は本番・ステージングとも既存PublisherへのデプロイとDiscordコマンド登録を保留しています。** 既存のGatewayが両方を取り込み先として使用しており、互換性の確認が必要です。[Publisher切り替え計画](publisher-cutover.md)が完了するまでは、下記は隔離ステージングでの将来の検証計画としてのみ参照し、既存ワークフローの迂回、`--apply` による手動登録、既存環境の設定変更は行わないでください。
 
 1. Site 側を先に更新し、公開してよいステージングカタログで `/events/`、通常の `/api/events`、`/api/events?window=1` が使えることを確認します。旧Publisherは通常APIのまま動作します。新Publisherが旧Siteへ接続した場合は、window契約に合わないため取得エラーになり、旧30件APIへの自動再試行は行いません。Publisher先行更新やSite単独rollbackは避け、戻すときはPublisher→Siteの順で行います。Siteの `CATALOG_ENABLED` をこのコマンドが変更したり回避したりすることはありません。
 2. Publisher では既存の Discord application ID・guild ID・署名公開鍵を使用します。`PUBLIC_SITE_URL` はこのSiteのHTTPSオリジン、`MEMBER_CATALOG_ENABLED` は既定 `false` です。編集者用の `PUBLISHER_ENABLED` は `false` のままで利用できます。新しいBotトークン、Gateway Intent、権限変更やDBマイグレーションは不要です。
@@ -39,7 +41,7 @@
    ```
 
    未設定、壊れたJSON、該当ロールなしでも通常の一覧は利用できます。未知の値は無視し、同じ条件はまとめます（1メニュー最大25件）。サーバーのロール変更は次の操作から選択肢に反映されます。選択済みの絞り込みは公開検索条件なので維持されます。
-4. コマンド定義の確認だけなら、認証情報なしで `node scripts/register-publisher.mjs --member-catalog-only` を実行できます。何も登録しません。ステージング確認の際は、publisher-staging環境の `MEMBER_CATALOG_PUBLIC_SITE_URL` と必要なら `MEMBER_CATALOG_ROLE_FILTERS` を設定し、既存の手動ワークフローで `member_catalog_enabled` だけ選びます。単独登録時は同じコマンドに `--apply` を渡すと、明示指定したギルドの `/events` だけをupsertします。既存の通常登録は編集コマンドのみです。
+4. コマンド定義の確認だけなら、認証情報なしで `node scripts/register-publisher.mjs --member-catalog-only` を実行できます。何も登録しません。旧ステージング手動ワークフローは現在停止しています。`--apply` は実際のDiscord登録操作なので使用しません。別途承認された隔離環境での登録計画が確定するまで、定義確認だけに留めます。
 5. 一般ロールで一覧・絞り込み・ページ移動を、編集者ロールなしでは `/event` を実行できないことを確認します。Web側を閉じたときは取得エラーになり、過去のデータを代わりに表示しません。無効化は `MEMBER_CATALOG_ENABLED=false`。登録済みコマンドはDiscordに残っていても読み取りを拒否します。
 
 [Discord のインタラクション仕様](https://docs.discord.com/developers/interactions/receiving-and-responding)に合わせ、署名検証後はAPIを待たずに初回応答し、既存の完了処理を利用します。コンポーネントは本人のみの既存メッセージを更新します。カタログは1操作につき1リクエスト、タイムアウト4秒。外部APIの失敗・429では再試行を連打せず案内を返し、Discordの応答更新には既存の上限付きリトライを使用します。
