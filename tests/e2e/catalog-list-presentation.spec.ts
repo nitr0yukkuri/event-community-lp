@@ -7,9 +7,10 @@ for (const width of [375, 1280]) {
   test(`populated event cards fit ${width}px and retain accessible links without JavaScript`, async ({
     browser,
   }, testInfo) => {
+    const height = width < 680 ? 844 : 900;
     const context = await browser.newContext({
       javaScriptEnabled: false,
-      viewport: { width, height: 900 },
+      viewport: { width, height },
     });
     try {
       const page = await context.newPage();
@@ -80,6 +81,8 @@ for (const width of [375, 1280]) {
       );
       const boxes = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
       expect(boxes.every(Boolean)).toBe(true);
+      // The card list starts in the initial viewport, not below multiple search screens.
+      expect(boxes[0]!.y).toBeLessThan(height - 60);
       if (width < 680) expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y);
       else expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x);
       await expect(cards.first()).toHaveAttribute('href', '/events/' + rows[0].slug + '/');
@@ -89,6 +92,10 @@ for (const width of [375, 1280]) {
       const screenshot = testInfo.outputPath(`synthetic-catalog-${width}.png`);
       await page.screenshot({ path: screenshot, fullPage: true });
       await testInfo.attach(`catalog-${width}`, { path: screenshot, contentType: 'image/png' });
+      const details = page.locator('.list-order-details');
+      await expect(details).not.toHaveAttribute('open', '');
+      await details.locator('summary').click();
+      await expect(details).toHaveAttribute('open', '');
       await page
         .getByRole('navigation', { name: '並び順' })
         .getByRole('link', { name: '新着順' })
