@@ -19,7 +19,7 @@ export const migrationsSql = 'SELECT name FROM d1_migrations ORDER BY name';
 // Ignore only SQLite/internal D1 objects, not arbitrary extra application objects.
 // Explicit schema definitions cover constraints whose SQLite autoindexes have NULL SQL.
 export const appSchemaSql =
-  "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND substr(name,1,7)!='sqlite_' AND name NOT IN ('d1_migrations','_cf_KV') ORDER BY type,name";
+  "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND NOT (type='table' AND name=tbl_name AND name IN ('d1_migrations','_cf_KV','sqlite_sequence','sqlite_stat1','sqlite_stat4')) ORDER BY type,name";
 export const knownLegacyMigration = '0019_community_direct_join.sql';
 export const countsSql =
   'SELECT (SELECT count(*) FROM (SELECT 1 FROM events LIMIT 1001)) AS events, (SELECT count(*) FROM (SELECT 1 FROM community_events LIMIT 1001)) AS visible_events, (SELECT count(*) FROM (SELECT 1 FROM community_shared_urls LIMIT 10001)) AS shared_urls';

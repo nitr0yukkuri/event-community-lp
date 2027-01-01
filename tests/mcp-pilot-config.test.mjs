@@ -315,6 +315,17 @@ test('known legacy ledger is accepted only after forward convergence of the full
         /application schema differs/,
       );
     }
+    // SQLite permits a trigger with the same name as a bookkeeping table.
+    // Never ignore such a user-created object merely because its name matches.
+    db.exec('CREATE TABLE _cf_KV(key TEXT PRIMARY KEY,value TEXT)');
+    for (const name of ['d1_migrations', '_cf_KV']) {
+      db.exec(
+        'CREATE TRIGGER ' + name + ' AFTER INSERT ON community_shared_urls BEGIN SELECT 1; END',
+      );
+      assert.throws(() => verifyPilotSchema(actual(), expected), /schema object count/);
+      db.exec('DROP TRIGGER ' + name);
+    }
+    assert.equal(verifyPilotSchema(actual(), expected), 'reconciled-known-legacy');
     db.exec('CREATE TABLE rogue_table(value TEXT)');
     assert.throws(() => verifyPilotSchema(actual(), expected), /schema object count/);
     db.exec(
