@@ -109,12 +109,18 @@ export async function listPage(request, env, fixed = {}) {
     const empty = filtered
       ? '<div class="empty-state"><p>この条件に合う掲載イベントはありません。</p><p>条件を変更するか、<a href="/events/">すべての掲載イベントを見る</a>。</p></div>'
       : '<div class="empty-state"><p>現在、表示できる共有イベントはありません。</p><p>開催期間を変更するか、Discordで最新の共有情報をご確認ください。</p></div>';
+    // The natural search is the primary entry only when its runtime flag is enabled.
+    // Keep the manual form visible for disabled natural search and active refinements.
+    const collapseManual = env.NATURAL_SEARCH_ENABLED === 'true' && !filtered;
     const searchEntry =
       '<section id="event-search-controls" class="catalog-search" aria-label="イベント検索">' +
       naturalSearchEntry(env) +
-      '<div class="manual-search">' +
+      (collapseManual
+        ? '<details class="manual-search manual-search-disclosure"><summary>キーワード・詳細条件で探す</summary>'
+        : '<div class="manual-search">') +
       filterForm(opts, params, { expanded: filtered }) +
-      '</div></section>';
+      (collapseManual ? '</details>' : '</div>') +
+      '</section>';
     const content =
       '<div class="catalog-heading"><h1>' +
       (path === '/events/' ? 'イベントを探す' : title) +
