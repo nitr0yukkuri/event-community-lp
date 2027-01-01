@@ -58,6 +58,7 @@ jobs:
           name: catalog-ui-synthetic-preview
           path: |
             test-results/**/synthetic-catalog-375.png
+            test-results/**/synthetic-catalog-375-bottom.png
             test-results/**/synthetic-catalog-1280.png
           retention-days: 3
           if-no-files-found: warn
