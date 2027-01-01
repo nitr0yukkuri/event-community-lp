@@ -18,7 +18,7 @@ Attribution for each case is the named official source, linked official URL, che
 
 `expectedProposal` is the reproducible current rule-based classification output, **not ground truth**. The short input is an independently written fact summary, not a full official description. `manual` is an editorial outcome for this evaluation, not a verified live catalog result. The current taxonomy has no dedicated course, seminar or showcase category; unknown proposals are intentionally reviewed instead of claiming confident categories. A student target or general eligibility is not proof of eligibility for a scholarship.
 
-The seven cases cover one multi-session student program with uncertain end time, one date-only online course, three repeated seminar occurrences under the same official URL, one completed historic hackathon and one municipality-targeted security event. The municipality-targeted case is not a recommendation for students, and the business-person seminars do not prove student eligibility (or ineligibility).
+The seven cases cover one multi-session student program with uncertain end time, one date-only online course, three repeated WEB seminar occurrences under the same official URL, one completed historic hackathon and one municipality-targeted security event. The municipality-targeted case is not a recommendation for students, and the business-person seminars do not prove student eligibility (or ineligibility).
 
 ## Run and interpretation
 
@@ -26,6 +26,6 @@ The seven cases cover one multi-session student program with uncertain end time,
 node --test tests/official-source-evaluation.test.mjs
 ```
 
-The checks run entirely offline against actual classifier/domain/repository functions. The repository test applies existing migrations to in-memory SQLite and uses explicitly synthetic completion of required format/category fields for identity tests. It confirms no public row is returned, duplicate same occurrences fail, and distinct occurrence times are retained. No exact historical start clock is known; the test of completed status uses a separately labelled synthetic record. These are regression assertions, not claims that the sources have been ingested or that the search system can yet model every source faithfully.
+The checks run entirely offline against actual classifier/domain/repository functions. The repository test applies existing migrations to in-memory SQLite and uses the source's explicit WEB seminar format and an explicitly test-only category for identity checks. It confirms neither the ordinary public nor community projection returns any row, duplicate same occurrences fail, and distinct occurrence times are retained. No exact historical start clock is known; the test of completed status uses a separately labelled synthetic record. These are regression assertions, not claims that the sources have been ingested or that the search system can yet model every source faithfully.
 
 Next evaluation should independently label representative event cases, report exact category match, tag precision/recall, unknown-value false positives, verification time and result agreement across discovery and output channels. Do not merge these totals into the synthetic baseline or claim real-world recall from these seven hand-selected cases.

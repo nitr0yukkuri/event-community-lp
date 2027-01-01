@@ -62,6 +62,31 @@ test('date-only and ambiguous schedule facts must not acquire invented times or 
       InputError,
     );
   }
+  for (const id of ['statistics-python', 'digital-showcase']) {
+    const { facts } = find(id);
+    assert.equal(facts.deadline, null);
+    assert.throws(() => instant(facts.deadlineDate, 'deadline', true), InputError);
+  }
+  const showcase = find('digital-showcase');
+  assert.equal(showcase.facts.end, null);
+  assert.ok(showcase.facts.endApproximate);
+  const exactFieldsOnly = {
+    name: showcase.title,
+    url: showcase.officialUrl,
+    start: showcase.facts.start,
+    end: showcase.facts.end,
+    deadline: showcase.facts.deadline,
+    format: showcase.facts.format,
+    location: showcase.facts.prefecture,
+    category: 'other',
+  };
+  const reviewed = validateEvent(exactFieldsOnly);
+  assert.equal(reviewed.end_at, null);
+  assert.equal(reviewed.deadline_at, null);
+  assert.throws(
+    () => validateEvent({ ...exactFieldsOnly, deadline: showcase.facts.deadlineDate }),
+    InputError,
+  );
   const { facts } = find('kobe-program');
   assert.equal(facts.end, null);
   assert.equal(facts.endDateCandidates.length, 2);
@@ -128,15 +153,15 @@ test('the same real official URL has three distinct occurrences in the local rep
     const keys = new Set();
     let n = 0;
     for (const item of entries) {
-      assert.equal(item.facts.format, null);
-      // Synthetic completion of required fields for DB identity testing only.
-      // In particular online is not a sourced fact about these occurrences.
+      assert.equal(item.facts.format, 'online');
+      // The source confirms WEB seminars. Only the required category is
+      // manually supplied for local identity testing, not for publication.
       const input = {
         name: item.title,
         url: item.officialUrl,
         start: item.facts.start,
         end: item.facts.end,
-        format: 'online',
+        format: item.facts.format,
         category: 'other',
       };
       keys.add(identityKey(validateEvent(input)));
@@ -149,6 +174,7 @@ test('the same real official URL has three distinct occurrences in the local rep
       await assert.rejects(c.add(input, context(++n)), InputError);
     }
     assert.equal(keys.size, 3);
+    assert.deepEqual(await c.list({ when: 'all' }), []);
     assert.deepEqual(await catalog(db, { communityOnly: true }).list({ when: 'all' }), []);
   } finally {
     sqlite.close();
