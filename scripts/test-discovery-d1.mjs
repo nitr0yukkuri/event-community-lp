@@ -64,6 +64,46 @@ try {
   );
   proxy = await getPlatformProxy({ configPath, persist: { path: join(persist, 'v3') } });
   const db = proxy.env.EVENTS_DB;
+  // A deferred advisory read is not a reservation. The original atomic
+  // admission still governs the concurrent requests across a UTC boundary.
+  let providerNow = Date.parse('2027-01-01T23:50:00Z');
+  const provider = discovery(db, { enabled: true, clock: () => providerNow });
+  const providerQuota = { intervalMs: 30 * 60000, dailyLimit: 1 };
+  assert.deepEqual(await provider.providerRequestDue('connpass-fixture', providerQuota), {
+    due: true,
+  });
+  assert.equal(
+    (await provider.reserveProviderRequest('connpass-fixture', providerQuota)).reserved,
+    true,
+  );
+  assert.deepEqual(await provider.providerRequestDue('connpass-fixture', providerQuota), {
+    due: false,
+    reason: 'daily_limit',
+  });
+  providerNow += 20 * 60000;
+  assert.deepEqual(await provider.providerRequestDue('connpass-fixture', providerQuota), {
+    due: false,
+    reason: 'interval',
+  });
+  providerNow += 10 * 60000;
+  assert.deepEqual(await provider.providerRequestDue('connpass-fixture', providerQuota), {
+    due: true,
+  });
+  const reservations = await Promise.all([
+    provider.reserveProviderRequest('connpass-fixture', providerQuota),
+    provider.reserveProviderRequest('connpass-fixture', providerQuota),
+  ]);
+  assert.equal(reservations.filter((r) => r.reserved).length, 1);
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT requests FROM discovery_provider_limits WHERE provider=?')
+        .bind('connpass-fixture')
+        .first()
+    ).requests,
+    1,
+  );
+
   const policy = JSON.stringify([
     { origin: 'https://events.example.net', pathPrefix: '/conference' },
   ]);
