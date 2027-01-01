@@ -41,3 +41,13 @@ Cloudflareの[モデル仕様](https://developers.cloudflare.com/workers-ai/mode
 3. 日次予約は既存の最大25回以下（初回は5回から）。一問一回だけ、再試行なし、4秒上限、220出力token。毎回プロバイダのusageが返る場合は入力/出力token、neurons、p50/p95、エラー種類（timeout/429/schema違反/不正根拠）を合成問IDのみと集計する。usageが返らなければ未計測とし、推定値で精度/費用を実測扱いしない。429や費用不確実、権限変化、誤採用を発見したら停止。
 4. API oracle、ルール、実AIを同じ合成カタログの検索可能問・保留問で比較。検索可能な結果ID完全一致・precision/recall・追加条件誤採用・false-ready・候補有用性、保留問の誤検索リンク、invalid schema比率を分離する。実AIがルールの正答を悪化させず、否定/OR/個人データ/誤条件のリンクが0、実コスト・レイテンシの上限を運営者が受容するまで公開フラグは変更しない。APIの直接検索速度とは別にAI解釈を含む全工程を計測する。
 5. 実サービスの利用条件・プライバシー説明・停止手段・quotaを別審査。staging実験を終えたら全AIフラグoff、日次上限0に戻す。公開・本番schema・binding・権限・料金変更は行わない。
+
+### 非公開の実AI評価ワークフロー
+
+`.github/workflows/evaluate-workers-ai.yml` は手動実行だけの実推論評価。既存 `publisher-staging` 環境のCloudflareアカウント/トークンのみを使い、公式Workers AI RESTの固定モデルへのPOST以外にクラウド操作しない。main以外・再実行（同一run attempt 2以降）・アカウント不一致・確認情報不足はfail closed。公開endpoint、Worker deploy、D1 remote、API token新規作成、権限変更、課金設定変更は行わない。実アカウントの既存トークンがWorkers AI Read/Editを持つかは未検証であり、403時は追加権限を要求/付与せず終了する。
+
+実行直前に運営者はDashboardで同一account UUID、Workers Free（Paid/credit利用なし）、当日残neuronが4000以上、確認時刻（UTC）を確認し、`free_account`、`free_checked_at`（10分以内のUTC秒）、`free_remaining`、`acknowledgement=verified-free-only-no-prod` を入力する。**入力確認はアカウントAPIからの自動検証ではない。** 残枠やプランの実画面確認ができなければ実行しない。確認後にアカウント他用途の使用が増える可能性もあるため、期間中は他のAI処理を避け、実行後にDashboardの利用量・請求を再確認する。同一runの再実行は不可。別runの繰り返しは自動で行わない。
+
+`scripts/eval-workers-ai.mjs` は#216の実際の `interpretForNaturalSearch` から得るメッセージ、JSON Schema、temperature=0、max_tokens=220 を用いる。固定5合成問のみ、最大5 HTTP、3.5秒のtransport abort（アプリ4秒上限内）、送信6KB上限、redirect/retryなし。局所の予算予約と回数カウンタを持つが本番の日次budget DBではない。認証/429/通信/形式エラー、usage欠損、output超過、1回の推定消費500 neurons超、残量推定3000未満、不正な確定条件を検出したら以降の推論を停止。停止後はrun失敗扱い。非公開の合成SQLiteカタログ（公開4件/未grant1件）で構造化API、旧ルール、無推論v3、REST実応答の比較を行い、検索可能問のexact/latency、要確認問のfalse-ready、schema/contract、token数、推定neuronを固定case ID別に記録する。評価スクリプトのログ/artifactにraw prompt/response、URL、実アカウントID、token、providerのエラー本文を含めない。artifact保持7日。GitHub Actionsの手動入力・既存account変数は実行メタデータとしてリポジトリ閲覧権限に従い表示され得るため、秘密値は入力欄に入れない。tokenは既存environment secretを使用しスクリプトから出力しない。推定neuronは公開単価×報告token数で実請求値ではなく、Dashboardで別途照合する。
+
+`node --test tests/workers-ai-eval.test.mjs` は外部接続なしで上記の実行ゲート、5回上限、API oracle、403/429/usage欠損/不正応答/通信失敗時の停止を確認する。実推論の成績・本番の性能・課金をこのテストから断定しない。実行は独立レビュー・mainへのmerge・運営者の直前確認が完了した場合のみ。
