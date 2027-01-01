@@ -11,6 +11,15 @@ import { handleSite } from '../workers/site/index.mjs';
 import { handleMcp } from '../shared/mcp/server.mjs';
 import { catalogAction } from '../workers/publisher/member-catalog.mjs';
 import { checkSources, checkScholarshipSources } from '../workers/publisher/maintenance.mjs';
+import {
+  appSchemaSql,
+  schemaSql,
+  occurrenceSchemaSql,
+  independentTablesSql,
+  migrationsSql,
+  reviewedSchema,
+  verifyPilotSchema,
+} from './preflight-mcp-pilot.mjs';
 const persist = await mkdtemp(join(tmpdir(), 'occurrence-d1-'));
 const configPath = resolve('workers/discovery/wrangler.example.toml');
 let proxy;
@@ -34,6 +43,21 @@ try {
   proxy = await getPlatformProxy({ configPath, persist: { path: join(persist, 'v3') } });
   const db = proxy.env.EVENTS_DB,
     c = catalog(db);
+  const read = async (sql) => (await db.prepare(sql).all()).results;
+  assert.equal(
+    verifyPilotSchema(
+      {
+        migrations: await read(migrationsSql),
+        views: await read(schemaSql),
+        occurrenceSchema: await read(occurrenceSchemaSql),
+        independentTables: await read(independentTablesSql),
+        appSchema: await read(appSchemaSql),
+      },
+      await reviewedSchema(),
+    ),
+    'canonical',
+  );
+  console.log('Real local D1 metadata matches the full reviewed schema');
   const limit = { limit: async () => ({ success: true }) };
   const env = {
     EVENTS_DB: db,
