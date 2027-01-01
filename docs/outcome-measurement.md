@@ -37,8 +37,10 @@ do not obtain their analytics, registrations, or attendance from it.
   fresh review and configuration; remove entries to revoke attribution. The
   policy is bounded to 100 entries / 32,768 characters and malformed policy
   leaves links untouched.
-- Existing campaign/referral parameters and unknown or repeated parameters
-  stay untouched, as do private, credential-bearing, signed or malformed URLs.
+- Existing campaign/referral parameters and unknown, repeated or empty query
+  segments stay untouched, as do private, credential-bearing, signed or malformed
+  URLs. Encoded private path segments, ambiguous delimiters and matrix path
+  parameters are also excluded.
   Only simple reviewed public keys (`id`, `event_id`, `event`, `lang`,
   `locale`, `page`, `date`) with simple values and plain anchors are
   eligible; existing bytes are preserved. Do not approve even these keys

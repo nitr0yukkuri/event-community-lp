@@ -26,6 +26,7 @@ test('reviewed public query and anchor bytes are preserved', () => {
   assert.equal(tagged(raw), base + '?id=123&lang=ja&utm_source=techsaba#details');
   assert.equal(tagged(base + '#details'), base + '?utm_source=techsaba#details');
   assert.equal(tagged(base + '?id=%31'), base + '?id=%31&utm_source=techsaba');
+  assert.equal(tagged(base + '/%31?id=%31'), base + '/%31?id=%31&utm_source=techsaba');
   assert.equal(tagged(tagged(base)), tagged(base));
 });
 
@@ -39,6 +40,12 @@ test('existing attribution, unrecognized parameters, tokens and malformed URLs s
     base + '?token=secret',
     base + '?X-Amz-Signature=abc',
     base + '?id=1&id=2',
+    base + '?id=1&&lang=ja',
+    base + '?&id=1',
+    base + '?id=1&',
+    base + '?',
+    base + '?&&',
+    base + '?id=1;lang=ja',
     base + '?id=a%26b',
     base + '?id=',
     base + '?unexpected=1',
@@ -49,6 +56,17 @@ test('existing attribution, unrecognized parameters, tokens and malformed URLs s
     'https://127.0.0.1/conference',
     'https://discord.gg/invite',
     'https://events.example.net/private/event',
+    'https://events.example.net/%70rivate/event',
+    'https://events.example.net/%50RIVATE/event',
+    'https://events.example.net/%2570rivate/event',
+    'https://events.example.net/event;token=secret',
+    'https://events.example.net/event%3Btoken%3Dsecret',
+    'https://events.example.net/event%2Fprivate',
+    'https://events.example.net/event%5Cprivate',
+    'https://events.example.net/%61uth/event',
+    'https://events.example.net/%73ession/event',
+    'https://events.example.net/event%00',
+    'https://events.example.net/event%ZZ',
     'javascript:alert(1)',
     '/conference',
     'not a URL',

@@ -25,6 +25,36 @@ export function officialNavigationUrl(raw, policy) {
     const url = new URL(raw);
     if (url.href !== raw || officialUrl(raw) !== raw.split('#')[0]) return raw;
     if (url.hash && !/^#[a-zA-Z0-9_-]+$/.test(url.hash)) return raw;
+
+    // Decode each path segment once for validation only. Reject delimiters
+    // that could change route semantics (including matrix parameters) and
+    // residual escapes that could be decoded again by an upstream router.
+    const segments = url.pathname.split('/').map(decodeURIComponent);
+    if (
+      segments.some(
+        (segment) =>
+          /[\\/;=?#%\s\p{Cc}]/u.test(segment) ||
+          /^(?:private|invite|secret|token|auth|authorization|share-token|access-token|session|credential|credentials|password|signature|signed|login)$/i.test(
+            segment,
+          ),
+      )
+    )
+      return raw;
+
+    // URLSearchParams silently drops empty segments. Do not append to an
+    // ambiguous raw query, even when the parsed keys appear valid.
+    const hashIndex = raw.indexOf('#');
+    const base = hashIndex < 0 ? raw : raw.slice(0, hashIndex);
+    const hash = hashIndex < 0 ? '' : raw.slice(hashIndex);
+    const queryIndex = base.indexOf('?');
+    if (
+      queryIndex >= 0 &&
+      base
+        .slice(queryIndex + 1)
+        .split('&')
+        .some((part) => !part)
+    )
+      return raw;
     const keys = [...url.searchParams.keys()];
     // Reject all unknown or ambiguous parameters, including existing campaign
     // attribution, credentials, signatures and duplicate keys.
@@ -32,10 +62,7 @@ export function officialNavigationUrl(raw, policy) {
       return raw;
     if ([...url.searchParams.values()].some((v) => !/^[a-zA-Z0-9_.-]{1,64}$/.test(v))) return raw;
 
-    const hashIndex = raw.indexOf('#');
-    const base = hashIndex < 0 ? raw : raw.slice(0, hashIndex);
-    const hash = hashIndex < 0 ? '' : raw.slice(hashIndex);
-    const separator = base.includes('?') ? (base.endsWith('?') ? '' : '&') : '?';
+    const separator = queryIndex >= 0 ? '&' : '?';
     const tagged = base + separator + SOURCE + hash;
     return tagged.length <= 1200 ? tagged : raw;
   } catch {
