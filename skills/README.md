@@ -1,7 +1,7 @@
 # Event Share Agent Skills
 Six portable, instruction-only skills. Each directory contains SKILL.md and its local reference; install the whole directory using the chosen client's documented Agent Skills installation method. No executable scripts, automatic installation or privileged tool declarations. Check client support first; no client-specific installation command is guaranteed.
 
-MCP Skillsカタログが同梱するのは、イベント検索系の4スキル（find-tech-events、find-student-scholarships、find-hackathons、find-conference-opportunities）だけです。ビジネスコンテスト検索と応募書類準備の2スキルは単体配布用で、MCPカタログには含めていません。MCPエンドポイントとSkills拡張は既定で無効です。ライセンス承認と実クライアントでの拡張互換性は未確認です。既存カタログのMCP契約バージョンは1.1.0です。
+MCP Skillsカタログが同梱するのは、イベント検索系の4スキル（find-tech-events、find-student-scholarships、find-hackathons、find-conference-opportunities）だけです。ビジネスコンテスト検索と応募書類準備の2スキルは単体配布用で、MCPカタログには含めていません。MCPエンドポイントとSkills拡張は既定で無効です。ライセンス承認と実クライアントでの拡張互換性は未確認です。現在のリポジトリ上のMCP契約バージョンは1.4.0（本番反映は未確認）です。
 
 - [find-tech-events](find-tech-events/SKILL.md): 国内の技術イベント・IT勉強会・カンファレンスを、技術分野、地域、開催日、費用、懇親会などの条件から探すときに使用する。
 - [find-student-scholarships](find-student-scholarships/SKILL.md): 学生向け技術イベントのスカラシップ、交通費・宿泊費・参加費支援、専門学校生の応募資格、応募期限を調べるときに使用する。

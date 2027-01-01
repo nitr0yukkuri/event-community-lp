@@ -97,6 +97,7 @@ try {
         name,
         description: 'Synthetic verified event details',
         category: 'conference',
+        tags: ['go', 'typescript'],
         format: 'online',
         address_country: 'JP',
         source_checked_at: '2025-01-01T00:00:00Z',
@@ -145,7 +146,7 @@ try {
     return { status: r.status, data: await r.json() };
   };
   const get = (path) => handleSite(new Request(env.PUBLIC_SITE_URL.slice(0, -1) + path), env);
-  const search = async () => {
+  const search = async (args = {}) => {
     const r = await handleMcp(
       new Request(env.MCP_PUBLIC_ORIGIN + '/mcp', {
         method: 'POST',
@@ -157,7 +158,7 @@ try {
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: 'search_events', arguments: {} },
+          params: { name: 'search_events', arguments: args },
         }),
       }),
       env,
@@ -191,6 +192,26 @@ try {
     assert.equal((await get('/api/events/' + a.slug)).status, visible ? 200 : 404);
     assert.equal((await get('/events/' + a.slug + '/')).status, visible ? 200 : 404);
     assert.equal((await search()).includes('UniqueOccurrenceA'), visible, 'MCP');
+    const projectResponse = await search({ projectTags: ['go', 'typescript'] });
+    const rpc = projectResponse.startsWith('event:')
+      ? projectResponse
+          .split(/\r?\n/)
+          .find((line) => line.startsWith('data:'))
+          ?.slice(5)
+      : projectResponse;
+    assert.ok(rpc);
+    const project = JSON.parse(rpc).result.structuredContent;
+    assert.equal(
+      project.events.some((e) => e.slug === a.slug),
+      visible,
+      'MCP project fit',
+    );
+    assert.ok(!project.events.some((e) => e.slug === b.slug));
+    if (visible)
+      assert.deepEqual(project.events.find((e) => e.slug === a.slug).project_fit.matched_tags, [
+        'go',
+        'typescript',
+      ]);
     assert.equal((await discord()).includes('UniqueOccurrenceA'), visible, 'Discord');
   };
   await assertRoutes(false);

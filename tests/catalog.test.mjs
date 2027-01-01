@@ -4169,15 +4169,23 @@ test('private MCP pilot requires dedicated auth and only returns approved, share
     assert.equal(requests, 0);
     assert.equal(admissions, 0);
     const visible = await c.add(
-      fixture({ name: 'pilot-visible', url: 'https://events.example.net/pilot-visible' }),
+      fixture({
+        name: 'pilot-visible',
+        url: 'https://events.example.net/pilot-visible',
+        tags: ['go'],
+      }),
       context(),
     );
     const unshared = await c.add(
-      fixture({ name: 'pilot-unshared', url: 'https://events.example.net/pilot-unshared' }),
+      fixture({
+        name: 'pilot-unshared',
+        url: 'https://events.example.net/pilot-unshared',
+        tags: ['go'],
+      }),
       context(),
     );
     const draft = await c.add(
-      fixture({ name: 'pilot-draft', url: 'https://events.example.net/pilot-draft' }),
+      fixture({ name: 'pilot-draft', url: 'https://events.example.net/pilot-draft', tags: ['go'] }),
       context(),
     );
     for (const url of [
@@ -4216,7 +4224,22 @@ test('private MCP pilot requires dedicated auth and only returns approved, share
     assert.equal((await details(visible.slug)).structuredContent.event.canonical_url, null);
     assert.equal((await details(unshared.slug)).isError, true);
     assert.equal((await details(draft.slug)).isError, true);
+    const projectSearch = () =>
+      client.callTool({ name: 'search_events', arguments: { projectTags: ['go'] } });
+    const project = await projectSearch();
+    assert.deepEqual(
+      project.structuredContent.events.map((e) => e.slug),
+      [visible.slug],
+    );
+    assert.equal(project.structuredContent.events[0].canonical_url, null);
+    assert.deepEqual(project.structuredContent.events[0].project_fit.matched_tags, ['go']);
+    assert.ok(
+      project.structuredContent.limitations.some((x) =>
+        x.includes('site detail links are unavailable'),
+      ),
+    );
     await c.emergencyUnpublish(visible.slug, context());
+    assert.equal((await projectSearch()).structuredContent.events.length, 0);
     assert.equal((await search()).structuredContent.events.length, 0);
     assert.equal((await details(visible.slug)).isError, true);
     assert.equal(
@@ -4359,4 +4382,291 @@ test('official navigation attribution changes only the public HTML CTA after a g
   } finally {
     sqlite.close();
   }
+});
+
+test('MCP project reverse search ranks exact approved tags, keeps hard filters and uncertainty', async () => {
+  const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
+  const { db, sqlite } = database({ syntheticShared: false });
+  const c = catalog(db);
+  let reads = 0;
+  let admitted = 0;
+  // Count SQL statements on the caller-facing read path, not seed/editor operations.
+  const measured = {
+    prepare(sql) {
+      reads++;
+      assert.match(sql, /^SELECT /);
+      return db.prepare(sql);
+    },
+    withSession() {
+      return this;
+    },
+  };
+  const limiter = { limit: async () => ({ success: true }) };
+  const env = {
+    ...envFor(measured),
+    MCP_ENABLED: 'true',
+    MCP_ACCESS_MODE: 'anonymous',
+    MCP_RELEASE_APPROVED: 'true',
+    MCP_PUBLIC_ORIGIN: 'https://mcp.example.net',
+    MCP_DAILY_TOOL_LIMIT: '100',
+    MCP_RATE_LIMIT: limiter,
+    MCP_CLIENT_LIMIT: limiter,
+    MCP_BUDGET: {
+      idFromName: () => 1,
+      get: () => ({
+        fetch: async () => {
+          admitted++;
+          return new Response(null, { status: 204 });
+        },
+      }),
+    },
+  };
+  const client = new Client({ name: 'project-fit-synthetic', version: '1.0.0' });
+  const transport = new StreamableHTTPClientTransport(new URL(env.MCP_PUBLIC_ORIGIN + '/mcp'), {
+    fetch: (input, init) => handleMcp(new Request(input, init), env),
+  });
+  const program = {
+    id: 'travel-vocational',
+    name: 'Synthetic student travel',
+    url: 'https://events.example.net/offer',
+    travel_support: 'yes',
+    vocational_eligible: 'yes',
+    deadline: '2089-12-20T23:59+09:00',
+  };
+  async function seed(name, changes = {}, state = 'grant') {
+    const raw = fixture({
+      name,
+      url: 'https://events.example.net/project/' + name,
+      category: 'hackathon',
+      tags: ['go'],
+      scholarship_programs: [program],
+      deadline: '2089-12-20T23:59+09:00',
+      ...changes,
+    });
+    const record = await c.add(raw, context());
+    if (state !== 'draft') await approve(c, record.slug, 1, context());
+    if (state === 'grant') {
+      await db
+        .prepare('INSERT INTO community_shared_urls(canonical_url,first_shared_at) VALUES(?,?)')
+        .bind(raw.url, raw.source_checked_at)
+        .run();
+      await grantFixture(db, record.slug);
+    }
+    return record;
+  }
+  try {
+    const two = await seed('two-tags', {
+      tags: ['go', 'typescript'],
+      start: '2090-01-22T10:00+09:00',
+      end: '2090-01-22T18:00+09:00',
+    });
+    const one = await seed('one-tag-unknown', {
+      registration: 'unknown',
+      deadline: null,
+      tags: ['go'],
+    });
+    await seed('no-tag', { tags: ['python'] });
+    await seed('closed', { registration: 'closed', tags: ['go', 'typescript'] });
+    await seed('expired-deadline', {
+      deadline: '2025-01-01T10:00+09:00',
+      tags: ['go', 'typescript'],
+    });
+    await seed('ongoing', { start: '2025-01-01T10:00+09:00', tags: ['go', 'typescript'] });
+    await seed('unknown-country', {
+      format: 'online',
+      address_country: null,
+      address_region: null,
+      address_locality: null,
+      venue_name: null,
+      street_address: null,
+      location: null,
+      tags: ['go', 'typescript'],
+    });
+    await seed('draft-three', { tags: ['go', 'typescript', 'backend'] }, 'draft');
+    await seed('ungranted-three', { tags: ['go', 'typescript', 'backend'] }, 'approve');
+    await seed('other-location', {
+      address_region: '東京都',
+      address_locality: '千代田区',
+      location: '東京都',
+      tags: ['go', 'typescript'],
+    });
+    await seed('split-support', {
+      tags: ['go', 'typescript'],
+      scholarship_programs: [
+        { ...program, id: 'travel-only', vocational_eligible: 'no' },
+        { ...program, id: 'vocational-only', travel_support: 'no' },
+      ],
+    });
+    // A known child tag is not an exact parent project-tag match.
+    await seed('child-only', { tags: ['aws'] });
+    await client.connect(transport);
+    assert.equal((await client.listTools()).tools.length, 3);
+    const args = {
+      projectTags: ['typescript', 'go'],
+      category: 'hackathon',
+      region: 'kansai',
+      travelSupport: true,
+      vocationalEligible: true,
+      support: 'deadline_future',
+    };
+    reads = 0;
+    admitted = 0;
+    const result = await client.callTool({ name: 'search_events', arguments: args });
+    assert.ok(!result.isError, JSON.stringify(result));
+    assert.equal(reads, 1);
+    assert.equal(admitted, 1);
+    const output = result.structuredContent;
+    assert.deepEqual(
+      output.events.map((e) => e.slug),
+      [two.slug, one.slug],
+    );
+    assert.deepEqual(output.events[0].project_fit.matched_tags, ['go', 'typescript']);
+    assert.equal(output.events[0].project_fit.matched_tag_count, 2);
+    assert.equal(output.events[0].project_fit.general_attendance_eligibility, 'unverified');
+    assert.equal(output.events[0].stale, true);
+    assert.equal(output.events[0].project_fit.application_status, 'needs_official_confirmation');
+    assert.equal(output.events[0].official_url, 'https://events.example.net/project/two-tags');
+    assert.deepEqual(output.events[0].matching_scholarship_ids, ['travel-vocational']);
+    assert.deepEqual(output.events[1].project_fit.unmatched_project_tags, ['typescript']);
+    assert.equal(output.events[1].registration_state, 'unknown');
+    assert.equal(output.events[1].project_fit.application_status, 'needs_official_confirmation');
+    assert.equal(output.events[1].registration_deadline, null);
+    assert.ok(output.limitations.some((x) => x.includes('General attendance eligibility')));
+    assert.ok(
+      output.events.every((e) => !Object.hasOwn(e, 'description') && !Object.hasOwn(e, 'actor_id')),
+    );
+    const first = await client.callTool({
+      name: 'search_events',
+      arguments: { ...args, limit: 1 },
+    });
+    assert.deepEqual(
+      first.structuredContent.events.map((e) => e.slug),
+      [two.slug],
+    );
+    assert.equal(first.structuredContent.hasNext, true);
+    const second = await client.callTool({
+      name: 'search_events',
+      arguments: { ...args, projectTags: ['go', 'typescript'], limit: 1, page: 2 },
+    });
+    assert.deepEqual(
+      second.structuredContent.events.map((e) => e.slug),
+      [one.slug],
+    );
+    const broad = await client.callTool({
+      name: 'search_events',
+      arguments: { projectTags: ['cloud'] },
+    });
+    assert.equal(broad.structuredContent.events.length, 0);
+    const ordinary = await client.callTool({
+      name: 'search_events',
+      arguments: { tag: 'go', category: 'hackathon', limit: 10 },
+    });
+    assert.ok(ordinary.structuredContent.events.some((e) => e.name === 'closed'));
+    assert.ok(ordinary.structuredContent.events.every((e) => !Object.hasOwn(e, 'project_fit')));
+    const noScope = await client.callTool({
+      name: 'search_events',
+      arguments: { ...args, tag: 'python' },
+    });
+    assert.equal(noScope.structuredContent.events.length, 0);
+    for (const bad of [
+      { projectTags: [] },
+      { projectTags: ['go', 'go'] },
+      { projectTags: ['go', 'typescript', 'backend', 'cloud'] },
+      { projectTags: ['https://example.net/private'] },
+      { projectTags: ['go'], q: 'private project' },
+      { projectTags: ['go'], sort: 'date' },
+      { projectTags: ['go'], repository: 'https://example.net/private' },
+    ]) {
+      assert.throws(() => validateArgs('search_events', bad));
+    }
+    assert.throws(() => validateArgs('search_scholarships', { projectTags: ['go'] }));
+    for (const unsafe of [{ q: 'private project' }, { limit: 12 }, { offset: 191 }]) {
+      await assert.rejects(
+        () =>
+          catalog(db, { communityOnly: true }).list({
+            projectTags: ['go'],
+            country: 'JP',
+            limit: 6,
+            ...unsafe,
+          }),
+        InputError,
+      );
+    }
+    await assert.rejects(
+      () => catalog(db).list({ projectTags: ['go'], country: 'JP', limit: 6 }),
+      InputError,
+    );
+    reads = 0;
+    const invalid = await client.callTool({
+      name: 'search_events',
+      arguments: { projectTags: ['go'], q: 'private project' },
+    });
+    assert.equal(invalid.isError, true);
+    assert.equal(reads, 0);
+    assert.ok(!JSON.stringify(invalid).includes('private project'));
+    const { executeTool } = await import('../shared/mcp/server.mjs');
+    reads = 0;
+    await assert.rejects(
+      () => executeTool('search_events', args, measured, null, () => false),
+      /pilot inactive/,
+    );
+    assert.equal(reads, 0);
+    let guard = 0;
+    await assert.rejects(
+      () => executeTool('search_events', args, measured, null, () => ++guard === 1),
+      /pilot inactive/,
+    );
+    assert.equal(reads, 1);
+    const boundary = Date.parse('2089-12-20T23:59+09:00');
+    const exact = await catalog(db, { communityOnly: true }).list({
+      projectTags: ['go', 'typescript'],
+      country: 'JP',
+      limit: 6,
+      now: boundary,
+    });
+    assert.ok(!exact.some((e) => e.slug === two.slug));
+    assert.ok(exact.some((e) => e.slug === one.slug));
+    const tie = await seed('tie-one', { tags: ['go'], registration: 'unknown', deadline: null });
+    const tied = await client.callTool({ name: 'search_events', arguments: args });
+    assert.deepEqual(
+      tied.structuredContent.events.map((e) => e.slug),
+      [two.slug, ...[one.slug, tie.slug].sort()],
+    );
+    await occurrenceAction(db, { action: 'revoke', slug: two.slug }, context());
+    const revoked = await client.callTool({ name: 'search_events', arguments: args });
+    assert.deepEqual(
+      revoked.structuredContent.events.map((e) => e.slug),
+      [one.slug, tie.slug].sort(),
+    );
+  } finally {
+    await client.close();
+    sqlite.close();
+  }
+});
+
+test('project fit distinguishes catalog-reported open from incomplete and stale facts', async () => {
+  const { projectFit } = await import('../shared/mcp/contract.mjs');
+  const event = {
+    tags: ['go'],
+    registration_state: 'open',
+    deadline: '2090-01-01T12:00+09:00',
+    stale: false,
+    event_recheck_required: false,
+  };
+  assert.equal(
+    projectFit(event, ['go', 'typescript']).application_status,
+    'catalog_reported_open_verify_official',
+  );
+  for (const change of [
+    { deadline: null },
+    { stale: true },
+    { event_recheck_required: true },
+    { registration_state: 'unknown' },
+  ]) {
+    assert.equal(
+      projectFit({ ...event, ...change }, ['go']).application_status,
+      'needs_official_confirmation',
+    );
+  }
+  assert.equal(projectFit(event, ['go']).general_attendance_eligibility, 'unverified');
 });

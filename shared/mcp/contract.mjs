@@ -1,7 +1,8 @@
 import { validSlug, InputError } from '../catalog/domain.mjs';
 import { searchProperties, validateSearch } from '../search/contract.mjs';
+import { TAGS } from '../catalog/taxonomy.mjs';
 export { PREFECTURES, jstDate } from '../search/contract.mjs';
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 const props = searchProperties;
 const shape = (properties, required = []) => ({
   type: 'object',
@@ -19,8 +20,19 @@ export const tools = [
   {
     name: 'search_events',
     description:
-      'Search approved Japanese technology events. Excludes records without confirmed JP country. No unsupported eligibility or live availability inference.',
-    inputSchema: shape(props),
+      'Search approved Japanese technology events. Optional projectTags ranks upcoming opportunities by exact reviewed tag matches, with hard search filters unchanged. No unsupported eligibility or live availability inference.',
+    inputSchema: shape({
+      ...props,
+      projectTags: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 3,
+        uniqueItems: true,
+        items: { type: 'string', enum: Object.keys(TAGS) },
+        description:
+          'One to three exact known technology tags from the user-provided project, at least one matches. Rank by match count then event date. No raw description, repository URL, q or sort. Exclude known closed/elapsed deadlines; unknown remains unverified.',
+      },
+    }),
     annotations: annotation,
   },
   {
@@ -46,8 +58,29 @@ export const tools = [
   },
 ];
 export function validateArgs(name, input = {}) {
-  if (name === 'search_events' || name === 'search_scholarships')
+  if (name === 'search_events' || name === 'search_scholarships') {
+    if (
+      input &&
+      typeof input === 'object' &&
+      !Array.isArray(input) &&
+      Object.hasOwn(input, 'projectTags')
+    ) {
+      const { projectTags, ...filters } = input;
+      if (
+        name !== 'search_events' ||
+        !Array.isArray(projectTags) ||
+        projectTags.length < 1 ||
+        projectTags.length > 3 ||
+        new Set(projectTags).size !== projectTags.length ||
+        projectTags.some((x) => typeof x !== 'string' || !Object.hasOwn(TAGS, x)) ||
+        Object.hasOwn(filters, 'q') ||
+        Object.hasOwn(filters, 'sort')
+      )
+        throw new InputError('Invalid project tag search');
+      return { ...validateSearch(filters), projectTags: [...projectTags].sort() };
+    }
     return validateSearch(input, { scholarship: name === 'search_scholarships' });
+  }
   if (
     name === 'get_event_details' &&
     input &&
@@ -126,5 +159,25 @@ export function project(e, origin, filters = null, now = Date.now()) {
     official_url: e.url,
     official_support_url: e.support_url,
     canonical_url: origin === null ? null : new URL('/events/' + e.slug + '/', origin).href,
+  };
+}
+
+export const PROJECT_LIMITATIONS = [
+  'Project matching uses exact reviewed catalog technology tags only, not a prediction of fit, acceptance, or winning. Missing tags are not evidence of incompatibility.',
+  'This shortlist excludes started events, recorded closed registration and passed registration deadlines. Unknown registration/deadline is unverified; a recorded open state or future deadline is not live availability.',
+  'General attendance eligibility, project stage, prior-development and AI rules, deliverables, team requirements and award criteria require the official organizer rules. A student audience/support program is not general attendance eligibility.',
+];
+export function projectFit(e, projectTags) {
+  const matched_tags = projectTags.filter((tag) => e.tags.includes(tag));
+  return {
+    matched_tags,
+    unmatched_project_tags: projectTags.filter((tag) => !e.tags.includes(tag)),
+    matched_tag_count: matched_tags.length,
+    basis: 'exact_reviewed_catalog_tags',
+    application_status:
+      e.registration_state === 'open' && !e.stale && !e.event_recheck_required && e.deadline
+        ? 'catalog_reported_open_verify_official'
+        : 'needs_official_confirmation',
+    general_attendance_eligibility: 'unverified',
   };
 }

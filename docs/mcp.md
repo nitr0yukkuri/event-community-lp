@@ -14,6 +14,32 @@ Tools: `search_events`, `search_scholarships`, `get_event_details`. The canonica
 
 The additive v1.3 search contract also accepts eight Japanese venue region groups and five reviewed technology topics. The infrastructure topic expands to the approved cloud/SRE/network/Kubernetes/AWS/Azure tags; topic and exact tag filters combine as AND. Confirmed country JP and the read-only public projection remain mandatory. Overseas is an explicit Web/Discord filter, not an MCP search argument.
 
+### Project-to-opportunity reverse lookup (v1.4, local readiness only)
+
+The existing `search_events` tool optionally accepts `projectTags`: 1–3 unique exact taxonomy tags derived by the host from the user's project. No arbitrary description, repository URL, external retrieval, LLM or new tool is introduced. The host should extract only verified tags from user-provided context (or an authorized repository summary), ask when essential constraints are unclear, and never transmit the raw project. Example for a fictional Go/TypeScript project seeking a Kansai hackathon with vocational-school travel support:
+
+```json
+{"projectTags":["go","typescript"],"category":"hackathon","region":"kansai","travelSupport":true,"vocationalEligible":true,"support":"deadline_future","limit":5}
+```
+
+At least one exact reviewed event tag must match. SQL ranks by the number of distinct matched tags, then event start and slug before `LIMIT+1`/offset. Unlike the existing expanded parent hard tag, `projectTags` are exact OR preferences; existing explicit tag/topic/category/region/fee/audience/support/date constraints are preserved (AND). `q` and explicit `sort` are rejected in project mode because ranking is fixed and raw project text should not be transmitted. Known closed registration, elapsed registration deadline, and started events are excluded. An unknown deadline/registration is retained as unverified, not treated as open. Each result includes `project_fit` (matched/unmatched requested tags, count, basis, general attendance eligibility always unverified, application_status); a stale or recheck-required record never has the catalog-reported-open hint. Even a fresh reported open is not live confirmation. Use official URL/source_checked_at, matching program IDs and the exact program source; verify qualification, pre-development, AI rules, stage/team/deliverables/fees/award criteria with the organizer. Missing tag means unknown compatibility, not rejection; no ranking of winning probability or inferred business contest coverage.
+
+One existing read-only tool invocation, one existing budget permit and one bound query against `community_events`, with the same JP/release/auth/expiry/no-store guards and 48 KiB response cap. No raw query/description logs; no network fetch. SQL may need to scan candidate rows for tag count/order, so one query is not a fixed D1 cost guarantee. Actual Cloudflare runtime, data freshness, host interoperability and production usage remain unverified; no production or staging deployment included.
+
+Local synthetic D1 cost diagnostic: `PERF_ROWS=100,1000 node perf/project-fit-baseline.mjs` (5 warm repetitions, 6-row window, confirmed synthetic JP records). Query plans and row counts are reported, results are asserted equivalent to comparable ordinary reads.
+
+| Cohort | 100 rows p95 rows_read (final) | 1,000 rows p95 rows_read (multi-rank SQL unchanged) |
+|---|---:|---:|
+| Ordinary Go hard tag | 108 | 108 |
+| Ordinary all | 90 | 90 |
+| Project one exact tag | 108 | not rerun after optimization |
+| Project three exact tags | 1212 | 12012 |
+| Project three + category hard filter | 613 | 6013 |
+| No project tag match | 301 | old sort query 3001 |
+
+The first single-tag implementation unnecessarily sorted equal scores and read 762/7512 rows (100/1,000 records). The final implementation avoids that sort, keeps the date index ordering when possible, and in the 100-row repeat read 108 rows with the same result ordering. Multi-tag rank uses candidate JSON scans and a temporary B-tree; the 1,000-row measurement was one query with p95 D1 meta.duration 55ms/wall 72.33ms, not an edge latency or a fixed upper-bound. The final 1,000-row single-tag and no-match paths have not been remeasured. Keep production release gates and actual account quotas subject to separate review.
+
+
 ## Deployment and security gate
 
 The current staging Worker origin is `https://techsava-event-mcp-staging.tsaba.workers.dev`. The live Cloudflare MCP staging Worker is currently disabled; the checked-in staging template is a bounded-test profile. The public Pages canonical remains `https://techsaba.pages.dev/`.
