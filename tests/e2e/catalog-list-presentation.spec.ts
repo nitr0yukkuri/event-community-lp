@@ -75,10 +75,18 @@ for (const width of [375, 1280]) {
         return route.fulfill({
           status: response.status,
           body: await response.text(),
-          contentType: 'text/html',
+          headers: Object.fromEntries(response.headers),
         });
       });
-      await page.goto('https://community.example.net/events/');
+      const response = await page.goto('https://community.example.net/events/');
+      expect(response?.headers()['content-security-policy']).toContain("img-src 'self'");
+      const search = page.locator('.catalog-search-line');
+      expect(await search.evaluate((el) => getComputedStyle(el, '::before').borderTopStyle)).toBe(
+        'solid',
+      );
+      expect(await search.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)).toBe(
+        'none',
+      );
       const cards = page.locator('.event-list .event-row');
       await expect(cards).toHaveCount(3);
       await expect(
