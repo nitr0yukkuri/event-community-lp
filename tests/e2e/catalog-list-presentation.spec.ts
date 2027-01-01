@@ -1,0 +1,109 @@
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { listPage, naturalSearchPage } from '../../shared/site/catalog-web.mjs';
+import { validateEvent } from '../../shared/catalog/domain.mjs';
+
+for (const width of [375, 1280]) {
+  test(`populated event cards fit ${width}px and retain accessible links without JavaScript`, async ({
+    browser,
+  }, testInfo) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width, height: 900 },
+    });
+    try {
+      const page = await context.newPage();
+      const now = Date.now();
+      const date = (days: number) =>
+        new Date(now + days * 86400000).toISOString().replace(/\.\d+Z$/, 'Z');
+      const rows = ['conference', 'hackathon', 'meetup'].map((category, i) => ({
+        slug: 'event-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa' + i,
+        payload: JSON.stringify(
+          validateEvent({
+            name: 'Synthetic ' + category + ' 長いイベント名も折り返して表示します',
+            url: 'https://events.example.net/event-' + i,
+            start: date(14 + i),
+            deadline: date(i + 1),
+            format: 'online',
+            category,
+            organizer: '架空の主催者',
+            registration: 'open',
+            source_checked_at: date(-1),
+          }),
+        ),
+      }));
+      const env = {
+        EVENTS_DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: rows }) }) }) },
+        CATALOG_ENABLED: 'true',
+        NATURAL_SEARCH_ENABLED: 'true',
+        PUBLIC_SITE_URL: 'https://community.example.net/',
+      };
+      const outsiders: string[] = [];
+      await page.route('**/*', async (route) => {
+        const r = route.request();
+        const url = new URL(r.url());
+        if (url.hostname !== 'community.example.net') {
+          outsiders.push(r.url());
+          return route.abort();
+        }
+        if (['/catalog.css', '/mobile-tabs.css'].includes(url.pathname))
+          return route.fulfill({
+            contentType: 'text/css',
+            body: readFileSync('public' + url.pathname, 'utf8'),
+          });
+        const request = new Request(url, {
+          method: r.method(),
+          headers: r.headers(),
+          ...(r.postData() ? { body: r.postData()! } : {}),
+        });
+        if (!url.pathname.startsWith('/events/')) return route.fulfill({ status: 404 });
+        const response =
+          url.pathname === '/events/ai/'
+            ? await naturalSearchPage(request, env)
+            : await listPage(request, env);
+        return route.fulfill({
+          status: response.status,
+          body: await response.text(),
+          contentType: 'text/html',
+        });
+      });
+      await page.goto('https://community.example.net/events/');
+      const cards = page.locator('.event-list .event-row');
+      await expect(cards).toHaveCount(3);
+      await expect(page.getByText('このページに3件')).toBeVisible();
+      await expect(
+        page.getByText('うち一般募集期限が7日以内：3件', { exact: false }),
+      ).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const boxes = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
+      expect(boxes.every(Boolean)).toBe(true);
+      if (width < 680) expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y);
+      else expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x);
+      await expect(cards.first()).toHaveAttribute('href', '/events/' + rows[0].slug + '/');
+      await expect(page.locator('.event-list img')).toHaveCount(0);
+      expect(outsiders).toEqual([]);
+      await testInfo.attach(`catalog-${width}`, {
+        body: await page.screenshot({ fullPage: true }),
+        contentType: 'image/png',
+      });
+      await page
+        .getByRole('navigation', { name: '並び順' })
+        .getByRole('link', { name: '新着順' })
+        .click();
+      await expect(page).toHaveURL(/sort=new/);
+      await page
+        .getByRole('navigation', { name: '一般募集期限' })
+        .getByRole('link', { name: '期限前' })
+        .click();
+      await expect(page).toHaveURL(/sort=new/);
+      await expect(page).toHaveURL(/deadline=future/);
+      await page.getByRole('button', { name: '関西でインフラの勉強会' }).click();
+      await expect(page.getByRole('link', { name: 'この条件で検索する' })).toBeVisible();
+      await expect(page).toHaveURL(/\/events\/ai\/$/);
+    } finally {
+      await context.close();
+    }
+  });
+}
