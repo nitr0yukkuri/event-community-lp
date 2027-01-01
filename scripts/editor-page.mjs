@@ -25,6 +25,11 @@ function browser(csrf, tagOptions, audienceOptions, facetLabels) {
     'approve',
     'reject',
     'unpublish',
+    'addIndependentOfficial',
+    'replaceIndependentOfficial',
+    'grantIndependentOfficial',
+    'regrantIndependentOfficial',
+    'revokeIndependentPolicy',
     'grantOccurrence',
     'regrantOccurrence',
     'revokeOccurrence',
@@ -510,12 +515,30 @@ function browser(csrf, tagOptions, audienceOptions, facetLabels) {
           occurrence = data.result;
           status.textContent = '開催回公開状態を取得しました。公式根拠と版を確認してください。';
         }
-        if (['grantOccurrence', 'regrantOccurrence', 'revokeOccurrence'].includes(a.action))
+        if (
+          [
+            'grantOccurrence',
+            'regrantOccurrence',
+            'revokeOccurrence',
+            'grantIndependentOfficial',
+            'regrantIndependentOfficial',
+            'revokeIndependentPolicy',
+          ].includes(a.action)
+        )
           occurrence = null;
         if (a.action === 'identityMatches') {
           status.textContent = '登録済み開催回の照会結果です。自動統合・変更は行っていません。';
         }
         if (paged.has(a.action) || a.action === 'candidates') renderQueue(data.result);
+        if (
+          ['addIndependentOfficial', 'replaceIndependentOfficial'].includes(a.action) &&
+          typeof data.result?.slug === 'string'
+        ) {
+          $('slug').value = data.result.slug;
+          occurrence = null;
+          status.textContent =
+            '独立した公式情報の承認待ち版を作成しました。別途確認・承認してください。';
+        }
         if (a.action === 'promoteManual' && typeof data.result?.slug === 'string') {
           $('slug').value = data.result.slug;
           for (const row of rows.children) if (row.dataset.candidateId === a.id) row.remove();
@@ -622,7 +645,54 @@ function browser(csrf, tagOptions, audienceOptions, facetLabels) {
     occurrence = null;
     send({ action: 'occurrenceStatus', slug: $('slug').value });
   };
-  for (const action of ['grantOccurrence', 'regrantOccurrence', 'revokeOccurrence'])
+  $('independent-policies').onclick = () => send({ action: 'independentPolicies' });
+  $('prepare-independent').onclick = () => {
+    try {
+      const policyId = $('independent-policy').value.trim();
+      const event = JSON.parse($('independent-event').value);
+      const attest = Object.fromEntries(
+        ['independentlyDiscovered', 'officialFactsOnly', 'termsReviewed', 'noPersonalData'].map(
+          (key) => [key, $('independent-' + key).checked],
+        ),
+      );
+      const slug = $('independent-slug').value.trim(),
+        rawVersion = $('independent-version').value.trim();
+      if (
+        !policyId ||
+        !event ||
+        typeof event !== 'object' ||
+        Array.isArray(event) ||
+        !Object.values(attest).every(Boolean) ||
+        !!slug !== !!rawVersion ||
+        (rawVersion && !/^[1-9]\d*$/.test(rawVersion))
+      )
+        throw Error('Independent review incomplete');
+      prepare({
+        action: slug ? 'replaceIndependentOfficial' : 'addIndependentOfficial',
+        policyId,
+        event,
+        attest,
+        ...(slug ? { slug, version: Number(rawVersion) } : {}),
+      });
+    } catch {
+      status.textContent = '独立した取得・利用条件・全項目・既存版を確認してください';
+    }
+  };
+  $('prepare-policy-revoke').onclick = () => {
+    const policyId = $('independent-policy').value.trim();
+    if (!policyId) {
+      status.textContent = '停止するsource policyを確認してください';
+      return;
+    }
+    prepare({ action: 'revokeIndependentPolicy', policyId });
+  };
+  for (const action of [
+    'grantOccurrence',
+    'regrantOccurrence',
+    'revokeOccurrence',
+    'grantIndependentOfficial',
+    'regrantIndependentOfficial',
+  ])
     $('prepare-' + action).onclick = () => {
       if (!occurrence || occurrence.slug !== $('slug').value) {
         status.textContent = '開催回の公開状態を再取得してください';
@@ -636,7 +706,10 @@ function browser(csrf, tagOptions, audienceOptions, facetLabels) {
         !occurrence.published_version ||
         occurrence.head_version !== occurrence.published_version ||
         !occurrence.published_at ||
-        (action === 'regrantOccurrence') !== (occurrence.action === 'revoke')
+        action.startsWith('regrant') !== (occurrence.action === 'revoke') ||
+        (action.endsWith('IndependentOfficial')
+          ? !occurrence.valid_independent_proof_id
+          : !!(occurrence.independent_required || occurrence.independent_proof_id))
       ) {
         status.textContent = '承認済み版・撤回状態を確認してください';
         return;
@@ -647,6 +720,9 @@ function browser(csrf, tagOptions, audienceOptions, facetLabels) {
         version: occurrence.published_version,
         publishedAt: occurrence.published_at,
         priorSequence: occurrence.sequence,
+        ...(action.endsWith('IndependentOfficial')
+          ? { proofId: occurrence.valid_independent_proof_id }
+          : {}),
       });
     };
   $('run').onclick = () => {
@@ -690,7 +766,7 @@ export function editorPage(nonce, csrf) {
   return (
     '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Event Share 管理</title><style nonce="' +
     nonce +
-    '">body{font:16px system-ui;max-width:960px;margin:30px auto;padding:16px}button,input,select,textarea{font:inherit;margin:4px;padding:8px}textarea{width:95%;min-height:140px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eee;color:#111;padding:16px}label{display:block;margin-top:8px}label input{width:min(95%,640px);display:block}label input[type=checkbox]{display:inline-block;width:auto}button{cursor:pointer}section{margin:24px 0}</style><h1>Event Share 管理</h1><p>ローカル専用。認証情報はブラウザに保存しません。必ず公式情報を確認してから承認してください。</p><section><h2>確認キュー</h2><button data-action="stats">概要</button><button data-action="reviews">承認待ち</button><button data-action="candidates">新規候補</button><button data-action="failedCandidates">自動取得できない候補</button><button data-action="observations">学生支援の再確認</button><button data-action="eventObservations">イベント再確認</button><p><button id="prev" disabled>前へ</button><span id="page"></span><button id="next" disabled>次へ</button></p><div id="rows"></div><div id="candidate-form"></div></section><section><h2>イベントの確認</h2><label>slug <input id="slug" autocomplete="off"></label><button id="preview">プレビュー</button><p id="preview-title"></p><div id="fields"></div><button id="prepare-edit">編集を準備</button><h3>公式出典の確認</h3><p>すべての出典を実際に確認した場合だけ入力してください。</p><label>確認日時（例: 2026-12-10T15:00:00+09:00）<input id="checked"></label><div id="sources"></div><button id="prepare-confirm">確認操作を準備</button><button id="prepare-approve">承認を準備</button><button id="prepare-reject">却下を準備</button><button id="prepare-unpublish">公式情報の公開停止を準備</button><h3>開催回の共有公開</h3><p>公式承認とは別に、共有された開催回と公開版を明示的に確認します。撤回後は再公開許可を別操作で確認してください。自動公開はありません。</p><button id="occurrence-status">開催回の公開状態を確認</button><button id="prepare-grantOccurrence">開催回の公開許可を準備</button><button id="prepare-regrantOccurrence">撤回後の再公開許可を準備</button><button id="prepare-revokeOccurrence">開催回の公開撤回を準備</button></section><section><h2>操作コマンド</h2><p>準備したJSONを確認し、実行を押してください。追加・複雑な編集はJSONで指定できます。自動承認はありません。</p><textarea id="command" spellcheck="false" aria-label="操作JSON">{"action":"stats"}</textarea><button id="run">実行</button><button id="retry" disabled>同一操作を再送</button><p id="status" role="status"></p><pre id="result"></pre></section><script nonce="' +
+    '">body{font:16px system-ui;max-width:960px;margin:30px auto;padding:16px}button,input,select,textarea{font:inherit;margin:4px;padding:8px}textarea{width:95%;min-height:140px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eee;color:#111;padding:16px}label{display:block;margin-top:8px}label input{width:min(95%,640px);display:block}label input[type=checkbox]{display:inline-block;width:auto}button{cursor:pointer}section{margin:24px 0}</style><h1>Event Share 管理</h1><p>ローカル専用。認証情報はブラウザに保存しません。必ず公式情報を確認してから承認してください。</p><section><h2>確認キュー</h2><button data-action="stats">概要</button><button data-action="reviews">承認待ち</button><button data-action="candidates">新規候補</button><button data-action="failedCandidates">自動取得できない候補</button><button data-action="observations">学生支援の再確認</button><button data-action="eventObservations">イベント再確認</button><p><button id="prev" disabled>前へ</button><span id="page"></span><button id="next" disabled>次へ</button></p><div id="rows"></div><div id="candidate-form"></div></section><section><h2>イベントの確認</h2><label>slug <input id="slug" autocomplete="off"></label><button id="preview">プレビュー</button><p id="preview-title"></p><div id="fields"></div><button id="prepare-edit">編集を準備</button><h3>公式出典の確認</h3><p>すべての出典を実際に確認した場合だけ入力してください。</p><label>確認日時（例: 2026-12-10T15:00:00+09:00）<input id="checked"></label><div id="sources"></div><button id="prepare-confirm">確認操作を準備</button><button id="prepare-approve">承認を準備</button><button id="prepare-reject">却下を準備</button><button id="prepare-unpublish">公式情報の公開停止を準備</button><h3>開催回の共有公開</h3><p>公式承認とは別に、共有された開催回と公開版を明示的に確認します。撤回後は再公開許可を別操作で確認してください。自動公開はありません。</p><button id="occurrence-status">開催回の公開状態を確認</button><button id="prepare-grantOccurrence">開催回の公開許可を準備</button><button id="prepare-regrantOccurrence">撤回後の再公開許可を準備</button><button id="prepare-revokeOccurrence">開催回の公開撤回を準備</button><button id="prepare-grantIndependentOfficial">独立公式情報の公開許可を準備</button><button id="prepare-regrantIndependentOfficial">独立公式情報の再公開許可を準備</button></section><section><h2>独立した公式情報の登録</h2><p>Discord投稿・候補・ロール情報を使わず独立して見つけた公式ページのみ。許可済みsource以外は登録できません。新規入力は全項目を独立確認し、既存開催回を再登録する場合もコピー・部分編集ではなく完全な新しい版を入力してください。</p><button id="independent-policies">利用条件確認済みsource一覧</button><label>確認済みsource policy ID<input id="independent-policy"></label><label>既存slug（完全版の差し替えの場合のみ）<input id="independent-slug"></label><label>既存版（差し替えの場合のみ）<input id="independent-version" inputmode="numeric"></label><label>完全なイベント情報 JSON<textarea id="independent-event"></textarea></label><label><input type="checkbox" id="independent-independentlyDiscovered">Discord由来ではなく公式情報を独立して発見した</label><label><input type="checkbox" id="independent-officialFactsOnly">公式ページから全項目を確認し、事実のみ入力した</label><label><input type="checkbox" id="independent-termsReviewed">取得・掲載・外部提供の条件を確認した</label><label><input type="checkbox" id="independent-noPersonalData">投稿者や参加者などの個人データを含めない</label><button id="prepare-independent">独立公式情報の登録を準備</button><button id="prepare-policy-revoke">source policyの停止を準備</button></section><section><h2>操作コマンド</h2><p>準備したJSONを確認し、実行を押してください。追加・複雑な編集はJSONで指定できます。自動承認はありません。</p><textarea id="command" spellcheck="false" aria-label="操作JSON">{"action":"stats"}</textarea><button id="run">実行</button><button id="retry" disabled>同一操作を再送</button><p id="status" role="status"></p><pre id="result"></pre></section><script nonce="' +
     nonce +
     '">(' +
     browser.toString() +

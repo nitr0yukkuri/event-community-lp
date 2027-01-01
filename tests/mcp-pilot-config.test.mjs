@@ -83,8 +83,14 @@ test('pilot runtime enforces credential format, expiry, Skills-off and daily lim
 
 test('read-only preflight verifies exact view and occurrence trigger definitions and all migration names', async () => {
   const { DatabaseSync } = await import('node:sqlite');
-  const { schemaSql, occurrenceSchemaSql, verifyPilotSchema, reviewedSchema, countsSql } =
-    await import('../scripts/preflight-mcp-pilot.mjs');
+  const {
+    schemaSql,
+    occurrenceSchemaSql,
+    independentTablesSql,
+    verifyPilotSchema,
+    reviewedSchema,
+    countsSql,
+  } = await import('../scripts/preflight-mcp-pilot.mjs');
   const expected = await reviewedSchema();
   const db = new DatabaseSync(':memory:');
   try {
@@ -94,6 +100,7 @@ test('read-only preflight verifies exact view and occurrence trigger definitions
       migrations: expected.migrations.map((name) => ({ name })),
       views: db.prepare(schemaSql).all(),
       occurrenceSchema: db.prepare(occurrenceSchemaSql).all(),
+      independentTables: db.prepare(independentTablesSql).all(),
     };
     assert.doesNotThrow(() => verifyPilotSchema(actual, expected));
     assert.deepEqual(
@@ -118,6 +125,32 @@ test('read-only preflight verifies exact view and occurrence trigger definitions
         ),
       /reviewed schema/,
     );
+    assert.throws(() =>
+      verifyPilotSchema(
+        {
+          ...actual,
+          independentTables: actual.independentTables.filter(
+            (t) => t.name !== 'independent_official_attestations',
+          ),
+        },
+        expected,
+      ),
+    );
+    assert.throws(
+      () =>
+        verifyPilotSchema(
+          {
+            ...actual,
+            independentTables: actual.independentTables.map((t) =>
+              t.name === 'independent_source_policies'
+                ? { ...t, sql: 'CREATE TABLE independent_source_policies(id TEXT)' }
+                : t,
+            ),
+          },
+          expected,
+        ),
+      /Production table differs/,
+    );
     // A correct migration ledger and public view cannot attest to missing or
     // replaced DB guards, so the very same metadata query must detect both.
     db.exec('DROP TRIGGER community_occurrence_grant_guard');
@@ -141,6 +174,8 @@ test('read-only preflight verifies exact view and occurrence trigger definitions
     for (const name of [
       'community_occurrence_immutable_update',
       'community_occurrence_immutable_delete',
+      'independent_proof_guard',
+      'independent_policy_revoke_immutable_delete',
     ]) {
       assert.throws(
         () =>

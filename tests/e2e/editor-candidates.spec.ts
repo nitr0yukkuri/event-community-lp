@@ -236,3 +236,74 @@ test('occurrence grant prepares exact status without sending a mutation', async 
     { action: 'occurrenceStatus', slug },
   ]);
 });
+
+test('independent official registration and grant use separately entered evidence, no automatic mutations', async ({
+  page,
+}) => {
+  const commands: any[] = [];
+  const slug = 'event-00000000-0000-0000-0000-000000000001',
+    proofId = 'independent-fixture';
+  await page.route('http://editor.test/**', async (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ contentType: 'text/html', body: editorPage('nonce', 'csrf') });
+    commands.push(route.request().postDataJSON());
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        result: {
+          slug,
+          head_version: 1,
+          published_version: 1,
+          published_at: '2027-01-01T00:00:00.000Z',
+          sequence: 0,
+          action: null,
+          independent_proof_id: proofId,
+          valid_independent_proof_id: proofId,
+          visible: false,
+        },
+      }),
+    });
+  });
+  await page.goto('http://editor.test/');
+  await page.locator('#independent-policy').fill('fixture-policy');
+  await page.locator('#independent-event').fill(JSON.stringify({ name: 'Independent fixture' }));
+  await page.getByRole('button', { name: '独立公式情報の登録を準備' }).click();
+  await expect(page.locator('#status')).toContainText('独立した取得');
+  expect(commands).toHaveLength(0);
+  for (const key of [
+    'independentlyDiscovered',
+    'officialFactsOnly',
+    'termsReviewed',
+    'noPersonalData',
+  ])
+    await page.locator('#independent-' + key).check();
+  await page.getByRole('button', { name: '独立公式情報の登録を準備' }).click();
+  expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({
+    action: 'addIndependentOfficial',
+    policyId: 'fixture-policy',
+    event: { name: 'Independent fixture' },
+    attest: {
+      independentlyDiscovered: true,
+      officialFactsOnly: true,
+      termsReviewed: true,
+      noPersonalData: true,
+    },
+  });
+  expect(commands).toHaveLength(0);
+  await page.locator('#slug').fill(slug);
+  await page.getByRole('button', { name: '開催回の公開状態を確認' }).click();
+  await expect(page.locator('#result')).toContainText(proofId);
+  await page.getByRole('button', { name: '開催回の公開許可を準備', exact: true }).click();
+  await expect(page.locator('#status')).toContainText('承認済み版');
+  await page.getByRole('button', { name: '独立公式情報の公開許可を準備' }).click();
+  expect(JSON.parse(await page.locator('#command').inputValue())).toEqual({
+    action: 'grantIndependentOfficial',
+    slug,
+    version: 1,
+    publishedAt: '2027-01-01T00:00:00.000Z',
+    priorSequence: 0,
+    proofId,
+  });
+  expect(commands).toEqual([{ action: 'occurrenceStatus', slug }]);
+});

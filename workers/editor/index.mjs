@@ -1,5 +1,10 @@
 import { catalog } from '../../shared/catalog/repository.mjs';
 import { occurrenceAction, occurrenceStatus } from '../../shared/catalog/occurrence-grants.mjs';
+import {
+  createIndependentOfficial,
+  independentPolicies,
+  revokeIndependentPolicy,
+} from '../../shared/catalog/independent-official.mjs';
 import { identityMatches } from '../../shared/catalog/identity-review.mjs';
 import { discovery } from '../../shared/discovery/candidates.mjs';
 import { InputError, validActorId } from '../../shared/catalog/domain.mjs';
@@ -51,6 +56,26 @@ const commands = {
   preview: ['slug'],
   identityMatches: ['url', 'start'],
   occurrenceStatus: ['slug'],
+  independentPolicies: [],
+  addIndependentOfficial: ['event', 'policyId', 'attest', 'operationId'],
+  replaceIndependentOfficial: ['slug', 'version', 'event', 'policyId', 'attest', 'operationId'],
+  grantIndependentOfficial: [
+    'slug',
+    'version',
+    'priorSequence',
+    'publishedAt',
+    'proofId',
+    'operationId',
+  ],
+  regrantIndependentOfficial: [
+    'slug',
+    'version',
+    'priorSequence',
+    'publishedAt',
+    'proofId',
+    'operationId',
+  ],
+  revokeIndependentPolicy: ['policyId', 'operationId'],
   grantOccurrence: ['slug', 'version', 'priorSequence', 'publishedAt', 'operationId'],
   regrantOccurrence: ['slug', 'version', 'priorSequence', 'publishedAt', 'operationId'],
   revokeOccurrence: ['slug', 'operationId'],
@@ -75,6 +100,11 @@ const mutations = new Set([
   'approve',
   'reject',
   'unpublish',
+  'addIndependentOfficial',
+  'replaceIndependentOfficial',
+  'grantIndependentOfficial',
+  'regrantIndependentOfficial',
+  'revokeIndependentPolicy',
   'grantOccurrence',
   'regrantOccurrence',
   'revokeOccurrence',
@@ -159,6 +189,37 @@ export async function handleEditor(req, env) {
         break;
       case 'occurrenceStatus':
         value = await occurrenceStatus(env.EVENTS_DB, a.slug, ctx);
+        break;
+      case 'independentPolicies':
+        value = await independentPolicies(env.EVENTS_DB, ctx);
+        break;
+      case 'addIndependentOfficial':
+      case 'replaceIndependentOfficial':
+        if (
+          a.action === 'replaceIndependentOfficial' &&
+          (a.slug === undefined || a.version === undefined)
+        )
+          throw new InputError('Exact replacement identity and revision required');
+        value = await createIndependentOfficial(env.EVENTS_DB, a, ctx);
+        break;
+      case 'revokeIndependentPolicy':
+        value = await revokeIndependentPolicy(env.EVENTS_DB, a.policyId, ctx);
+        break;
+      case 'grantIndependentOfficial':
+      case 'regrantIndependentOfficial':
+        if (!validActorId(a.proofId)) throw new InputError('Independent proof required');
+        value = await occurrenceAction(
+          env.EVENTS_DB,
+          {
+            action: a.action === 'grantIndependentOfficial' ? 'grant' : 'regrant',
+            slug: a.slug,
+            version: a.version,
+            priorSequence: a.priorSequence,
+            publishedAt: a.publishedAt,
+            independentProofId: a.proofId,
+          },
+          ctx,
+        );
         break;
       case 'grantOccurrence':
       case 'regrantOccurrence':
