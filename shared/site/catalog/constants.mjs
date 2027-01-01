@@ -4,6 +4,7 @@ import { escapeHtml as esc } from '../html.mjs';
 
 export const SITE = SITE_NAME;
 export const PAGE_SIZE = 30;
+export const MAX_PAGE = 1000;
 export const CATEGORIES = Object.keys(categoryLabels);
 export const statuses = {
   scheduled: '開催予定',

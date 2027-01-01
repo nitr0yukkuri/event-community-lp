@@ -188,6 +188,7 @@ See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for ac
 - [Deployment](docs/deployment.md)
 - [SEO](docs/seo.md)
 - [Publisher architecture and runbook](docs/publisher.md)
+- [Discord から共有済みの公開イベントを閲覧する（/events）](docs/discord-member-catalog.md)
 - [Discovery architecture](docs/discovery.md)
 - [Discord community sharing and ingress setup](docs/community-sharing.md)
 - [Discord Gateway presence runbook](docs/discord-gateway-cloudflare.md)

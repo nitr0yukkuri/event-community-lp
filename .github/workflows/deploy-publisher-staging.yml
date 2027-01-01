@@ -8,6 +8,11 @@ on:
         required: true
         default: false
         type: boolean
+      member_catalog_enabled:
+        description: Enable the read-only /events command on the staging guild only
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -30,6 +35,9 @@ jobs:
       PUBLISHER_ROLE_IDS: ${{ vars.PUBLISHER_ROLE_IDS }}
       STAGING_D1_ID: ${{ vars.STAGING_D1_ID }}
       PUBLISHER_ENABLED: ${{ inputs.publisher_enabled && 'true' || 'false' }}
+      MEMBER_CATALOG_ENABLED: ${{ inputs.member_catalog_enabled && 'true' || 'false' }}
+      PUBLIC_SITE_URL: ${{ vars.MEMBER_CATALOG_PUBLIC_SITE_URL }}
+      MEMBER_CATALOG_ROLE_FILTERS: ${{ vars.MEMBER_CATALOG_ROLE_FILTERS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,3 +80,8 @@ jobs:
           DISCORD_GUILD_ID: ${{ vars.DISCORD_GUILD_ID }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: node scripts/register-publisher.mjs --apply
+      - name: Register read-only member command in the staging guild
+        if: inputs.member_catalog_enabled
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: node scripts/register-publisher.mjs --member-catalog-only --apply

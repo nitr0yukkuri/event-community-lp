@@ -3,6 +3,7 @@ import { InputError, officialUrl } from '../../shared/catalog/domain.mjs';
 import { runMaintenance } from './maintenance.mjs';
 import { fetchOfficial, extractCandidates } from '../../shared/sources/official.mjs';
 import { parseCommand } from './commands.mjs';
+import { isMemberCatalog, catalogAction } from './member-catalog.mjs';
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const ephemeral = (content) => ({
@@ -320,6 +321,38 @@ export async function handle(request, env, ctx, upstream = fetch) {
   )
     return json({ error: 'unauthorized' }, 401);
   if (i.type === 1) return json({ type: 1 });
+  if (isMemberCatalog(i)) {
+    // A member reads exactly the public Site API. Never route this branch through execute(),
+    // give it editor capabilities, or consult message history. Disabled unless explicitly enabled.
+    if (env.MEMBER_CATALOG_ENABLED !== 'true')
+      return json(ephemeral('イベント一覧は現在利用できません。'));
+    if (
+      !snowflake(i.id) ||
+      !snowflake(env.DISCORD_GUILD_ID) ||
+      i.guild_id !== env.DISCORD_GUILD_ID ||
+      (i.context != null && i.context !== 0) ||
+      !snowflake(i.member?.user?.id) ||
+      (i.type === 3 && !(i.message?.flags & 64)) ||
+      typeof i.token !== 'string' ||
+      !i.token ||
+      i.token.length > 512
+    )
+      return json(ephemeral('この操作は利用できません。'));
+    let read;
+    try {
+      read = catalogAction(i, env);
+    } catch {
+      return json(ephemeral('この操作は利用できません。/events から開き直してください。'));
+    }
+    ctx.waitUntil(
+      (async () => {
+        const message = await read(upstream);
+        if (!(await complete(i, message, upstream))) console.warn('member_catalog_response_failed');
+      })(),
+    );
+    // Defer a new ephemeral slash response or an update of an existing ephemeral message.
+    return json(i.type === 3 ? { type: 6 } : { type: 5, data: { flags: 64 } });
+  }
   if (!authorized(i, env) || !snowflake(i.id))
     return json(ephemeral('この操作は許可されていません。'));
   let command;

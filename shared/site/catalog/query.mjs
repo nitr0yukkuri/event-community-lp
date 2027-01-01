@@ -1,4 +1,4 @@
-import { baseQuery, CATEGORIES, PAGE_SIZE, canonicalPath } from './constants.mjs';
+import { baseQuery, CATEGORIES, MAX_PAGE, PAGE_SIZE, canonicalPath } from './constants.mjs';
 import { TAGS, AUDIENCES } from '../../catalog/taxonomy.mjs';
 import { assertGeography, PREFECTURES } from '../../catalog/domain.mjs';
 import { jstDate } from '../../search/contract.mjs';
@@ -11,6 +11,7 @@ export function listOptions(url, fixed = {}) {
   const keys = [
     'category',
     'support',
+    'deadline',
     'when',
     'page',
     'region',
@@ -37,18 +38,19 @@ export function listOptions(url, fixed = {}) {
   )
     return null;
   const category = fixed.category ?? p.get('category') ?? null;
-  const supportOnly =
-    p.get('support') === 'deadline_future'
-      ? 'deadline_future'
-      : (fixed.support ?? p.get('support') === 'yes');
+  const supportOnly = ['deadline_future', 'deadline_passed'].includes(p.get('support'))
+    ? p.get('support')
+    : (fixed.support ?? p.get('support') === 'yes');
   const when = p.get('when') ?? 'upcoming';
+  const deadline = p.get('deadline');
   const pageNum = p.get('page') ?? '1';
   if (
     (category !== null && !CATEGORIES.includes(category)) ||
-    !['upcoming', 'past', 'all'].includes(when) ||
+    !['upcoming', 'past', 'completed', 'all'].includes(when) ||
+    (deadline !== null && !['future', 'passed', 'unknown'].includes(deadline)) ||
     !/^[1-9]\d{0,3}$/.test(pageNum) ||
-    Number(pageNum) > 1000 ||
-    (p.has('support') && !['yes', 'deadline_future'].includes(p.get('support')))
+    Number(pageNum) > MAX_PAGE ||
+    (p.has('support') && !['yes', 'deadline_future', 'deadline_passed'].includes(p.get('support')))
   )
     return null;
   const region = fixed.region ?? p.get('region'),
@@ -97,6 +99,7 @@ export function listOptions(url, fixed = {}) {
   return {
     category,
     support: supportOnly,
+    deadline,
     region,
     format,
     tag,

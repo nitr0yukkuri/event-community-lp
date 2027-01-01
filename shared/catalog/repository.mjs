@@ -471,6 +471,7 @@ export function catalog(db, { communityOnly = false } = {}) {
     async list({
       category = null,
       support = false,
+      deadline = null,
       region = null,
       format = null,
       tag = null,
@@ -503,7 +504,10 @@ export function catalog(db, { communityOnly = false } = {}) {
       assertGeography({ region, prefecture, format });
       const parts = [],
         args = [];
-      if (!['upcoming', 'past', 'all', 'calendar'].includes(when) || !Number.isFinite(now))
+      if (
+        !['upcoming', 'past', 'completed', 'all', 'calendar'].includes(when) ||
+        !Number.isFinite(now)
+      )
         throw new InputError('期間が不正です');
       const endExpr = "coalesce(json_extract(payload,'$.end_at'),start_at)";
       if (when === 'upcoming' || when === 'calendar') {
@@ -518,6 +522,20 @@ export function catalog(db, { communityOnly = false } = {}) {
         );
         args.push(new Date(now).toISOString());
       }
+      if (when === 'completed') {
+        // Match eventPhase: a passed start alone never proves an event finished.
+        parts.push(
+          "(json_extract(payload,'$.event_status')='completed' OR (json_extract(payload,'$.event_status')='scheduled' AND json_extract(payload,'$.end_at')<=?))",
+        );
+        args.push(new Date(now).toISOString());
+      }
+      if (deadline !== null) {
+        if (deadline === 'unknown') parts.push('deadline_at IS NULL');
+        else if (deadline === 'future' || deadline === 'passed') {
+          parts.push(deadline === 'future' ? 'deadline_at>?' : 'deadline_at<=?');
+          args.push(new Date(now).toISOString());
+        } else throw new InputError('募集期限条件が不正です');
+      }
       if (when === 'upcoming')
         parts.push(
           "json_extract(payload,'$.event_status') NOT IN ('cancelled','completed','postponed')",
@@ -529,7 +547,7 @@ export function catalog(db, { communityOnly = false } = {}) {
         args.push(category);
       }
       if (support) {
-        if (support !== true && support !== 'deadline_future')
+        if (support !== true && !['deadline_future', 'deadline_passed'].includes(support))
           throw new InputError('支援条件が不正です');
         parts.push("support_status='yes'");
         if (support === 'deadline_future') {
@@ -544,6 +562,14 @@ export function catalog(db, { communityOnly = false } = {}) {
             );
             args.push(new Date(now).toISOString(), new Date(now).toISOString());
           }
+        }
+        if (support === 'deadline_passed') {
+          // Every listed scholarship must have a known elapsed deadline.
+          // A future or missing deadline prevents claiming that all deadlines passed.
+          parts.push(
+            "((json_array_length(payload,'$.scholarship_programs')>0 AND NOT EXISTS(SELECT 1 FROM json_each(payload,'$.scholarship_programs') p WHERE json_extract(p.value,'$.deadline_at') IS NULL OR json_extract(p.value,'$.deadline_at')>?)) OR (coalesce(json_array_length(payload,'$.scholarship_programs'),0)=0 AND json_extract(payload,'$.support_deadline_at')<=?))",
+          );
+          args.push(new Date(now).toISOString(), new Date(now).toISOString());
         }
       }
       if (region !== null) {
