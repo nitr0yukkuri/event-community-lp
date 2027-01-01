@@ -29,9 +29,14 @@ for (const width of [375, 1280]) {
             url: 'https://events.example.net/event-' + i,
             start: date(14 + i),
             deadline: date(i + 1),
-            format: 'online',
+            format: i === 0 ? 'offline' : i === 1 ? 'hybrid' : 'online',
+            ...(i === 0
+              ? { location: '大阪・梅田', address_region: '大阪府', address_country: 'JP' }
+              : i === 1
+                ? { location: '京都市', address_region: '京都府', address_country: 'JP' }
+                : {}),
             category,
-            organizer: '架空の関西技術コミュニティ',
+            organizer: ['架空の関西技術コミュニティ', '架空の学生開発部', '架空のGo勉強会'][i],
             registration: 'open',
             source_checked_at: date(-1),
           }),
@@ -76,8 +81,14 @@ for (const width of [375, 1280]) {
       await page.goto('https://community.example.net/events/');
       const cards = page.locator('.event-list .event-row');
       await expect(cards).toHaveCount(3);
-      await expect(page.getByText('このページに3件')).toBeVisible();
-      await expect(page.getByText('締切7日以内 3件', { exact: false })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: '公開イベント（このページに3件）' }),
+      ).toHaveCount(1);
+      await expect(page.locator('.catalog-stats')).toHaveCount(0);
+      await expect(cards.first().getByText('大阪府', { exact: true })).toBeVisible();
+      await expect(cards.nth(1).getByText('ハイブリッド', { exact: true })).toBeVisible();
+      await expect(cards.last().getByText('オンライン', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: '検索条件を確認' })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
@@ -120,8 +131,10 @@ for (const width of [375, 1280]) {
       expect(boxes[0]!.y).toBeLessThan(visibleBottom - 60);
       expect(dateBox!.y + dateBox!.height).toBeLessThan(visibleBottom);
       expect(titleBox!.y + titleBox!.height).toBeLessThan(visibleBottom);
-      if (width < 680) expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y);
-      else expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x);
+      expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y);
+      expect(boxes[1]!.x).toBeCloseTo(boxes[0]!.x, 1);
+      const firstCard = page.locator('.event-list .event-card').first();
+      expect(await firstCard.evaluate((card) => getComputedStyle(card).borderRadius)).toBe('0px');
       await expect(cards.first()).toHaveAttribute('href', '/events/' + rows[0].slug + '/');
       await expect(page.locator('.event-list img')).toHaveCount(0);
       expect(outsiders).toEqual([]);

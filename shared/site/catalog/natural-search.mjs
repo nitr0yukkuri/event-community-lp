@@ -85,8 +85,8 @@ function completionPreview(intent) {
 export function naturalSearchEntry(env) {
   if (env.NATURAL_SEARCH_ENABLED !== 'true') return '';
   return (
-    '<form class="catalog-primary-search" method="post" action="/events/ai/"><label class="sr-only" for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="1" maxlength="240" placeholder="例：関西でGo" required></textarea>' +
-    '<button type="submit" aria-label="条件確認（検索条件を確認する）">条件確認</button>' +
+    '<form class="catalog-primary-search" method="post" action="/events/ai/"><div class="catalog-search-line"><label class="sr-only" for="natural-query">探したいイベント</label><textarea id="natural-query" name="query" rows="1" maxlength="240" placeholder="例：関西でGo" required></textarea>' +
+    '<button type="submit" aria-label="検索条件を確認">条件を確認</button></div>' +
     completionOptIn(env) +
     (llmOn(env) && !completionOn(env) ? '<p class="small">AIが条件の解釈を補助します。</p>' : '') +
     '</form>'

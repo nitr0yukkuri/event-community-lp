@@ -33,10 +33,8 @@ test('compact result row presents title, explicit JST date and verification warn
     /datetime="2027-01-22T01:00:00.000Z" title="2027-01-22T10:00\+09:00">1\/22 \(金\) JST/,
   );
   assert.match(row, /公式情報の再確認が必要/);
-  assert.doesNotMatch(
-    row,
-    /締切まで|大阪府|梅田|募集状況未確認|学生支援あり|event-topics|event-art/,
-  );
+  assert.match(row, /大阪府/);
+  assert.doesNotMatch(row, /締切まで|梅田|募集状況未確認|学生支援あり|event-topics|event-art/);
 });
 
 test('JST display crosses the date boundary but original source time remains in the time title', () => {
@@ -60,9 +58,10 @@ test('JST display crosses the date boundary but original source time remains in 
   assert.doesNotMatch(row, /23:59 UTC/);
 });
 
-test('location and full eligibility facts are no longer repeated in the list', () => {
+test('the list includes only concise available location, not full eligibility facts', () => {
   const row = card({ ...base, location: '大阪・梅田', organizer: '架空運営' }, now);
   assert.match(row, /架空運営/);
+  assert.match(row, /大阪府/);
   assert.doesNotMatch(row, /大阪・梅田|現地開催|募集状況|参加費|学生支援/);
 });
 

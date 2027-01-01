@@ -50,16 +50,20 @@ export function card(e, now = Date.now()) {
     ? statuses[phase]
     : null;
   const needsCheck = e.event_recheck_required || e.scholarship_recheck_required || e.stale;
+  const location =
+    e.format === 'online'
+      ? formats.online
+      : e.address_region || e.location || formats[e.format] || null;
+  const attributes = [
+    categoryLabels[e.category],
+    location,
+    ...(e.format === 'hybrid' && location !== formats.hybrid ? [formats.hybrid] : []),
+    e.organizer,
+  ].filter(Boolean);
   return (
     '<article class="event-card"><a class="event-row" href="' +
     pathFor(e.slug) +
-    '"><div class="event-copy"><h2>' +
-    esc(e.name) +
-    '</h2><p class="event-kicker"><span>' +
-    esc(categoryLabels[e.category]) +
-    '</span>' +
-    (e.organizer ? '<span>' + esc(e.organizer) + '</span>' : '') +
-    '</p><div class="event-meta-line"><span class="event-date"><time datetime="' +
+    '"><div class="event-timing"><span class="event-date"><time datetime="' +
     esc(e.start_at) +
     '" title="' +
     esc(e.start) +
@@ -71,11 +75,20 @@ export function card(e, now = Date.now()) {
       : '<span class="deadline-badge">締切まで' +
         (approaching === 1 ? '24時間以内' : approaching + '日以内') +
         '</span>') +
-    (exceptional ? '<span class="event-state">' + esc(exceptional) + '</span>' : '') +
-    (needsCheck
-      ? '<span class="event-state" title="公式情報の再確認が必要です。">要確認</span>'
+    '</div><div class="event-copy"><h2>' +
+    esc(e.name) +
+    '</h2><p class="event-kicker">' +
+    attributes.map((attribute) => '<span>' + esc(attribute) + '</span>').join('') +
+    '</p>' +
+    (exceptional || needsCheck
+      ? '<div class="event-state-line">' +
+        (exceptional ? '<span class="event-state">' + esc(exceptional) + '</span>' : '') +
+        (needsCheck
+          ? '<span class="event-state" title="公式情報の再確認が必要です。">要確認</span>'
+          : '') +
+        '</div>'
       : '') +
-    '</div></div><span class="row-arrow" aria-hidden="true">→</span></a></article>'
+    '</div></a></article>'
   );
 }
 export function tagMarkup(e) {
@@ -138,11 +151,11 @@ export function keywordSearch(opts, params) {
     .join('');
   return (
     '<form class="catalog-primary-search" method="get" action="/events/">' +
-    '<label class="sr-only" for="primary-query">キーワードで探す</label><input id="primary-query" name="q" type="search" maxlength="80" value="' +
+    '<div class="catalog-search-line"><label class="sr-only" for="primary-query">キーワードで探す</label><input id="primary-query" name="q" type="search" maxlength="80" value="' +
     esc(opts.q ?? '') +
     '" placeholder="イベント名・主催者を検索">' +
     hidden +
-    '<button type="submit">検索</button></form>'
+    '<button type="submit">検索</button></div></form>'
   );
 }
 export function filterForm(

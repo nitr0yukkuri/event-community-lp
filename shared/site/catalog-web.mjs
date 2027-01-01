@@ -23,7 +23,6 @@ import {
   activeFilters,
   listNav,
   keywordSearch,
-  approachingDeadline,
   editorialSection,
   card,
   crumbsFor,
@@ -72,7 +71,6 @@ export async function listPage(request, env, fixed = {}) {
     const events = await catalog(env.EVENTS_DB, { communityOnly: true }).list({ ...opts, now }),
       hasNext = events.length > PAGE_SIZE,
       rows = events.slice(0, PAGE_SIZE);
-    const urgentCount = rows.filter((e) => approachingDeadline(e, now) !== null).length;
     if (opts.page > 1 && !rows.length) return errorPage(404, 'ページが見つかりません');
     const title = fixed.support
       ? '学生支援のある技術イベント'
@@ -121,11 +119,7 @@ export async function listPage(request, env, fixed = {}) {
     const content =
       '<div class="catalog-list-view"><div class="catalog-heading"><h1>' +
       (path === '/events/' ? 'イベントを探す' : title) +
-      '</h1><p class="catalog-stats">このページに' +
-      rows.length +
-      '件' +
-      (urgentCount ? ' · 締切7日以内 ' + urgentCount + '件' : '') +
-      '</p></div><section id="event-search-controls" class="catalog-search" aria-label="イベント検索">' +
+      '</h1></div><section id="event-search-controls" class="catalog-search" aria-label="イベント検索">' +
       (naturalOn ? naturalSearchEntry(env) : keywordSearch(opts, params)) +
       '</section><div class="catalog-tools">' +
       listNav(opts, params) +
@@ -137,7 +131,9 @@ export async function listPage(request, env, fixed = {}) {
       naturalSearchExamples(env) +
       '</div></details></div><section class="catalog-results" aria-labelledby="results-title"><h2 id="results-title" class="sr-only">' +
       (filtered ? '検索結果' : '公開イベント') +
-      '</h2>' +
+      '（このページに' +
+      rows.length +
+      '件）</h2>' +
       (rows.length
         ? '<div class="event-list">' + rows.map((e) => card(e, now)).join('') + '</div>'
         : empty) +

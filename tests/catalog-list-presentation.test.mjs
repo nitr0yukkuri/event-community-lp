@@ -55,6 +55,10 @@ test('deadline urgency uses verified, future general deadlines, not registration
   const html = card(e, now);
   assert.match(html, /締切まで7日以内/);
   assert.match(html, /ハッカソン/);
+  assert.match(html, /オンライン/);
+  assert.match(card({ ...e, format: 'hybrid', location: '<venue>' }, now), /&lt;venue&gt;/);
+  assert.match(card({ ...e, format: 'hybrid', location: '<venue>' }, now), /ハイブリッド/);
+  assert.doesNotMatch(card({ ...e, location: '<venue>' }, now), /&lt;venue&gt;/);
   assert.match(html, /JST/);
   assert.doesNotMatch(html, /event-art|募集状況未確認|参加費未確認/);
   assert.match(html, /&lt;title&gt; Synthetic event 0/);
@@ -96,7 +100,7 @@ test('list dates are JST while preserving the original instant; warnings remain 
   assert.match(html, /要確認/);
   assert.doesNotMatch(html, /締切まで/);
 });
-test('list summary is page scoped and natural presets remain POST with no AI consent', async () => {
+test('accessible result count is page scoped and natural presets remain POST with no AI consent', async () => {
   // The persisted facts have second precision; normalize the dynamic reference accordingly.
   const at = Math.floor(Date.now() / 1000) * 1000;
   const rows = [
@@ -109,7 +113,7 @@ test('list summary is page scoped and natural presets remain POST with no AI con
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /このページに4件/);
-  assert.match(html, /締切7日以内 1件/);
+  assert.doesNotMatch(html, /catalog-stats|締切7日以内 1件|row-arrow/);
   assert.match(html, /class="event-list"/);
   assert.match(html, /<details class="catalog-filter-disclosure"><summary>絞り込み/);
   assert.doesNotMatch(html, /event-art|class="breadcrumbs"|class="discord-cta"/);
