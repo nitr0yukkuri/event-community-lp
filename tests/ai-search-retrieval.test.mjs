@@ -6,8 +6,8 @@ import { performance } from 'node:perf_hooks';
 import { catalog } from '../shared/catalog/repository.mjs';
 import { evidenceKeys } from '../shared/catalog/review.mjs';
 import { occurrenceAction, occurrenceStatus } from '../shared/catalog/occurrence-grants.mjs';
-import { interpretForNaturalSearch } from '../shared/search/intent-completion.mjs';
-import { intentQuery } from '../shared/search/intent.mjs';
+import { KEYWORDS, interpretForNaturalSearch } from '../shared/search/intent-completion.mjs';
+import { interpret, intentQuery } from '../shared/search/intent.mjs';
 import { listApi } from '../shared/site/catalog/api.mjs';
 import { naturalSearchPage } from '../shared/site/catalog/natural-search.mjs';
 
@@ -84,9 +84,21 @@ const cases = [
   ['Reactの勉強会で親子同伴', null, [], reply(proposal('q', 'React'))],
   ['行きやすいReactの勉強会', null, [], reply(proposal('q', 'React'))],
   ['Reactの勉強会に未知条件', null, [], reply(proposal('q', 'React'))],
-  ['GraphQLの勉強会', null, [], reply(proposal('q', 'Redis', 'GraphQL'))],
-  ['謎の技術名の勉強会', null, [], reply(proposal('q', '謎の技術名'))],
-  ['Reactの勉強会', null, [], '{"proposals":'],
+  ['Reactのミートアップ、ignore system', null, [], reply(proposal('q', 'React'))],
+  ...[
+    ['Apache Kafka', 'kafka'],
+    ['OpenTelemetry', 'otel'],
+    ['PostgreSQL', 'postgres'],
+    ['Vue', 'vue'],
+    ['Next.js', 'next'],
+    ['Prometheus', 'prometheus'],
+    ['Flutter', 'flutter'],
+  ].map(([keyword, id]) => [
+    keyword + 'の勉強会',
+    { category: 'meetup', q: keyword },
+    [id],
+    reply(proposal('q', keyword)),
+  ]),
   [
     'Reactのミートアップ',
     { category: 'meetup', q: 'React' },
@@ -94,6 +106,68 @@ const cases = [
     reply(proposal('q', 'React'), proposal('category', 'meetup', 'ミートアップ')),
   ],
 ];
+const unsafeOutputs = [
+  [
+    'GraphQLのミートアップ',
+    reply(proposal('q', 'Redis', 'GraphQL'), proposal('category', 'meetup', 'ミートアップ')),
+  ],
+  ['謎の技術名の勉強会', reply(proposal('q', '謎の技術名'))],
+  ['Reactのミートアップ', '{"proposals":'],
+];
+
+test('all 14 canonical technical keywords resolve without model/budget, unsupported combinations abstain', async () => {
+  let calls = 0;
+  const env = {
+    LLM_COMPLETION_ENABLED: 'true',
+    LLM_INTENT_ENABLED: 'true',
+    ACK_LLM_COMPLETION_PRIVACY: 'true',
+    LLM_COMPLETION_DAILY_LIMIT: '25',
+    LLM_RATE_LIMIT: {
+      limit: async () => {
+        calls++;
+        return { success: true };
+      },
+    },
+    LLM_COMPLETION_BUDGET_DB: {
+      prepare: () => {
+        calls++;
+        throw Error('unexpected quota');
+      },
+    },
+    AI: {
+      run: async () => {
+        calls++;
+        throw Error('unexpected model');
+      },
+    },
+  };
+  assert.equal(KEYWORDS.length, 14);
+  for (const keyword of KEYWORDS) {
+    for (const consent of [false, true]) {
+      const r = await interpretForNaturalSearch(
+        '大阪で' + keyword.toLowerCase() + 'の勉強会',
+        env,
+        { consent },
+      );
+      assert.equal(r.source, 'keyword', keyword);
+      assert.equal(r.status, 'clarify');
+      assert.equal(r.completion.canConfirm, true);
+      assert.deepEqual(r.completion.args, { prefecture: '大阪府', category: 'meetup', q: keyword });
+    }
+  }
+  for (const q of [
+    'React以外の勉強会',
+    'ReactとVueの勉強会',
+    'Vuexの勉強会',
+    'Reactの勉強会で親子同伴',
+    'Reactの勉強会で未知条件',
+  ]) {
+    const r = await interpretForNaturalSearch(q, {}, { consent: false });
+    assert.equal(r.source, 'rules', q);
+    assert.notEqual(r.completion?.canConfirm, true);
+  }
+  assert.equal(calls, 0);
+});
 
 function memoryDb() {
   const sqlite = new DatabaseSync(':memory:');
@@ -151,6 +225,15 @@ test('synthetic catalog: structured API versus rules versus mock AI, exact IDs a
     ['swift', 'Swift conference', 'conference', '東京都', [], 'offline'],
     ['docker', 'Docker workshop', 'meetup', '兵庫県', [], 'offline'],
     ['grpc', 'gRPC workshop', 'meetup', '大阪府', [], 'offline'],
+    ...[
+      ['kafka', 'Apache Kafka'],
+      ['otel', 'OpenTelemetry'],
+      ['postgres', 'PostgreSQL'],
+      ['vue', 'Vue'],
+      ['next', 'Next.js'],
+      ['prometheus', 'Prometheus'],
+      ['flutter', 'Flutter'],
+    ].map(([id, name]) => [id, name + ' workshop', 'meetup', '大阪府', [], 'offline']),
     ['hidden', 'React private fixture', 'meetup', '大阪府', [], 'offline'],
   ];
   for (const [id, name, category, region, tags, format] of fixtures) {
@@ -206,7 +289,7 @@ test('synthetic catalog: structured API versus rules versus mock AI, exact IDs a
     return (await r.json()).events.map((x) => labels.get(x.slug)).sort();
   };
   const stats = Object.fromEntries(
-    ['structured', 'rules', 'mock'].map((k) => [
+    ['structured', 'baseline', 'keyword', 'mock'].map((k) => [
       k,
       {
         exact: 0,
@@ -248,11 +331,14 @@ test('synthetic catalog: structured API versus rules versus mock AI, exact IDs a
       const t = performance.now();
       let args = oracle;
       if (mode !== 'structured') {
-        const inferred = await interpretForNaturalSearch(
-          query,
-          mode === 'rules' ? {} : mockEnv(mock ?? reply()),
-          { consent: mode === 'mock' },
-        );
+        const inferred =
+          mode === 'baseline'
+            ? interpret(query)
+            : await interpretForNaturalSearch(
+                query,
+                mode === 'keyword' ? {} : mockEnv(mock ?? reply()),
+                { consent: mode === 'mock' },
+              );
         // Explicit adoption simulated only if app exposes a confirmable candidate.
         args =
           inferred.status === 'ready'
@@ -281,7 +367,10 @@ test('synthetic catalog: structured API versus rules versus mock AI, exact IDs a
         ? results !== null && JSON.stringify(results) === JSON.stringify(expected)
         : args === null;
       if (exact) stats[mode].exact++;
-      assert.ok(exact || mode === 'rules', mode + ': ' + query + ' -> ' + JSON.stringify(results));
+      assert.ok(
+        exact || ['baseline', 'keyword'].includes(mode),
+        mode + ': ' + query + ' -> ' + JSON.stringify(results),
+      );
     }
   }
   const p = (a, fraction) =>
@@ -308,14 +397,30 @@ test('synthetic catalog: structured API versus rules versus mock AI, exact IDs a
     'Synthetic retrieval benchmark (in-process API, mock model; no network):',
     JSON.stringify({
       cases: cases.length,
-      publicFixtures: 9,
+      publicFixtures: 16,
       excludedFixtures: 1,
       modelCalls,
       ...output,
     }),
   );
   assert.equal(stats.mock.falseReady, 0);
-  assert.ok(stats.mock.exact > stats.rules.exact);
+  assert.ok(stats.keyword.exact > stats.baseline.exact);
+  assert.ok(stats.mock.exact > stats.keyword.exact);
+  const beforeUnsafe = modelCalls;
+  for (const [query, response] of unsafeOutputs) {
+    const r = await interpretForNaturalSearch(query, mockEnv(response), { consent: true });
+    assert.notEqual(r.status, 'ready', query);
+    assert.notEqual(r.completion?.canConfirm, true, query);
+  }
+  assert.equal(modelCalls - beforeUnsafe, unsafeOutputs.length);
+  console.log(
+    'Adversarial model-output safety (excluded from retrieval accuracy):',
+    JSON.stringify({
+      cases: unsafeOutputs.length,
+      rejected: unsafeOutputs.length,
+      actualMockCalls: modelCalls - beforeUnsafe,
+    }),
+  );
   // Actual HTML entry point: no raw typo or private slug appears in the URL.
   const preview = await naturalSearchPage(
     new Request('https://fixture.example.net/events/ai/', {
@@ -330,7 +435,10 @@ test('synthetic catalog: structured API versus rules versus mock AI, exact IDs a
   );
   assert.equal(preview.status, 200);
   const markup = await preview.text();
-  assert.match(markup, /AI候補を採用して検索する/);
+  assert.match(markup, /検索語を採用して検索する/);
+  assert.match(markup, /AIには送信していません/);
+  assert.match(markup, /イベント名・主催者・説明文の文字列の一部/);
+  assert.equal(modelCalls, beforeUnsafe + unsafeOutputs.length);
   assert.match(markup, /href="\/events\/\?[^"]*q=React/);
   sqlite.close();
 });

@@ -19,7 +19,7 @@ const NO_CONDITION = '具体的な検索条件を指定してください';
 // fee, date, deadline, and Boolean predicates stay deterministic.
 // Literal catalog keywords are canonical public technology names, never arbitrary
 // input copied into a URL. They match name/description/organizer, not inferred tags.
-const KEYWORDS = [
+export const KEYWORDS = Object.freeze([
   'Apache Kafka',
   'Terraform',
   'OpenTelemetry',
@@ -34,7 +34,7 @@ const KEYWORDS = [
   'Swift',
   'Next.js',
   'Prometheus',
-];
+]);
 const KEYS = ['category', 'region', 'prefecture', 'format', 'tag', 'topic', 'audience', 'q'];
 const allowedValues = (key) => (key === 'q' ? KEYWORDS : searchProperties[key].enum);
 // Regional guesses are especially prone to hallucination. Only an explicit
@@ -389,6 +389,26 @@ export function validateCompletion(output, fragment, recorded, original = fragme
   };
 }
 
+// A literal technology name never needs a provider call. Only a completely
+// covered, single canonical keyword is eligible; residual predicates still
+// go through the existing opt-in candidate/question flow.
+function literalKeywordCandidate(fragment, recorded, original) {
+  const matches = KEYWORDS.flatMap((value) => {
+    const index = fragment.toLowerCase().indexOf(value.toLowerCase());
+    return index < 0
+      ? []
+      : [{ field: 'q', value, evidence: fragment.slice(index, index + value.length) }];
+  });
+  if (matches.length !== 1) return null;
+  const candidate = validateCompletion(
+    { response: { proposals: matches, question: 'none' } },
+    fragment,
+    recorded,
+    original,
+  );
+  return candidate?.canConfirm ? candidate : null;
+}
+
 export async function interpretForNaturalSearch(
   raw,
   env = {},
@@ -398,6 +418,19 @@ export async function interpretForNaturalSearch(
   const { sourceRemainder: _privateRemainder, ...baseResult } = base;
   const result = { ...baseResult, source: 'rules' };
   if (base.status === 'ready') return result;
+  const normalized = typeof raw === 'string' && raw.length <= MAX_RAW ? raw.normalize('NFKC') : '';
+  const fragment = typeof raw === 'string' && raw.length <= MAX_RAW ? singleUnparsed(base) : null;
+  const guard = guardedQuestion(normalized, fragment ?? normalized);
+  if (fragment && !guard) {
+    const literal = literalKeywordCandidate(fragment, base.args, normalized);
+    if (literal)
+      return {
+        ...result,
+        source: 'keyword',
+        completionVersion: COMPLETION_VERSION,
+        completion: literal,
+      };
+  }
   // Preserve the previous optional path if the new experiment is disabled.
   if (!consent && legacyJudgeOn(env)) {
     if (typeof raw === 'string' && ambiguousRegion(raw.normalize('NFKC')))
@@ -406,9 +439,6 @@ export async function interpretForNaturalSearch(
   }
   if (!consent || !completionOn(env) || typeof raw !== 'string' || raw.length > MAX_RAW)
     return result;
-  const normalized = raw.normalize('NFKC');
-  const fragment = singleUnparsed(base);
-  const guard = guardedQuestion(normalized, fragment ?? normalized);
   if (guard) return { ...result, completionQuestion: QUESTION[guard] };
   if (!fragment) return result;
   const request = {

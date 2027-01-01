@@ -29,9 +29,19 @@ const conditionsMarkup = (args) =>
 function completionPreview(intent) {
   const c = intent.completion;
   if (!c) return '';
+  const literal = intent.source === 'keyword';
   return (
-    '<section class="completion-preview" aria-label="AI補完候補"><h3>AIの補完候補（未確定）</h3>' +
-    '<p>AIは検索条件の候補だけを提案しました。元の条件を置き換えず、イベント情報は生成しません。</p>' +
+    '<section class="completion-preview" aria-label="' +
+    (literal ? 'キーワード候補' : 'AI補完候補') +
+    '"><h3>' +
+    (literal ? 'キーワード検索候補（未確定）' : 'AIの補完候補（未確定）') +
+    '</h3>' +
+    (literal
+      ? '<p>技術名を原文から確認しました。AIには送信していません。</p>'
+      : '<p>AIは検索条件の候補だけを提案しました。元の条件を置き換えず、イベント情報は生成しません。</p>') +
+    (Object.hasOwn(c.args, 'q')
+      ? '<p>検索語はイベント名・主催者・説明文の文字列の一部に一致する情報を探します。技術タグや内容の確約ではありません。</p>'
+      : '') +
     (c.proposals.length
       ? '<ul>' +
         c.proposals
@@ -64,7 +74,9 @@ function completionPreview(intent) {
         conditionsMarkup(c.args) +
         '<p>対象国：日本と確認済みの公開イベント</p><p><a class="cta" href="/events/?' +
         esc(intentQuery(c.args)) +
-        '">AI候補を採用して検索する</a> ／ <a href="#query">入力を書き直す</a></p>'
+        '">' +
+        (literal ? '検索語を採用して検索する' : 'AI候補を採用して検索する') +
+        '</a> ／ <a href="#query">入力を書き直す</a></p>'
       : '') +
     '</section>'
   );
@@ -152,9 +164,11 @@ export async function naturalSearchPage(request, env) {
           '</dl><p>対象国：日本と確認済みの公開イベント</p><p><a href="#query">入力を書き直す</a> ／ <a class="cta" href="/events/?' +
           esc(intentQuery(intent.args)) +
           '">この条件で検索する</a></p>'
-        : '<p>条件を完全に解釈できませんでした。条件を勝手に緩和しません。</p><ul>' +
-          intent.reasons.map((x) => '<li>' + esc(x) + '</li>').join('') +
-          '</ul>' +
+        : (intent.source === 'keyword'
+            ? '<p>技術名を検索語として確認しました。検索前に条件を確認してください。</p>'
+            : '<p>条件を完全に解釈できませんでした。条件を勝手に緩和しません。</p><ul>' +
+              intent.reasons.map((x) => '<li>' + esc(x) + '</li>').join('') +
+              '</ul>') +
           (Object.keys(intent.args).length
             ? '<h3>ルールで確認できた条件</h3>' + conditionsMarkup(intent.args)
             : '') +
@@ -163,7 +177,10 @@ export async function naturalSearchPage(request, env) {
             ? '<p>現在AI補完を利用できません。条件を書き直すか通常検索を利用してください。</p>'
             : '') +
           completionPreview(intent) +
-          '<p>地域・技術・開催日などを短く書き直してください。参加資格や募集状況は公式情報も確認してください。</p><p><a href="#query">入力を書き直す</a> ／ <a href="/events/">通常検索を開く</a></p>') +
+          (intent.source === 'keyword'
+            ? ''
+            : '<p>地域・技術・開催日などを短く書き直してください。参加資格や募集状況は公式情報も確認してください。</p>') +
+          '<p><a href="#query">入力を書き直す</a> ／ <a href="/events/">通常検索を開く</a></p>') +
       '</section>';
   }
   const content =
