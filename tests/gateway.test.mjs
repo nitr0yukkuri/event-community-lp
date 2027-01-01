@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { webcrypto } from 'node:crypto';
 import gatewayWorker, { DiscordGateway } from '../workers/gateway/index.mjs';
 
@@ -451,4 +452,28 @@ test('disable while an alarm setup awaits storage does not re-arm or connect', a
   assert.deepEqual(await response.json(), { state: 'disabled' });
   assert.equal(sets, 0);
   assert.equal(deletes, 1);
+});
+
+test('presence candidate cannot target the deployed Gateway through repository default ops paths', async () => {
+  const config = JSON.parse(await readFile('workers/gateway/wrangler.jsonc', 'utf8'));
+  assert.equal(config.name, 'event-community-gateway-presence-candidate');
+  assert.equal(config.workers_dev, false);
+  assert.equal(config.preview_urls, false);
+  assert.equal(config.vars.GATEWAY_PRESENCE_ENABLED, 'false');
+  assert.equal(config.keep_vars, true);
+  assert.equal(config.routes, undefined);
+  assert.equal(config.route, undefined);
+  const setup = await readFile('scripts/configure-discord-gateway-cloudflare.ps1', 'utf8');
+  const executable = setup
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+  assert.equal(executable.length, 2);
+  assert.match(executable[0], /^\$ErrorActionPreference = 'Stop'$/);
+  assert.match(executable[1], /^throw 'Gateway setup is blocked:/);
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+  assert.equal(
+    pkg.scripts['check:gateway'],
+    'wrangler deploy --dry-run --config workers/gateway/wrangler.jsonc',
+  );
 });
