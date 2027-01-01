@@ -1173,6 +1173,130 @@ test('host quota delays second request without consuming a retry', async () => {
   }
 });
 
+test('stale discovery claims cannot reserve host quota or fetch an official URL', async () => {
+  const { db, sqlite } = database();
+  try {
+    let now = Date.now();
+    const url = 'https://events.example.net/conference/stale';
+    const policy = JSON.stringify([{ origin: new URL(url).origin, pathPrefix: '/conference' }]);
+    const s = discovery(db, { policy, enabled: true, clock: () => now });
+    await s.enqueue(url);
+    const claimed = await s.claim();
+    now += 120001;
+    const current = await s.claim();
+    assert.equal(current.id, claimed.id);
+    assert.notEqual(current.lease_id, claimed.lease_id);
+    assert.equal(await s.reserveHost(claimed), false);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM discovery_host_limits').get().n, 0);
+    assert.equal(await s.reserveHost(current), true);
+    assert.equal(sqlite.prepare('SELECT requests FROM discovery_host_limits').get().requests, 1);
+    assert.equal(await s.fail(current, 'not_found'), true);
+    now += 61000;
+    assert.equal(await s.reserveHost(current), false);
+    assert.equal(sqlite.prepare('SELECT requests FROM discovery_host_limits').get().requests, 1);
+  } finally {
+    sqlite.close();
+  }
+});
+test('a claim expiring before host admission does not start network work', async () => {
+  const { db, sqlite } = database();
+  try {
+    let now = Date.now();
+    const url = 'https://events.example.net/conference/expired';
+    const policy = JSON.stringify([{ origin: new URL(url).origin, pathPrefix: '/conference' }]);
+    const s = discovery(db, { policy, enabled: true, clock: () => now });
+    await s.enqueue(url);
+    const { processOne } = await import('../shared/discovery/extract.mjs');
+    let calls = 0;
+    const result = await processOne(
+      {
+        ...s,
+        async claim() {
+          const job = await s.claim();
+          now += 120001;
+          return job;
+        },
+      },
+      {
+        policy,
+        request: async () => {
+          calls++;
+          return new Response('', { status: 404 });
+        },
+      },
+    );
+    assert.equal(result.status, 'deferred');
+    assert.equal(calls, 0);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM discovery_host_limits').get().n, 0);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('host quota response arriving after the lease deadline never starts a fetch', async () => {
+  const { db, sqlite } = database();
+  try {
+    let now = Date.now();
+    const url = 'https://events.example.net/conference/slow';
+    const policy = JSON.stringify([{ origin: new URL(url).origin, pathPrefix: '/conference' }]);
+    const slow = {
+      prepare(sql) {
+        const statement = db.prepare(sql);
+        return {
+          bind(...args) {
+            const binding = statement.bind(...args);
+            return {
+              ...binding,
+              async first() {
+                const result = await binding.first();
+                if (sql.startsWith('INSERT INTO discovery_host_limits')) now += 120001;
+                return result;
+              },
+            };
+          },
+        };
+      },
+    };
+    const s = discovery(slow, { policy, enabled: true, clock: () => now });
+    await s.enqueue(url);
+    const { processOne } = await import('../shared/discovery/extract.mjs');
+    let calls = 0;
+    const result = await processOne(s, {
+      policy,
+      request: async () => {
+        calls++;
+        return new Response('', { status: 404 });
+      },
+    });
+    assert.equal(result.status, 'deferred');
+    assert.equal(calls, 0);
+    // The already committed reservation stays consumed: never refund an
+    // uncertain request slot and thereby exceed the host's rate limit.
+    assert.equal(sqlite.prepare('SELECT requests FROM discovery_host_limits').get().requests, 1);
+  } finally {
+    sqlite.close();
+  }
+});
+test('candidate TTL expiring ahead of its lease disallows host reservation', async () => {
+  const { db, sqlite } = database();
+  try {
+    let now = Date.now();
+    const url = 'https://events.example.net/conference/ttl';
+    const policy = JSON.stringify([{ origin: new URL(url).origin, pathPrefix: '/conference' }]);
+    const s = discovery(db, { policy, enabled: true, clock: () => now });
+    const candidate = await s.enqueue(url);
+    sqlite
+      .prepare('UPDATE discovery_candidates SET expires_at=? WHERE id=?')
+      .run(new Date(now + 50).toISOString(), candidate.id);
+    const job = await s.claim();
+    now += 50;
+    assert.equal(await s.reserveHost(job), false);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM discovery_host_limits').get().n, 0);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('approval evidence is field-level, capability gated, and retained after review expiry', async () => {
   const { db, sqlite } = database();
   try {

@@ -155,7 +155,7 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       ).run();
       return await q(
         d,
-        `UPDATE discovery_candidates SET state='PROCESSING',version=version+1,attempts=attempts+1,lease_id=?,lease_until=?,updated_at=? WHERE id=(SELECT id FROM discovery_candidates WHERE expires_at>? AND attempts<? AND NOT EXISTS(SELECT 1 FROM discovery_candidates active WHERE active.state='PROCESSING' AND active.lease_until>?) AND ((state='DETECTED' AND available_at<=?) OR (state='PROCESSING' AND lease_until<=?)) ORDER BY available_at,detected_at,id LIMIT 1) RETURNING id,canonical_url,version,lease_id,attempts,expires_at`,
+        `UPDATE discovery_candidates SET state='PROCESSING',version=version+1,attempts=attempts+1,lease_id=?,lease_until=?,updated_at=? WHERE id=(SELECT id FROM discovery_candidates WHERE expires_at>? AND attempts<? AND NOT EXISTS(SELECT 1 FROM discovery_candidates active WHERE active.state='PROCESSING' AND active.lease_until>?) AND ((state='DETECTED' AND available_at<=?) OR (state='PROCESSING' AND lease_until<=?)) ORDER BY available_at,detected_at,id LIMIT 1) RETURNING id,canonical_url,version,lease_id,lease_until,attempts,expires_at`,
         lease,
         iso(now + LEASE),
         at,
@@ -771,38 +771,55 @@ export function discovery(db, { policy, enabled = false, clock = Date.now } = {}
       ).run();
     },
     async reserveHost(job) {
+      if (!enabled) return false;
       const now = clock(),
         at = iso(now),
         origin = new URL(job.canonical_url).origin,
         day = at.slice(0, 10);
       const reserved = await q(
         d,
-        'INSERT INTO discovery_host_limits(origin,next_at,day,requests) VALUES(?,?,?,1) ON CONFLICT(origin) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_host_limits.day=excluded.day THEN discovery_host_limits.requests+1 ELSE 1 END WHERE discovery_host_limits.next_at<=? AND (discovery_host_limits.day<>excluded.day OR discovery_host_limits.requests<24) RETURNING origin',
+        `INSERT INTO discovery_host_limits(origin,next_at,day,requests) SELECT ?,?,?,1 WHERE EXISTS(SELECT 1 FROM discovery_candidates WHERE id=? AND version=? AND lease_id=? AND canonical_url=? AND state='PROCESSING' AND lease_until>? AND expires_at>?) ON CONFLICT(origin) DO UPDATE SET next_at=excluded.next_at,day=excluded.day,requests=CASE WHEN discovery_host_limits.day=excluded.day THEN discovery_host_limits.requests+1 ELSE 1 END WHERE discovery_host_limits.next_at<=? AND (discovery_host_limits.day<>excluded.day OR discovery_host_limits.requests<24) RETURNING origin`,
         origin,
         iso(now + 60000),
         day,
+        job.id,
+        job.version,
+        job.lease_id,
+        job.canonical_url,
+        at,
+        at,
         at,
       ).first();
-      if (reserved) return true;
+      // A slow D1 round trip may consume the reservation, but never start a
+      // new external request after the claimed lease or candidate expires.
+      if (reserved) {
+        const after = iso(clock());
+        return job.lease_until > after && job.expires_at > after;
+      }
       const row = await q(
         d,
         'SELECT next_at,day,requests FROM discovery_host_limits WHERE origin=?',
         origin,
       ).first();
+      // No host row is expected when the claim was stale before reservation.
+      if (!row) return false;
+      const deferredNow = clock(),
+        deferredAt = iso(deferredNow),
+        deferredDay = deferredAt.slice(0, 10);
       const available =
-        row.day === day && row.requests >= 24
-          ? Math.max(Date.parse(row.next_at), Date.parse(day + 'T00:00:00Z') + 86400000)
+        row.day === deferredDay && row.requests >= 24
+          ? Math.max(Date.parse(row.next_at), Date.parse(deferredDay + 'T00:00:00Z') + 86400000)
           : Date.parse(row.next_at);
       await q(
         d,
         "UPDATE discovery_candidates SET state='DETECTED',attempts=attempts-1,available_at=?,lease_id=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE id=? AND version=? AND lease_id=? AND state='PROCESSING' AND lease_until>? AND expires_at>?",
-        iso(Math.max(now + 1000, available)),
-        at,
+        iso(Math.max(deferredNow + 1000, available)),
+        deferredAt,
         job.id,
         job.version,
         job.lease_id,
-        at,
-        at,
+        deferredAt,
+        deferredAt,
       ).run();
       return false;
     },
