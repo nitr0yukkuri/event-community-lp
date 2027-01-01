@@ -4,19 +4,39 @@ import { searchProperties, validateSearch } from './contract.mjs';
 import { TAGS } from '../catalog/taxonomy.mjs';
 import { completionBudgetLimit, reserveCompletion } from './completion-budget.mjs';
 
-export const COMPLETION_VERSION = 2;
+export const COMPLETION_VERSION = 3;
 export const MAX_FRAGMENT = 79;
 const MAX_RAW = 160,
   MAX_OUTPUT = 3000,
   MAX_CANDIDATES = 3,
-  MAX_TOKENS = 220;
+  MAX_TOKENS = 220,
+  MAX_REQUEST_BYTES = 6000;
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const PREFIX = '未解釈の条件: ';
 const NO_CONDITION = '具体的な検索条件を指定してください';
 
 // AI may propose only low-risk, existing enum values. Eligibility, funding,
 // fee, date, deadline, and Boolean predicates stay deterministic.
-const KEYS = ['category', 'region', 'prefecture', 'format', 'tag', 'topic', 'audience'];
+// Literal catalog keywords are canonical public technology names, never arbitrary
+// input copied into a URL. They match name/description/organizer, not inferred tags.
+const KEYWORDS = [
+  'Apache Kafka',
+  'Terraform',
+  'OpenTelemetry',
+  'GraphQL',
+  'PostgreSQL',
+  'Docker',
+  'Redis',
+  'gRPC',
+  'React',
+  'Vue',
+  'Flutter',
+  'Swift',
+  'Next.js',
+  'Prometheus',
+];
+const KEYS = ['category', 'region', 'prefecture', 'format', 'tag', 'topic', 'audience', 'q'];
+const allowedValues = (key) => (key === 'q' ? KEYWORDS : searchProperties[key].enum);
 // Regional guesses are especially prone to hallucination. Only an explicit
 // location alias can justify a new location; never infer it from preferences.
 const REGION_ALIASES = {
@@ -98,6 +118,7 @@ const FORMAT_ALIASES = {
   hybrid: /^(ハイブリッド開催|ハイブリッド)$/u,
 };
 function semanticGrounded(field, value, evidence) {
+  if (field === 'q') return value.toLowerCase() === evidence.toLowerCase();
   if (field === 'region') return REGION_ALIASES[value]?.test(evidence) === true;
   if (field === 'prefecture')
     return value === evidence || PREFECTURE_ALIASES[value]?.test(evidence) === true;
@@ -118,7 +139,7 @@ function semanticGrounded(field, value, evidence) {
     );
   return false;
 }
-const VALUES = [...new Set(KEYS.flatMap((key) => searchProperties[key].enum))];
+const VALUES = [...new Set(KEYS.flatMap(allowedValues))];
 const QUESTION = {
   none: '',
   region: '希望の地域・都道府県を指定してください。こちらから場所を決めません。',
@@ -161,9 +182,10 @@ export const completionPrompt = [
   'fragmentの意味に対応する既存の列挙型だけを候補にする。evidenceはfragmentの連続した原文をそのまま引用。',
   '候補は最大3件、同じfieldは1件。evidenceには単一の意味の語句のみを引用し、複数条件や修飾語をまとめて引用しない。曖昧、不明、否定、OR、予算、応募期限、特定の参加資格は推測せずquestionを選択。',
   '場所が書かれていないときは地域候補を作らない。好みや距離、細かい条件の意味を勝手に広げない。',
+  'qは一覧にある技術名の原文一致のみ。タグとして推測せず、イベント名・説明・主催者の文字列検索に使う。原文に技術名がない場合は提案しない。',
   '候補がなければproposalsは空配列、questionで質問の種類を選ぶ。すべて候補のときだけquestion:none。',
   '許可されるfieldとvalue: ' +
-    JSON.stringify(Object.fromEntries(KEYS.map((k) => [k, searchProperties[k].enum]))),
+    JSON.stringify(Object.fromEntries(KEYS.map((k) => [k, allowedValues(k)]))),
 ].join('\n');
 
 export function completionOn(env) {
@@ -315,7 +337,7 @@ export function validateCompletion(output, fragment, recorded, original = fragme
     if (
       !KEYS.includes(field) ||
       typeof value !== 'string' ||
-      !searchProperties[field].enum.includes(value) ||
+      !allowedValues(field).includes(value) ||
       used.has(field) ||
       Object.hasOwn(recorded, field) ||
       typeof evidence !== 'string' ||
@@ -389,6 +411,27 @@ export async function interpretForNaturalSearch(
   const guard = guardedQuestion(normalized, fragment ?? normalized);
   if (guard) return { ...result, completionQuestion: QUESTION[guard] };
   if (!fragment) return result;
+  const request = {
+    messages: [
+      { role: 'system', content: completionPrompt },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          fragment,
+          recorded: Object.fromEntries(
+            Object.entries(base.args).filter(([key]) => KEYS.includes(key)),
+          ),
+        }),
+      },
+    ],
+    response_format: { type: 'json_schema', json_schema: completionSchema },
+    max_tokens: MAX_TOKENS,
+    temperature: 0,
+  };
+  // Bound the serialized application payload before reserving quota. Provider
+  // tokenization/schema framing is separate; this is not a billing guarantee.
+  if (new TextEncoder().encode(JSON.stringify(request)).length > MAX_REQUEST_BYTES)
+    return { ...result, completionState: 'unavailable' };
   try {
     if (
       (await withTimeout(() => env.LLM_RATE_LIMIT.limit({ key: 'intent' }), 400))?.success !== true
@@ -397,27 +440,7 @@ export async function interpretForNaturalSearch(
     if (!(await withTimeout(() => reserveCompletion(env, now), 500)))
       return { ...result, completionState: 'budget_exhausted' };
     // One model call; timeout/failure is never retried, reserved quota is not refunded.
-    const reply = await withTimeout(
-      () =>
-        env.AI.run(MODEL, {
-          messages: [
-            { role: 'system', content: completionPrompt },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                fragment,
-                recorded: Object.fromEntries(
-                  Object.entries(base.args).filter(([key]) => KEYS.includes(key)),
-                ),
-              }),
-            },
-          ],
-          response_format: { type: 'json_schema', json_schema: completionSchema },
-          max_tokens: MAX_TOKENS,
-          temperature: 0,
-        }),
-      4000,
-    );
+    const reply = await withTimeout(() => env.AI.run(MODEL, request), 4000);
     const candidate = validateCompletion(reply, fragment, base.args, normalized);
     if (!candidate) return { ...result, completionState: 'unavailable' };
     return {
