@@ -1,6 +1,6 @@
 # Discord Gateway on Cloudflare
 
-This Worker keeps the Event Publisher bot online through one SQLite-backed Durable Object. It is separate from the HTTP interaction endpoint in `workers/publisher` and does not need D1.
+This optional Worker can keep the Event Publisher bot online through one SQLite-backed Durable Object. It is separate from the HTTP interaction endpoint in `workers/publisher` and does not need D1.
 
 ## Runtime design
 
@@ -8,14 +8,51 @@ This Worker keeps the Event Publisher bot online through one SQLite-backed Durab
 - A one-time authenticated `/start` request starts the named Durable Object. An authenticated `/status` request reports its state and also recovers a missing connection.
 - The Durable Object calls Discord's `Get Gateway Bot` endpoint, connects to the returned URL, sends an online presence, follows Discord heartbeats, resumes sessions after recoverable disconnects, and reconnects with jittered backoff after other failures.
 - Before a fresh Identify, it checks Discord's session-start allowance and waits for the reset when no Identify attempts remain. It also respects Discord's `Retry-After` response on HTTP 429.
-- A five-minute Durable Object alarm is a recovery check after runtime restarts. It does not use a Worker Cron Trigger.
+- While enabled, a five-minute Durable Object alarm is a recovery check after runtime restarts. It does not use a Worker Cron Trigger.
 - The bot token is stored as the `DISCORD_BOT_TOKEN` Worker secret. A separate, randomly generated 256-bit `GATEWAY_CONTROL_TOKEN` protects `/start` and `/status`. Never use the bot token as the endpoint's control credential.
 - `scripts/configure-discord-gateway-cloudflare.ps1` stores no new local token. It uses the Windows-user DPAPI token file if available; otherwise it asks for the bot token through a hidden PowerShell prompt. The token is piped into Wrangler's secret input and is not printed.
 - After Cloudflare reports `online`, the script stops the old local Gateway process and removes its scheduled task when Windows permits. If process discovery is blocked, it says so and asks you to close the old bot window.
 
-## Deploy and start
+## Disable optional online presence (reviewed deployment only)
 
-Run these from the repository root after authenticating Wrangler to the intended Cloudflare account:
+The checked-in Gateway config explicitly sets `GATEWAY_PRESENCE_ENABLED="false"`. The
+code change alone does not alter any deployed version. It affects only the online presence
+Worker, not HTTP Discord interactions, commands, Publisher, Go Bot, D1, or the Discord
+application/token configuration.
+
+After confirming the exact account, Worker name, existing version/configuration and that this
+Worker is used only for presence, deploy only this Worker (not Publisher or Site) using its
+existing Gateway config. Do not rotate secrets, run the credential setup script, delete the
+Worker/DO namespace, or remove Discord commands. Existing tokens are not read or changed by
+this procedure. With the disabled version active, authenticated `GET /status` returns
+`{"state":"disabled"}` directly, without waking the DO; authenticated `POST /start`
+returns 503. Unauthenticated requests are still rejected.
+
+The old live DO may continue running while Cloudflare propagates/defer-applies the new
+version. The first legacy five-minute recovery alarm handled by the disabled version
+closes any socket, cancels heartbeat/reconnect/connection timers, fences and aborts pending
+connection discovery, deletes the alarm, and never schedules another. Do not assume
+deployment or a disabled status response alone proves that the previously active object
+has stopped. Allow for the deferred code-update interval (normally up to five minutes)
+plus the next previously scheduled five-minute alarm, and account for delayed alarm
+delivery. Verify the disabled status, observe the stop log
+`presence_disabled_alarm_deleted` (if a legacy alarm executes), and check DO active
+duration/connection metrics for cessation; also verify an existing HTTP command still
+works using an authorized staging/safe read-only smoke test. Do not claim an exact
+stop time or savings until these checks are observed. If any unexpected impact is seen,
+stop the rollout and use the reversible enable procedure below.
+
+## Re-enable presence and start
+
+Only if presence is wanted again, explicitly set `GATEWAY_PRESENCE_ENABLED="true"`
+in the reviewed Gateway config and deploy only this Worker. The old recovery alarm
+was removed, so use the authenticated `POST /start` with the existing control secret,
+then authenticated `GET /status` to verify `online`; do not rotate tokens as part of
+a normal re-enable. The old unset variable is backward-compatible, but configured
+values other than the exact string `true` disable presence.
+
+For **initial installation only**, explicitly enable the setting above, then run these
+from the repository root after authenticating Wrangler to the intended Cloudflare account:
 
 ```powershell
 npx wrangler login
