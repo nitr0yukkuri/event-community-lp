@@ -1,3 +1,4 @@
+import { officialNavigationUrl } from './catalog/official-navigation.mjs';
 import { naturalSearchEntry } from './catalog/natural-search.mjs';
 import { siteConfigForRequest } from './runtime-config.mjs';
 import { errorPage, html } from './catalog/http.mjs';
@@ -265,7 +266,7 @@ export async function detailPage(request, env, slug) {
       '<p class="small">公式確認：' +
       esc(e.source_checked_at?.slice(0, 10) ?? '未確認') +
       ' · イベント共有鯖は主催者ではありません。</p><p><a class="cta" href="' +
-      esc(e.url) +
+      esc(officialNavigationUrl(e.url, env.OFFICIAL_NAVIGATION_UTM_URLS)) +
       '" data-analytics-event="official-event" rel="noopener noreferrer">公式サイトで詳細を確認</a></p>' +
       (historyHtml
         ? '<details><summary>掲載情報の更新履歴</summary>' + historyHtml + '</details>'

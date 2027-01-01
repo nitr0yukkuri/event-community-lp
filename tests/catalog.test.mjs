@@ -4251,3 +4251,39 @@ test('private pilot expiration during the detail read never starts history SQL',
     sqlite.close();
   }
 });
+
+test('official navigation attribution changes only the public HTML CTA after a grant', async () => {
+  const { db, sqlite } = database();
+  try {
+    const url = 'https://events.example.net/conference?id=123&lang=ja',
+      c = catalog(db),
+      v = await c.add(fixture({ url }), context());
+    await approve(c, v.slug, 1, context());
+    const originalEnv = envFor(db);
+    const env = {
+      ...originalEnv,
+      OFFICIAL_NAVIGATION_UTM_URLS: JSON.stringify([url, fixture().support_url]),
+    };
+    const path = '/events/' + v.slug + '/';
+    assert.equal((await detailPage(req(path), env, v.slug)).status, 404);
+    await grantFixture(db, v.slug);
+    const original = await (await detailPage(req(path), originalEnv, v.slug)).text();
+    assert.match(
+      original,
+      /href="https:\/\/events\.example\.net\/conference\?id=123&amp;lang=ja" data-analytics-event="official-event"/,
+    );
+    const tagged = await (await detailPage(req(path), env, v.slug)).text();
+    assert.match(
+      tagged,
+      /href="https:\/\/events\.example\.net\/conference\?id=123&amp;lang=ja&amp;utm_source=techsaba" data-analytics-event="official-event"/,
+    );
+    assert.match(tagged, /href="https:\/\/events\.example\.net\/support" rel=/);
+    assert.equal(
+      (await (await detailApi(req('/api/events/' + v.slug), env, v.slug)).json()).url,
+      url,
+    );
+    assert.equal((await catalog(db, { communityOnly: true }).get(v.slug)).url, url);
+  } finally {
+    sqlite.close();
+  }
+});
