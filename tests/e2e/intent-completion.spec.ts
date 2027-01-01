@@ -98,6 +98,14 @@ test('AI search completion explicitly adopts candidates and asks about undefined
         path: join(process.env.COMPLETION_DEMO_DIR, 'ai-completion-clarify.png'),
         fullPage: true,
       });
+    for (const area of ['京阪神', '中京', '首都圏']) {
+      await page.getByRole('textbox', { name: '探したいイベント' }).fill(area + 'のもくもく会');
+      await page.getByRole('checkbox', { name: /AI補完も利用する/ }).check();
+      await page.getByRole('button', { name: '条件を確認する' }).click();
+      await expect(page.getByText(/希望の地域・都道府県を指定してください/)).toBeVisible();
+      await expect(page.getByRole('link', { name: 'AI候補を採用して検索する' })).toHaveCount(0);
+      expect(calls).toBe(1);
+    }
     await page.getByRole('textbox', { name: '探したいイベント' }).fill('関西でインフラの勉強会');
     await page.getByRole('button', { name: '条件を確認する' }).click();
     await expect(page.getByRole('link', { name: 'この条件で検索する' })).toBeVisible();

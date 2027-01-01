@@ -7,6 +7,7 @@ import {
   schema,
   prompt,
   blocksFragment,
+  judgeFragment,
 } from '../shared/search/llm-intent.mjs';
 
 const now = Date.parse('2026-12-14T00:00:00Z');
@@ -229,4 +230,43 @@ test('fresh avoidance wordings never reach the model, and real fillers still can
   );
   for (const item of probe.items.filter((i) => i.expected === 'filler'))
     assert.equal(blocksFragment(item.text), false, item.text);
+});
+
+test('legacy filler judgment never drops non-equivalent geographic scopes', async () => {
+  let rateCalls = 0;
+  const { env, calls } = make(
+    { verdict: 'filler' },
+    {
+      LLM_RATE_LIMIT: {
+        limit: async () => {
+          rateCalls++;
+          return { success: true };
+        },
+      },
+    },
+  );
+  for (const area of ['京阪神', '中京', '首都圏']) {
+    const query = area + 'の勉強会';
+    const base = interpret(query, now);
+    assert.equal(base.status, 'clarify', query);
+    assert.deepEqual(base.args, { category: 'meetup' }, query);
+    assert.equal(leftover(base), null, query);
+    assert.equal(blocksFragment(area), true, query);
+    assert.equal(await judgeFragment(area, env), 'condition', query);
+    const r = await interpretWithLlm(query, env, now);
+    assert.equal(r.status, 'clarify', query);
+    assert.deepEqual(r.args, base.args, query);
+    assert.deepEqual(r.reasons, base.reasons, query);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(rateCalls, 0);
+  const exact = await interpretWithLlm('関西の勉強会', env, now);
+  assert.equal(exact.status, 'ready');
+  assert.deepEqual(exact.args, { region: 'kansai', category: 'meetup' });
+  assert.equal(calls.length, 0);
+  const genuineFiller = await interpretWithLlm(filler, env, now);
+  assert.equal(genuineFiller.source, 'llm');
+  assert.deepEqual(genuineFiller.args, ruleArgs);
+  assert.equal(calls.length, 1);
+  assert.equal(rateCalls, 1);
 });

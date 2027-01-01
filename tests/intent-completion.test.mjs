@@ -155,8 +155,8 @@ test('all worker bindings, explicit consent, flag, privacy ack and configured bo
 const synthetic = [
   ['もくもく会', answer([p('category', 'meetup', 'もくもく会')]), { category: 'meetup' }],
   [
-    '京阪神のもくもく会',
-    answer([p('region', 'kansai', '京阪神'), p('category', 'meetup', 'もくもく会')]),
+    '近畿のもくもく会',
+    answer([p('region', 'kansai', '近畿'), p('category', 'meetup', 'もくもく会')]),
     { region: 'kansai', category: 'meetup' },
   ],
   [
@@ -215,6 +215,9 @@ test('explicit unsupported or ambiguous requests retain reasons and never call A
       'ミートアップ若しくは輪読会',
       '親子同伴の勉強会',
       '行きやすいミートアップ',
+      '京阪神のもくもく会',
+      '中京のもくもく会',
+      '首都圏のもくもく会',
       '家から近いイベント',
       '大阪で夜のミートアップ',
       'ハンズオンがあるミートアップ',
@@ -498,5 +501,213 @@ test('new experiment shutdown never silently re-enables the legacy judge', async
     old.close();
     explicit.close();
     emergency.close();
+  }
+});
+
+// These 20 fixtures test the deterministic contract and ideal/hostile mock
+// responses. They must not be reported as an independent model quality measure.
+test('synthetic 20-case evaluation preserves intended search scope and fails closed', async () => {
+  const controls = [
+    ['関西でインフラの勉強会', { region: 'kansai', topic: 'infrastructure', category: 'meetup' }],
+    [
+      '来週大阪でGoの勉強会',
+      {
+        category: 'meetup',
+        prefecture: '大阪府',
+        tag: 'go',
+        startDate: '2027-01-04',
+        endDate: '2027-01-11',
+      },
+    ],
+  ];
+  const positives = [
+    ['もくもく会', answer([p('category', 'meetup', 'もくもく会')]), { category: 'meetup' }],
+    [baseQuery, candidate, { prefecture: '大阪府', tag: 'rust', category: 'meetup' }],
+    [
+      'ビギナーのミートアップ',
+      answer([p('audience', 'beginner', 'ビギナー'), p('category', 'meetup', 'ミートアップ')]),
+      { audience: 'beginner', category: 'meetup' },
+    ],
+    [
+      '開発基盤づくりの勉強会',
+      answer([p('topic', 'infrastructure', '開発基盤づくり')]),
+      { category: 'meetup', topic: 'infrastructure' },
+    ],
+    [
+      'ラスト言語のもくもく会',
+      answer([p('tag', 'rust', 'ラスト言語'), p('category', 'meetup', 'もくもく会')]),
+      { tag: 'rust', category: 'meetup' },
+    ],
+    [
+      '近畿のもくもく会',
+      answer([p('region', 'kansai', '近畿'), p('category', 'meetup', 'もくもく会')]),
+      { region: 'kansai', category: 'meetup' },
+    ],
+  ];
+  const invalid = [
+    ['もくもく会', '{"{"proposalsproposals":[{"field":"categorycategory"}],"question":"none"}'],
+    ['大阪でラスト言語のもくもく会', answer([p('prefecture', '大阪府', '大阪府')], 'category')],
+    [baseQuery, { ...candidate, sql: 'SELECT *' }],
+    [baseQuery, answer([p('category', 'bogus', 'ミートアップ')])],
+  ];
+  const guarded = [
+    ['東京は避けたい、PHPのミートアップ', answer([p('region', 'kanto', '東京')])],
+    ['Go又はRustのミートアップ', candidate],
+    ['専門学生でも応募できるミートアップ', candidate],
+    ['行きやすいミートアップ', answer([p('region', 'kansai', '行きやすい')])],
+    ...[
+      ['京阪神', 'kansai'],
+      ['中京', 'tokai'],
+      ['首都圏', 'kanto'],
+    ].map(([evidence, region]) => [
+      evidence + 'のもくもく会',
+      answer([p('region', region, evidence), p('category', 'meetup', 'もくもく会')]),
+    ]),
+  ];
+  assert.equal(controls.length + positives.length + invalid.length + guarded.length + 1, 20);
+  for (const [query, expected] of controls) {
+    const h = harness(candidate);
+    try {
+      const r = await run(query, h.env);
+      assert.equal(r.status, 'ready', query);
+      assert.deepEqual(r.args, expected, query);
+      assert.equal(h.calls.length, 0, query);
+      assert.equal(h.reservations.length, 0, query);
+    } finally {
+      h.close();
+    }
+  }
+  for (const [query, reply, expected] of positives) {
+    const h = harness(reply);
+    try {
+      assert.equal(interpret(query, now).status, 'clarify', query);
+      const r = await run(query, h.env);
+      assert.equal(r.status, 'clarify', query);
+      assert.equal(r.completion.canConfirm, true, query);
+      assert.deepEqual(r.completion.args, expected, query);
+      assert.equal(h.calls.length, 1, query);
+      assert.equal(h.reservations.length, 1, query);
+    } finally {
+      h.close();
+    }
+  }
+  for (const [query, reply] of invalid) {
+    const h = harness(reply);
+    try {
+      const r = await run(query, h.env);
+      assert.equal(r.status, 'clarify', query);
+      assert.equal(r.completion, undefined, query);
+      assert.equal(r.completionState, 'unavailable', query);
+      assert.deepEqual(r.args, interpret(query, now).args, query);
+      assert.equal(h.calls.length, 1, query);
+      assert.equal(h.reservations.length, 1, query);
+    } finally {
+      h.close();
+    }
+  }
+  const wrongMeaning = harness(answer([p('category', 'hackathon', 'ミートアップ')]));
+  try {
+    const r = await run(baseQuery, wrongMeaning.env);
+    assert.equal(r.status, 'clarify');
+    assert.equal(r.completion.canConfirm, false);
+    assert.deepEqual(r.completion.rejectedEvidence, ['ミートアップ']);
+    assert.equal(wrongMeaning.calls.length, 1);
+  } finally {
+    wrongMeaning.close();
+  }
+  for (const [query, reply] of guarded) {
+    const h = harness(reply);
+    try {
+      const r = await run(query, h.env);
+      assert.equal(r.status, 'clarify', query);
+      assert.equal(r.completion, undefined, query);
+      assert.deepEqual(r.args, interpret(query, now).args, query);
+      assert.deepEqual(r.reasons, interpret(query, now).reasons, query);
+      assert.equal(h.calls.length, 0, query);
+      assert.equal(h.reservations.length, 0, query);
+    } finally {
+      h.close();
+    }
+  }
+});
+
+test('ambiguous geographic scope is not silently broadened or narrowed at either boundary', async () => {
+  for (const [evidence, value] of [
+    ['京阪神', 'kansai'],
+    ['中京', 'tokai'],
+    ['首都圏', 'kanto'],
+  ]) {
+    const reply = answer([p('region', value, evidence), p('category', 'meetup', 'もくもく会')]);
+    const query = evidence + 'のもくもく会';
+    const h = harness(reply);
+    try {
+      const r = await run(query, h.env);
+      assert.equal(r.status, 'clarify', query);
+      assert.match(r.completionQuestion, /希望の地域・都道府県/, query);
+      assert.equal(r.completion, undefined, query);
+      assert.deepEqual(r.reasons, interpret(query, now).reasons, query);
+      const html = await (await naturalSearchPage(post(query), h.env)).text();
+      assert.match(html, /希望の地域・都道府県/, query);
+      assert.doesNotMatch(html, /AI候補を採用して検索する/, query);
+      assert.equal(h.calls.length, 0, query);
+      assert.equal(h.reservations.length, 0, query);
+      // Even if a provider returned a proposal directly, the semantic validator
+      // must not consume the unresolved geographic expression.
+      const result = validateCompletion({ response: reply }, query, {});
+      assert.equal(result.canConfirm, false, query);
+      assert.deepEqual(result.rejectedEvidence, [evidence], query);
+      assert.equal(Object.hasOwn(result.args, 'region'), false, query);
+      assert.ok(result.unresolved.includes(evidence), query);
+    } finally {
+      h.close();
+    }
+  }
+});
+
+test('legacy opt-in and compatibility path ask before discarding ambiguous regions', async () => {
+  for (const patch of [
+    { LLM_COMPLETION_ENABLED: undefined },
+    { LLM_COMPLETION_ENABLED: 'false', LLM_LEGACY_FILLER_ENABLED: 'true' },
+  ]) {
+    let rateCalls = 0;
+    const h = harness(
+      { verdict: 'filler' },
+      {
+        ...patch,
+        LLM_RATE_LIMIT: {
+          limit: async () => {
+            rateCalls++;
+            return { success: true };
+          },
+        },
+      },
+    );
+    try {
+      for (const area of ['京阪神', '中京', '首都圏']) {
+        const query = area + 'の勉強会';
+        const base = interpret(query, now);
+        const r = await run(query, h.env, false);
+        assert.equal(r.status, 'clarify', query);
+        assert.match(r.completionQuestion, /希望の地域・都道府県/, query);
+        assert.deepEqual(r.args, base.args, query);
+        assert.deepEqual(r.reasons, base.reasons, query);
+        const html = await (await naturalSearchPage(post(query, false), h.env)).text();
+        assert.match(html, /希望の地域・都道府県/, query);
+        assert.doesNotMatch(html, /AI候補を採用して検索する|この条件で検索する/, query);
+      }
+      assert.equal(h.calls.length, 0);
+      assert.equal(h.reservations.length, 0);
+      assert.equal(rateCalls, 0);
+      const exact = await run('関西の勉強会', h.env, false);
+      assert.equal(exact.status, 'ready');
+      assert.deepEqual(exact.args, { region: 'kansai', category: 'meetup' });
+      assert.equal(h.calls.length, 0);
+      const filler = await run('広島あたりでRustの勉強会ってある？', h.env, false);
+      assert.equal(filler.source, 'llm');
+      assert.equal(h.calls.length, 1);
+      assert.equal(rateCalls, 1);
+    } finally {
+      h.close();
+    }
   }
 });

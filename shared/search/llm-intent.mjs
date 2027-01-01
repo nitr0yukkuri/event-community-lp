@@ -22,7 +22,10 @@ const NEGATION =
 // ("東京は…", "東京じゃなくて", "東京の外で"). Its meaning cannot be judged without that condition,
 // and the model never sees it, so it is never released. Real fillers (あたりって, ってある, かな, ...) do not start this way.
 const ATTACHED = /^(?:は|が|を|じゃ|では|の?外)/u;
-export const blocksFragment = (f) => NEGATION.test(f) || ATTACHED.test(f);
+// These expressions are not equivalent to the catalog's region sets. They
+// remain conditions even when a legacy filler judge would discard them.
+export const ambiguousRegion = (text) => /京阪神|中京|首都圏/u.test(text);
+export const blocksFragment = (f) => NEGATION.test(f) || ATTACHED.test(f) || ambiguousRegion(f);
 export const schema = {
   type: 'object',
   additionalProperties: false,
@@ -73,6 +76,7 @@ function parse(output) {
 }
 // Returns 'filler', 'condition' or null when the model could not be used.
 export async function judgeFragment(fragment, env) {
+  if (ambiguousRegion(fragment)) return 'condition';
   let timer;
   try {
     const timeout = new Promise((_, reject) => {
@@ -111,7 +115,8 @@ export async function interpretWithLlm(raw, env = {}, now = Date.now()) {
   )
     return { ...base, source: 'rules' };
   const fragment = leftover(base);
-  if (!fragment || SENSITIVE.test(raw.normalize('NFKC'))) return { ...base, source: 'rules' };
+  if (!fragment || SENSITIVE.test(raw.normalize('NFKC')) || ambiguousRegion(raw.normalize('NFKC')))
+    return { ...base, source: 'rules' };
   try {
     if (!(await env.LLM_RATE_LIMIT.limit({ key: 'intent' })).success)
       return { ...base, source: 'rules', llm: 'rate_limited' };
