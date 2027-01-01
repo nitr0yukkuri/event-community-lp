@@ -1,3 +1,4 @@
+import { EDITORIAL_NOTE } from '../catalog/editorial-attribution.mjs';
 import { validSlug, InputError } from '../catalog/domain.mjs';
 import { searchProperties, validateSearch } from '../search/contract.mjs';
 import { TAGS } from '../catalog/taxonomy.mjs';
@@ -155,6 +156,7 @@ export function project(e, origin, filters = null, now = Date.now()) {
     ticket_support: e.ticket_support,
     vocational_eligible: e.vocational_eligible,
     source_checked_at: e.source_checked_at,
+    editorial_note: EDITORIAL_NOTE,
     stale: e.stale,
     official_url: e.url,
     official_support_url: e.support_url,
