@@ -81,9 +81,9 @@ test('pilot runtime enforces credential format, expiry, Skills-off and daily lim
   );
 });
 
-test('read-only preflight verifies both exact view definitions and all migration names', async () => {
+test('read-only preflight verifies exact view and occurrence trigger definitions and all migration names', async () => {
   const { DatabaseSync } = await import('node:sqlite');
-  const { schemaSql, verifyPilotSchema, reviewedSchema, countsSql } =
+  const { schemaSql, occurrenceSchemaSql, verifyPilotSchema, reviewedSchema, countsSql } =
     await import('../scripts/preflight-mcp-pilot.mjs');
   const expected = await reviewedSchema();
   const db = new DatabaseSync(':memory:');
@@ -93,6 +93,7 @@ test('read-only preflight verifies both exact view definitions and all migration
     const actual = {
       migrations: expected.migrations.map((name) => ({ name })),
       views: db.prepare(schemaSql).all(),
+      occurrenceSchema: db.prepare(occurrenceSchemaSql).all(),
     };
     assert.doesNotThrow(() => verifyPilotSchema(actual, expected));
     assert.deepEqual(
@@ -117,6 +118,52 @@ test('read-only preflight verifies both exact view definitions and all migration
         ),
       /reviewed schema/,
     );
+    // A correct migration ledger and public view cannot attest to missing or
+    // replaced DB guards, so the very same metadata query must detect both.
+    db.exec('DROP TRIGGER community_occurrence_grant_guard');
+    assert.throws(() =>
+      verifyPilotSchema(
+        { ...actual, occurrenceSchema: db.prepare(occurrenceSchemaSql).all() },
+        expected,
+      ),
+    );
+    db.exec(
+      'CREATE TRIGGER community_occurrence_grant_guard BEFORE INSERT ON community_occurrence_actions BEGIN SELECT 1; END',
+    );
+    assert.throws(
+      () =>
+        verifyPilotSchema(
+          { ...actual, occurrenceSchema: db.prepare(occurrenceSchemaSql).all() },
+          expected,
+        ),
+      /Production trigger differs.*community_occurrence_grant_guard/,
+    );
+    for (const name of [
+      'community_occurrence_immutable_update',
+      'community_occurrence_immutable_delete',
+    ]) {
+      assert.throws(
+        () =>
+          verifyPilotSchema(
+            {
+              ...actual,
+              occurrenceSchema: actual.occurrenceSchema.map((x) =>
+                x.name === name
+                  ? {
+                      ...x,
+                      sql:
+                        'CREATE TRIGGER ' +
+                        name +
+                        ' BEFORE UPDATE ON community_occurrence_actions BEGIN SELECT 1; END',
+                    }
+                  : x,
+              ),
+            },
+            expected,
+          ),
+        /Production trigger differs/,
+      );
+    }
   } finally {
     db.close();
   }
