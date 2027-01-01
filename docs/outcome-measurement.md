@@ -15,6 +15,49 @@ operator effort, and performance as separate measures.
 - Set targets after a dated baseline. Do not claim improvement from a single
   before/after observation or a synthetic fixture.
 
+## Optional outbound source attribution
+
+The event-detail page's direct **official site** link can append the constant
+`utm_source=techsaba` on navigation. This is destination-side attribution,
+not a new click collector; the existing consent-gated `official_event_click`
+metric is unchanged. The organizer may ignore or remove the parameter, and we
+do not obtain their analytics, registrations, or attendance from it.
+
+- Default is disabled: `OFFICIAL_NAVIGATION_UTM_URLS` is unset or `[]`. For an
+  individual reviewed source, confirm the organizer's linking/attribution
+  conditions permit query tagging, and that the exact public official URL
+  works normally with the additional parameter. Record that evidence before
+  configuring the JSON array of exact URLs on the Site Worker. An example
+  for **synthetic tests only** is
+  `["https://events.example.net/conference","https://events.example.net/conference?id=123"]`.
+  Never copy production signed/private URLs or personal data into the variable.
+  Publication permission or a discovery allowlist alone does not prove this
+  additional URL use is permitted.
+- No wildcard, query rewrite or domain-wide approval. URL changes require
+  fresh review and configuration; remove entries to revoke attribution. The
+  policy is bounded to 100 entries / 32,768 characters and malformed policy
+  leaves links untouched.
+- Existing campaign/referral parameters and unknown, repeated or empty query
+  segments stay untouched, as do private, credential-bearing, signed or malformed
+  URLs. Encoded private path segments, ambiguous delimiters and matrix path
+  parameters are also excluded.
+  Only simple reviewed public keys (`id`, `event_id`, `event`, `lang`,
+  `locale`, `page`, `date`) with simple values and plain anchors are
+  eligible; existing bytes are preserved. Do not approve even these keys
+  if their values are sensitive or have special semantics at the destination.
+- Only the official event CTA on the public detail page is transformed.
+  Catalog storage, source verification, grants, API/MCP responses, feeds,
+  structured data, student-support application links, and Discord messages
+  retain their original URLs. A member Bot's existing internal detail-page
+  link remains direct; we do not rewrite Discord member posts.
+- There is no new redirect, request, cookie, fingerprint, or D1 write.
+  Existing `rel="noopener noreferrer"` stays in place. Attribution is a
+  static source name, not an individual ID. Roll back by unsetting the
+  variable; normal links continue to work.
+
+This is a separate minimal attribution capability, not completion of issue
+#192's aggregate Web/Discord measurement and rollout gates.
+
 ## Metric definitions and sources
 
 | Question | Measure | Source and limit |
