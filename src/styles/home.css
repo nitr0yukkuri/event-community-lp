@@ -68,7 +68,13 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid 
 .empty-state { padding: 24px 0; border-left: 2px solid var(--line); padding-left: 16px; margin-block: 16px; }
 .empty-state h3 { font-size: 16px; line-height: 1.65; }
 .empty-state p, .event-status { margin-top: 5px; color: var(--muted); font-size: 13px; line-height: 1.75; }
-.pending-link { margin-top: 5px; }
+.guide-entry { margin-top: 14px; }
+.guide-entry ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; list-style: none; margin: 0; padding: 0; }
+.guide-entry li { min-width: 0; border-bottom: 1px solid var(--line); }
+.guide-entry li a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 10px 0; font-size: 13px; font-weight: 650; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.guide-entry li a span { flex-shrink: 0; }
+.guide-entry-all { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; color: var(--muted); font-size: 12px; text-decoration: none; }
+.guide-entry a:hover { color: var(--accent-dark); text-decoration: underline; }
 .event-content { padding: 8px 0 0; }
 .event-status:empty { display: none; }
 .event-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
@@ -103,6 +109,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid 
   .section-heading { align-items: start; gap: 6px; }
   .section-heading h2 { font-size: 22px; }
   .section-heading .text-link { font-size: 12px; white-space: normal; flex-shrink: 1; text-align: right; }
+  .guide-entry ul { grid-template-columns: minmax(0, 1fr); }
   .event-row { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 15px 0 8px; }
   .event-details { justify-self: start; }
   .site-footer { align-items: start; flex-direction: column; gap: 3px; }

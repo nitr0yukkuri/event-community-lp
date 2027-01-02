@@ -2,6 +2,7 @@
 import '../styles/home.css';
 import SiteAnalytics from '../components/SiteAnalytics.astro';
 import MobileTabBar from '../components/MobileTabBar.astro';
+import { guidePath } from '../../shared/site/editorial.mjs';
 import { siteConfigFromEnv, SITE_NAME, TITLE, DESCRIPTION, websiteSchema } from '../../shared/site/seo.mjs';
 
 const seo = siteConfigFromEnv(import.meta.env);
@@ -97,8 +98,15 @@ const indexable = seo.indexable;
         ) : (
           <div class="empty-state">
             <h3>Webでのイベント掲載は準備中です</h3>
-            <p>イベント情報はDiscordで共有しています。</p>
-            {invite && <a class="text-link pending-link" href={invite} rel="noopener noreferrer">Discordに参加して情報を見る</a>}
+            <p>開催情報はDiscordで共有しています。イベントの探し方はガイドで確認できます。</p>
+            <nav class="guide-entry" aria-label="イベントの探し方">
+              <ul>
+                <li><a href={guidePath('student-support')}>学生支援・スカラシップ <span aria-hidden="true">→</span></a></li>
+                <li><a href={guidePath('kansai-events')}>大阪・関西のイベント <span aria-hidden="true">→</span></a></li>
+                <li><a href={guidePath('student-hackathons')}>学生向けハッカソン <span aria-hidden="true">→</span></a></li>
+              </ul>
+              <a class="guide-entry-all" href="/guides/">すべてのガイドを見る <span aria-hidden="true">→</span></a>
+            </nav>
           </div>
         )}
       </div>

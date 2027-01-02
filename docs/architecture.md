@@ -2,12 +2,16 @@
 
 ## Runtime and data flow
 
-The production web entry point is the root Wrangler Worker using Workers Static Assets. Astro builds the static LP into `dist`; `workers/site/index.mjs` serves the assets and routes catalog requests to site adapters. Cloudflare Pages Functions under `functions/` are compatibility adapters for local/legacy checks, not a production deployment target.
+As verified on 2027-01-02, the canonical public LP is [techsaba.pages.dev](https://techsaba.pages.dev/), with the home, about page, editorial guides and static sitemap served on Cloudflare Pages. The separate root Site Worker is [event-community-lp.tsaba.workers.dev](https://event-community-lp.tsaba.workers.dev/), using Workers Static Assets. Astro builds the static LP into `dist`; `workers/site/index.mjs` serves assets and routes catalog requests to site adapters. Existing Cloudflare Pages Functions under `functions/` are active route adapters on the canonical LP, not an additional deployment to create. The public catalog is disabled; Pages `/events/` and `/api/events` returned 404. The static sitemap and editorial guides are indexable on the canonical LP; this does not imply that the catalog or MCP is public.
 
 ```mermaid
 flowchart TD
-    Browser[Browser] --> Assets[Astro static assets]
-    Browser --> Site[Workers Static Assets / Site Worker]
+    Browser[Browser] --> Pages[Canonical Cloudflare Pages]
+    Pages --> Assets[Astro static assets]
+    Pages --> PageRoutes[Pages Functions]
+    Browser --> Site[Separate Workers Static Assets / Site Worker]
+    PageRoutes --> SiteAdapters[shared/site]
+    PageRoutes -->|GET member snapshot only| Site
     Site --> SiteAdapters[shared/site]
     SiteAdapters --> CatalogRepo[shared/catalog repository]
     CatalogRepo --> D1[(Catalog D1)]
@@ -18,12 +22,16 @@ flowchart TD
     Ingress --> Discovery[Discovery service and scheduled Worker]
     Discovery --> D1
     MCP[MCP Worker, disabled by default] -. read-only .-> CatalogRepo
-    MemberCron[Member-count scheduled Worker] --> InviteAPI[Discord invite API]
+    Profile[Same-owner GitHub profile updater] --> InviteAPI[Discord invite API]
+    Profile --> Snapshot[Public profile JSON]
+    MemberCron[Member-count scheduled Worker: #240 code] --> Snapshot
     MemberCron --> KV[(Member snapshot KV)]
     Site --> KV
 ```
 
-The diagram describes code paths, not proof that production credentials, Discord permissions, or source agreements have been configured. Catalog, indexing, natural search, MCP, Publisher, Discovery, Editor, and community ingress remain independently gated. Keep production flags disabled until the release checks in [deployment](deployment.md) are complete.
+The diagram describes code paths, not proof that production credentials, Discord permissions, or source agreements have been configured. Catalog, indexing, natural search, MCP, Publisher, Discovery, Editor, and community ingress remain independently gated. Keep catalog and other unreleased feature flags disabled until the release checks in [deployment](deployment.md) are complete. Canonical static-site indexing is already enabled.
+
+The member refresh redesign in [PR #240](https://github.com/nitr0yukkuri/event-community-lp/pull/240) is merged: the scheduled worker imports the same owner's existing public profile aggregate, retaining its observation timestamp and explicit staleness instead of calling Discord directly. As of the 2027-01-02 deployment check, the dedicated Member-count Worker still ran the old direct-fetch version; the new code has not been verified in production. Pages and the root Site Worker served the same existing stale KV snapshot. Deployment of the dedicated worker and its subsequent scheduled refresh must be verified separately; do not infer a successful refresh from the merge, from Pages deployment, or from a cron success label.
 
 ## Component ownership
 
@@ -37,7 +45,8 @@ The diagram describes code paths, not proof that production credentials, Discord
 | Publisher / Editor Workers | Authenticated editorial commands and review operations | Shared catalog repository and D1 |
 | Community ingress Worker | Authenticated, rate-limited event URL sharing | Discovery service and community-sharing table |
 | MCP Worker | Read-only search tools and budget enforcement | Shared catalog repository; disabled by default |
-| Member-count Worker | Scheduled aggregate invite-count refresh | Discord public invite API and member KV |
+| Member-count Worker | Scheduled import of existing public profile snapshot (merged design; production cutover not verified) | Fixed same-owner public GitHub JSON and member KV |
+| Pages Functions | Canonical LP route adapters; membership GET proxy | Shared site read path; read-only aggregate endpoint, no Pages KV binding |
 | `migrations/` | Canonical D1 schema history used by all catalog consumers | One ordered migration stream |
 
 ## Dependency rules
@@ -53,7 +62,7 @@ The diagram describes code paths, not proof that production credentials, Discord
 
 The root `wrangler.jsonc` is the production Site Worker config. `workers/site/wrangler.example.jsonc` is a staging example with placeholder IDs. Publisher, Editor, Discovery, community ingress, MCP, and member-count are separate Worker deployments with independent bindings and enable flags, but catalog-facing services share one D1 schema. Schema changes therefore require a coordinated, backward-compatible rollout across those consumers.
 
-Pages compatibility adapters remain under `functions/` only to preserve the older route integration. `npm run check:pages-compat` checks that adapter bundle; `npm run test:d1` exercises the current Site Worker and Static Assets route path.
+Pages adapters under `functions/` are active on the existing canonical deployment. Keep the root Worker and Pages release flags aligned where relevant; do not create a second Pages project. The Pages member GET adapter uses the fixed Site Worker aggregate endpoint and no direct KV binding. `npm run check:pages-compat` checks the adapter bundle and local runtime; `npm run test:d1` exercises the Site Worker and Static Assets route path. Those local checks do not verify actual production catalog publication.
 
 ## Experimental graphics
 

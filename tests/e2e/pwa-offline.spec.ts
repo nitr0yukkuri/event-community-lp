@@ -19,6 +19,10 @@ function fixture(port = 0, revoked = false) {
       script: `export default {fetch(request,env){
         if(new URL(request.url).pathname === '${eventPath}')
           return new Response('${revoked ? '<h1>Synthetic unavailable event</h1>' : noStoreHtml}',{status:${revoked ? 404 : 200},headers:{'content-type':'text/html','cache-control':'no-store'}});
+        if(${revoked} && new URL(request.url).pathname.replace(/\\/$/,'') === '/guides/kansai-events')
+          return new Response('<h1>Synthetic removed guide</h1>',{status:404,headers:{'content-type':'text/html'}});
+        if(${revoked} && new URL(request.url).pathname.replace(/\\/$/,'') === '/guides/first-conference')
+          return new Response('<h1>Synthetic noncacheable guide</h1>',{headers:{'content-type':'text/html','cache-control':'private, no-store'}});
         return env.ASSETS.fetch(request);
       }}`,
       compatibilityDate: '2026-12-10',
@@ -88,6 +92,16 @@ test('Cloudflare redirected PWA fallback works offline without exposing cached e
     expect(cached).toBe(false);
     await page.goto(origin + '/guides/student-support/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('学生支援');
+    const guidePaths = ['/guides/kansai-events/', '/guides/first-conference/'];
+    for (const path of guidePaths) {
+      await page.goto(origin + path);
+      expect(
+        await page.evaluate(
+          async (key) => Boolean(await (await caches.open('event-community-pwa-v2')).match(key)),
+          path,
+        ),
+      ).toBe(true);
+    }
     await page.goto(origin + '/');
 
     // Stop the actual origin. BrowserContext.setOffline alone does not
@@ -116,6 +130,25 @@ test('Cloudflare redirected PWA fallback works offline without exposing cached e
     expect(recovered?.status()).toBe(404);
     expect(recovered?.headers()['cache-control']).toBe('no-store');
     await expect(page.getByRole('heading', { name: 'Synthetic unavailable event' })).toBeVisible();
+
+    // A known static page that is removed or marks itself private/no-store
+    // must not be resurrected by its prior cached copy on a second outage.
+    for (const [index, path] of guidePaths.entries()) {
+      const updated = await page.goto(origin + path.slice(0, -1));
+      expect(updated?.status()).toBe(index === 0 ? 404 : 200);
+      expect(
+        await page.evaluate(
+          async (key) => Boolean(await (await caches.open('event-community-pwa-v2')).match(key)),
+          path,
+        ),
+      ).toBe(false);
+    }
+    await server.dispose();
+    serverRunning = false;
+    for (const path of guidePaths) {
+      await page.goto(origin + path);
+      await expect(page.getByRole('heading', { name: 'オフラインです' })).toBeVisible();
+    }
   } finally {
     await context.close();
     if (serverRunning) await server.dispose();

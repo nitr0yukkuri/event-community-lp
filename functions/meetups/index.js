@@ -1,4 +1,7 @@
 import { listPage } from '../../shared/site/catalog-web.mjs';
 import { categoryFilter } from '../../shared/site/routes.mjs';
-export const onRequestGet = ({ request, env }) =>
-  listPage(request, env, categoryFilter('/meetups/'));
+import { pagesCatalogPage } from '../../shared/site/analytics-response.mjs';
+export const onRequestGet = pagesCatalogPage((request, env) =>
+  listPage(request, env, categoryFilter('/meetups/')),
+);
+export const onRequestHead = onRequestGet;

@@ -73,6 +73,89 @@ test('dynamic pages require acknowledgement before injecting GA4 and relaxing CS
   }
 });
 
+test('Pages and the Site Worker use the same analytics gates and preserve HEAD and API responses', async () => {
+  const { handleSite } = await import('../workers/site/index.mjs');
+  const pages = await import('../functions/events/[slug].js');
+  const api = await import('../functions/api/events/[slug].js');
+  const slug = 'event-00000000-0000-0000-0000-000000000000';
+  const url = 'https://community.example.net/events/' + slug + '/';
+  const apiUrl = 'https://community.example.net/api/events/' + slug;
+  const env = { CATALOG_ENABLED: 'false', GA4_MEASUREMENT_ID: 'G-FIXTURE123' };
+  let appended = [];
+  const prior = globalThis.HTMLRewriter;
+  globalThis.HTMLRewriter = class {
+    on(selector, handler) {
+      assert.equal(selector, 'head');
+      this.handler = handler;
+      return this;
+    }
+    transform(response) {
+      this.handler.element({
+        append: (html, options) => {
+          assert.deepEqual(options, { html: true });
+          appended.push(html);
+        },
+      });
+      return response;
+    }
+  };
+  const request = (method = 'GET') => new Request(url, { method });
+  const context = (req, bindings) => ({ request: req, env: bindings, params: { slug } });
+  try {
+    const base = await handleSite(request(), {});
+    const baseCsp = base.headers.get('Content-Security-Policy');
+    for (const [bindings, ga4, cf] of [
+      [env, false, false],
+      [{ ...env, GA4_MEASUREMENT_ID: 'invalid', GA4_PRIVACY_ACK: 'true' }, false, false],
+      [{ ...env, GA4_PRIVACY_ACK: 'true' }, true, false],
+      [{ ...env, CF_WEB_ANALYTICS_TOKEN: 'fixture' }, false, true],
+      [{ ...env, GA4_PRIVACY_ACK: 'true', CF_WEB_ANALYTICS_TOKEN: 'fixture' }, true, true],
+    ]) {
+      appended = [];
+      const site = await handleSite(request(), bindings);
+      const page = await pages.onRequestGet(context(request(), bindings));
+      assert.equal(site.status, 404);
+      assert.equal(page.status, site.status);
+      assert.deepEqual([...page.headers], [...site.headers]);
+      assert.equal(await page.text(), await site.text());
+      assert.equal(appended.length, ga4 || cf ? 2 : 0);
+      if (appended.length) {
+        assert.equal(appended[0], appended[1]);
+        assert.equal(appended[0].includes('data-ga4-id="G-FIXTURE123"'), ga4);
+        assert.equal(appended[0].includes('data-cf-token="fixture"'), cf);
+      }
+      assert.equal(page.headers.get('Cache-Control'), 'no-store');
+      assert.equal(page.headers.get('X-Robots-Tag'), 'noindex, follow');
+      const csp = page.headers.get('Content-Security-Policy');
+      assert.equal(csp.includes('https://www.googletagmanager.com'), ga4);
+      assert.equal(csp.includes('https://www.google-analytics.com'), ga4);
+      assert.equal(csp.includes('https://static.cloudflareinsights.com'), cf);
+      assert.equal(csp.includes('https://cloudflareinsights.com'), cf);
+      if (!(ga4 || cf)) assert.equal(csp, baseCsp);
+      const previousCount = appended.length;
+      const siteHead = await handleSite(request('HEAD'), bindings);
+      const pagesHead = await pages.onRequestHead(context(request('HEAD'), bindings));
+      assert.equal(siteHead.status, 404);
+      assert.deepEqual([...pagesHead.headers], [...siteHead.headers]);
+      assert.equal(pagesHead.headers.get('Content-Security-Policy'), baseCsp);
+      assert.equal(await siteHead.text(), '');
+      assert.equal(await pagesHead.text(), '');
+
+      const siteApi = await handleSite(new Request(apiUrl), bindings);
+      const pagesApi = await api.onRequestGet(context(new Request(apiUrl), bindings));
+      assert.equal(siteApi.status, 404);
+      assert.deepEqual([...pagesApi.headers], [...siteApi.headers]);
+      assert.deepEqual(await pagesApi.json(), await siteApi.json());
+      assert.equal(pagesApi.headers.get('Content-Security-Policy'), baseCsp);
+      assert.equal(pagesApi.headers.get('Cache-Control'), 'no-store');
+      assert.equal(appended.length, previousCount, 'HEAD/JSON never run HTML rewriting');
+    }
+  } finally {
+    if (prior === undefined) delete globalThis.HTMLRewriter;
+    else globalThis.HTMLRewriter = prior;
+  }
+});
+
 test('official event clicks and Discord invite clicks are counted separately without destination URLs', () => {
   let clickHandler;
   class FakeElement {}

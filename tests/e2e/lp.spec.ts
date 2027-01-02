@@ -8,6 +8,7 @@ test('community introduction and invitation work without JavaScript', async ({ b
     await expect(page.getByRole('heading', { level: 1 })).toContainText('次の技術イベントを、');
     await expect(page.getByRole('heading', { name: 'イベント情報' })).toBeVisible();
     if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
+      await expect(page.getByRole('navigation', { name: 'イベントの探し方' })).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'すべてのイベントを見る' })).toHaveAttribute(
         'href',
         '/events/',
@@ -16,15 +17,57 @@ test('community introduction and invitation work without JavaScript', async ({ b
       await expect(
         page.getByRole('heading', { name: 'Webでのイベント掲載は準備中です' }),
       ).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Discordに参加して情報を見る' })).toHaveAttribute(
+      const guides = page.getByRole('navigation', { name: 'イベントの探し方' });
+      await expect(guides).toBeVisible();
+      await expect(guides.getByRole('link', { name: '学生支援・スカラシップ' })).toHaveAttribute(
         'href',
-        'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'tkA5DDuqy5'),
+        '/guides/student-support/',
       );
+      await expect(guides.getByRole('link', { name: '大阪・関西のイベント' })).toHaveAttribute(
+        'href',
+        '/guides/kansai-events/',
+      );
+      await expect(guides.getByRole('link', { name: '学生向けハッカソン' })).toHaveAttribute(
+        'href',
+        '/guides/student-hackathons/',
+      );
+      await expect(guides.getByRole('link', { name: 'すべてのガイドを見る' })).toHaveAttribute(
+        'href',
+        '/guides/',
+      );
+      await expect(page.getByRole('link', { name: 'Discordに参加して情報を見る' })).toHaveCount(0);
     }
     const code = process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'tkA5DDuqy5';
     const invite = page.getByRole('link', { name: 'Discordに参加する' });
     await expect(invite).toHaveCount(1);
     await expect(invite).toHaveAttribute('href', 'https://discord.gg/' + code);
+  } finally {
+    await context.close();
+  }
+});
+
+test('pre-publication guide entry is responsive, navigable, and does not request the catalog', async ({
+  browser,
+}) => {
+  test.skip(process.env.PUBLIC_CATALOG_ENABLED === 'true', 'catalog-disabled build required');
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    const requests: string[] = [];
+    page.on('request', (request) => requests.push(request.url()));
+    for (const width of [320, 375, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/');
+      const guides = page.getByRole('navigation', { name: 'イベントの探し方' });
+      await expect(guides.getByRole('link')).toHaveCount(4);
+      await expect(guides.getByRole('link', { name: '学生支援・スカラシップ' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await guides.getByRole('link', { name: '学生支援・スカラシップ' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('学生支援');
+    }
+    expect(requests.some((url) => url.includes('/api/events'))).toBe(false);
   } finally {
     await context.close();
   }

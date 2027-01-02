@@ -89,9 +89,11 @@ function loadServiceWorker({ cacheEntries = new Map(), fetchImpl, cacheNames = [
       const path = typeof request === 'string' ? request : new URL(request.url).pathname;
       return cacheEntries.get(path);
     },
-    put: async () => {
+    put: async (key, response) => {
       cachePutCount++;
+      cacheEntries.set(typeof key === 'string' ? key : new URL(key.url).pathname, response);
     },
+    delete: async (key) => cacheEntries.delete(key),
   };
   const storage = {
     open: async () => cache,
@@ -227,9 +229,17 @@ test('catalog navigations never use or populate cached event data', async () => 
   const cacheEntries = new Map([
     ['/events/revoked/', stale],
     ['/scholarships/', stale],
+    ['/guides/not-a-built-guide/', stale],
+    ['/ai-tools/', stale],
     ['/offline.html', offline],
   ]);
-  for (const path of ['/events/revoked/', '/scholarships/', '/guides/student-support/?q=private']) {
+  for (const path of [
+    '/events/revoked/',
+    '/scholarships/',
+    '/guides/student-support/?q=private',
+    '/guides/not-a-built-guide/',
+    '/ai-tools/',
+  ]) {
     const request = {
       method: 'GET',
       mode: 'navigate',
@@ -260,4 +270,69 @@ test('activation clears old PWA caches but does not touch unrelated caches', asy
   });
   await activation;
   assert.deepEqual(worker.deleted, ['event-community-pwa-v1']);
+});
+
+test('known static paths normalize one trailing slash and purge definitive privacy or removal responses', async () => {
+  const offline = { page: 'offline' };
+  const response = {
+    ok: true,
+    type: 'basic',
+    status: 200,
+    headers: { get: () => 'public, max-age=60' },
+    clone() {
+      return this;
+    },
+  };
+  const request = (path) => ({
+    method: 'GET',
+    mode: 'navigate',
+    url: 'https://community.example.net' + path,
+  });
+  const entries = new Map([['/offline.html', offline]]);
+  const goOffline = () =>
+    loadServiceWorker({
+      cacheEntries: entries,
+      fetchImpl: async () => {
+        throw new Error('offline');
+      },
+    });
+  const key = '/guides/student-support/';
+  for (const [status, control] of [
+    [200, 'private'],
+    [200, 'no-store'],
+    [404, 'public'],
+    [410, 'public'],
+  ]) {
+    const cacheOnline = loadServiceWorker({
+      cacheEntries: entries,
+      fetchImpl: async () => response,
+    });
+    assert.equal(await fetchThrough(cacheOnline, request('/guides/student-support')), response);
+    assert.equal(entries.get(key), response);
+    assert.equal(await fetchThrough(goOffline(), request(key)), response);
+    const removal = { ...response, status, ok: status === 200, headers: { get: () => control } };
+    const removed = loadServiceWorker({ cacheEntries: entries, fetchImpl: async () => removal });
+    assert.equal(await fetchThrough(removed, request('/guides/student-support')), removal);
+    assert.equal(entries.has(key), false);
+    assert.equal(await fetchThrough(goOffline(), request(key)), offline);
+  }
+});
+
+test('a transient online failure does not erase a valid static guide', async () => {
+  const guide = { page: 'guide' };
+  const cacheEntries = new Map([['/guides/student-support/', guide]]);
+  const transient = { ok: false, status: 503, type: 'basic', headers: { get: () => '' } };
+  const request = {
+    method: 'GET',
+    mode: 'navigate',
+    url: 'https://community.example.net/guides/student-support/',
+  };
+  assert.equal(
+    await fetchThrough(
+      loadServiceWorker({ cacheEntries, fetchImpl: async () => transient }),
+      request,
+    ),
+    transient,
+  );
+  assert.equal(cacheEntries.get('/guides/student-support/'), guide);
 });
