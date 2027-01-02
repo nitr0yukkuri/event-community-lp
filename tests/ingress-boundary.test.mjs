@@ -130,7 +130,15 @@ test('approved source ingress rejects decoded private and ambiguous paths before
       },
     },
   };
-  for (const path of ['/event/%70rivate/item', '/event/event;token=secret', '/event/%2570rivate']) {
+  for (const path of [
+    '/event/%70rivate/item',
+    '/event/event;token=secret',
+    '/event/%2570rivate',
+    '/event/%61ccess_token/secretValue',
+    '/event/%61pi_key/secretValue',
+    '/event/share_token/secretValue',
+    '/event/API-KEY/secretValue',
+  ]) {
     const response = await handleCommunityShare(
       post(JSON.stringify({ ...body, url: 'https://events.example.net' + path })),
       scopedEnv,

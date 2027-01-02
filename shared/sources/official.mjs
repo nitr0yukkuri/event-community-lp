@@ -51,7 +51,7 @@ export function allowedSource(raw, policy) {
     segments.some(
       (segment) =>
         /[\\/;=?#%\p{Cc}]/u.test(segment) ||
-        /^(?:private|invite|secret|token|auth|authorization|share-token|access-token|session|credential|credentials|password|signature|signed|login)$/i.test(
+        /^(?:private|invite|secret|token|auth|authorization|share[-_]token|access[-_]token|api[-_]key|session|credential|credentials|password|signature|signed|login)$/i.test(
           segment,
         ),
     )

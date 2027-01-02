@@ -83,6 +83,10 @@ test('approved source prefix does not authorize private or ambiguous decoded rou
     '/events/%2efoo',
     '/events/%252fprivate',
     '/events/credential/item',
+    '/events/%61ccess_token/secretValue',
+    '/events/%61pi_key/secretValue',
+    '/events/share_token/secretValue',
+    '/events/API-KEY/secretValue',
     '/events/item?token=secret',
     '/events/item?lang=ja',
   ]) {
@@ -94,11 +98,17 @@ test('approved source prefix does not authorize private or ambiguous decoded rou
     );
   }
   assert.equal(calls, 0);
-  for (const path of ['/events/%E6%97%A5%E6%9C%AC', '/events/%31', '/events/public%20event']) {
+  for (const path of [
+    '/events/%E6%97%A5%E6%9C%AC',
+    '/events/%31',
+    '/events/public%20event',
+    '/events/code/2027',
+    '/events/key/sig',
+  ]) {
     const url = origin + path;
     assert.equal((await fetchOfficial(url, policy, request)).url, url);
   }
-  assert.equal(calls, 3);
+  assert.equal(calls, 5);
 });
 
 test('approved source fetch keeps redirects manual and never requests a private redirect target', async () => {
