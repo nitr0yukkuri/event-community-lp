@@ -8,9 +8,6 @@ preview_urls = false
 [triggers]
 crons = ["*/30 * * * *"]
 
-[vars]
-DISCORD_INVITE_CODE = "tkA5DDuqy5"
-
 [[kv_namespaces]]
 binding = "MEMBERS_KV"
 id = "e7e952dc30d84cb892df6a967be1e5f9"

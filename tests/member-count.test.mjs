@@ -12,45 +12,139 @@ test('snapshot validation and staleness', () => {
   assert.equal(readSnapshot(v, now + STALE_MS + 1).stale, true);
   assert.equal(readSnapshot(v, now - 60001), null);
 });
-test('refresh writes aggregate snapshot only', async () => {
-  let saved;
-  const env = {
-    DISCORD_INVITE_CODE: 'test-code',
-    MEMBERS_KV: {
-      put: async (k, v) => {
-        saved = [k, JSON.parse(v)];
-      },
-    },
-  };
-  await refresh(
-    env,
-    async (url) => {
-      assert.equal(url, 'https://discord.com/api/v10/invites/test-code?with_counts=true');
-      return Response.json({ approximate_member_count: 160, other: 'not persisted' });
-    },
-    () => now,
-  );
-  assert.deepEqual(saved, [KEY, snapshot(160, now)]);
+const profile = (count = 160, at = '2026-12-09T10:00:00+00:00') => ({
+  count,
+  updatedAt: at,
+  source: 'discord',
 });
-test('invalid response or 429 does not overwrite previous snapshot', async () => {
-  let writes = 0;
-  const env = {
-    DISCORD_INVITE_CODE: 'test-code',
-    MEMBERS_KV: {
-      put: async () => {
-        writes++;
-      },
+function memoryKV(initial = null) {
+  let value = initial,
+    writes = 0,
+    reads = 0;
+  return {
+    get: async (k, format) => {
+      assert.equal(k, KEY);
+      assert.equal(format, 'json');
+      reads++;
+      return value;
     },
+    put: async (k, v) => {
+      assert.equal(k, KEY);
+      writes++;
+      value = JSON.parse(v);
+    },
+    state: () => ({ value, writes, reads }),
   };
-  await assert.rejects(refresh(env, async () => new Response('', { status: 429 })));
+}
+test('refresh reads exactly the fixed public profile and stores actual source time', async () => {
+  const MEMBERS_KV = memoryKV();
+  let calls = 0;
+  await refresh(
+    { MEMBERS_KV },
+    async (url, init) => {
+      calls++;
+      assert.equal(
+        url,
+        'https://raw.githubusercontent.com/nitr0yukkuri/nitr0yukkuri/main/assets/discord-community.json',
+      );
+      assert.equal(init.method, 'GET');
+      assert.equal(init.redirect, 'manual');
+      assert.deepEqual(init.headers, { Accept: 'application/json, text/plain' });
+      assert.ok(init.signal instanceof AbortSignal);
+      return new Response(JSON.stringify(profile()), {
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      });
+    },
+    () => now + 30000,
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(MEMBERS_KV.state(), { value: snapshot(160, now), writes: 1, reads: 1 });
+  const response = await memberSnapshotResponse({ MEMBERS_KV });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).updatedAt, snapshot(160, now).updatedAt);
+});
+
+test('identical snapshots skip writes, older or same-time conflicting counts fail closed', async () => {
+  const MEMBERS_KV = memoryKV(snapshot(160, now));
+  const run = (body) =>
+    refresh(
+      { MEMBERS_KV },
+      async () => Response.json(body),
+      () => now + 60000,
+    );
+  await run(profile());
+  await assert.rejects(run(profile(161)), /older or conflicting/);
+  await assert.rejects(run(profile(159, '2026-12-09T09:59:59Z')), /older or conflicting/);
+  assert.deepEqual(MEMBERS_KV.state(), { value: snapshot(160, now), writes: 0, reads: 3 });
+  await run(profile(161, '2026-12-09T10:00:01Z'));
+  assert.deepEqual(MEMBERS_KV.state(), { value: snapshot(161, now + 1000), writes: 1, reads: 4 });
+});
+
+test('KV read errors preserve stored state and prevent write', async () => {
+  let writes = 0;
   await assert.rejects(
-    refresh(env, async () => Response.json({ approximate_member_count: 'bad' })),
+    refresh(
+      {
+        MEMBERS_KV: {
+          get: async () => {
+            throw Error('private read exception');
+          },
+          put: async () => {
+            writes++;
+          },
+        },
+      },
+      async () => Response.json(profile()),
+      () => now,
+    ),
+    /member snapshot read failed/,
   );
   assert.equal(writes, 0);
 });
-test('missing config prevents upstream request', async () => {
-  await assert.rejects(refresh({}, async () => assert.fail('unexpected request')));
+test('missing KV read or write binding prevents any upstream request', async () => {
+  for (const MEMBERS_KV of [undefined, {}, { get: async () => null }, { put: async () => {} }])
+    await assert.rejects(refresh({ MEMBERS_KV }, async () => assert.fail('unexpected request')));
 });
+
+test('profile identity, count, timestamps, body limit and redirect fail closed', async () => {
+  const MEMBERS_KV = memoryKV(snapshot(160, now));
+  const invalid = [
+    { ...profile(), source: 'other' },
+    { ...profile(), extra: true },
+    profile(-1),
+    profile(1.2),
+    profile('160'),
+    profile(100000001),
+    profile(160, '2026-12-09T10:01:01Z'),
+    profile(160, '2026-02-30T10:00:00Z'),
+    profile(160, '2026-12-09T10:00:00+09:00'),
+    profile(160, '2026-12-09'),
+  ];
+  for (const x of invalid)
+    await assert.rejects(
+      refresh(
+        { MEMBERS_KV },
+        async () => Response.json(x),
+        () => now,
+      ),
+    );
+  for (const mock of [
+    async () => new Response('', { status: 429 }),
+    async () =>
+      new Response('', { status: 302, headers: { Location: 'https://example.invalid/' } }),
+    async () => new Response('x'.repeat(1025), { headers: { 'Content-Type': 'text/plain' } }),
+    async () => new Response('{}', { headers: { 'Content-Type': 'text/html' } }),
+    async () => new Response('invalid-json', { headers: { 'Content-Type': 'application/json' } }),
+    async () =>
+      new Response('{', { headers: { 'Content-Type': 'text/plain', 'Content-Length': '1025' } }),
+    async () => {
+      throw Error('untrusted');
+    },
+  ])
+    await assert.rejects(refresh({ MEMBERS_KV }, mock, () => now));
+  assert.deepEqual(MEMBERS_KV.state(), { value: snapshot(160, now), writes: 0, reads: 0 });
+});
+
 test('Site response returns unavailable on no binding or missing data', async () => {
   for (const env of [{}, { MEMBERS_KV: { get: async () => null } }])
     assert.equal((await memberSnapshotResponse(env)).status, 503);
@@ -70,18 +164,57 @@ test('Site response serves last valid snapshot with timestamp', async () => {
   assert.deepEqual(await response.json(), { ...v, stale: false });
 });
 
-test('missing KV write binding prevents any Discord request', async () => {
-  let calls = 0;
-  for (const MEMBERS_KV of [undefined, {}, { put: null }]) {
-    await assert.rejects(
-      refresh({ DISCORD_INVITE_CODE: 'test-code', MEMBERS_KV }, async () => {
-        calls++;
-        return Response.json({ approximate_member_count: 160 });
-      }),
-    );
+test('scheduled fixture becomes the public Site API snapshot without changing its timestamp', async () => {
+  const MEMBERS_KV = memoryKV();
+  const env = { MEMBERS_KV };
+  const oldFetch = globalThis.fetch,
+    oldNow = Date.now;
+  try {
+    Date.now = () => now + STALE_MS + 1;
+    let calls = 0,
+      pending;
+    globalThis.fetch = async (url) => {
+      calls++;
+      assert.match(url, /^https:\/\/raw\.githubusercontent\.com\//);
+      return Response.json(profile());
+    };
+    await memberWorker.scheduled(null, env, {
+      waitUntil: (promise) => {
+        pending = promise;
+      },
+    });
+    await pending;
+    assert.equal(calls, 1);
+    const response = await handleSite(new Request('https://site.example.net/api/members'), env);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ...snapshot(160, now), stale: true });
+    assert.equal((await memberWorker.fetch()).status, 404);
+  } finally {
+    globalThis.fetch = oldFetch;
+    Date.now = oldNow;
   }
-  assert.equal(calls, 0);
 });
+
+test('body deadline bounds a stalled successful response and preserves last good KV', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const MEMBERS_KV = memoryKV(snapshot(160, now));
+  const pending = refresh(
+    { MEMBERS_KV },
+    async () =>
+      new Response(new ReadableStream({ start() {} }), {
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    () => now,
+  );
+  const rejection = assert.rejects(pending, /profile timeout/);
+  // Allow the response promise to settle before firing the same overall deadline.
+  await Promise.resolve();
+  await Promise.resolve();
+  t.mock.timers.tick(5000);
+  await rejection;
+  assert.deepEqual(MEMBERS_KV.state(), { value: snapshot(160, now), writes: 0, reads: 0 });
+});
+
 test('scheduled refresh never logs arbitrary upstream or storage exception text', async () => {
   const secret = 'UNTRUSTED_UPSTREAM_MESSAGE';
   const original = console.warn;
@@ -96,8 +229,7 @@ test('scheduled refresh never logs arbitrary upstream or storage exception text'
     await memberWorker.scheduled(
       null,
       {
-        DISCORD_INVITE_CODE: 'test-code',
-        MEMBERS_KV: { put: async () => assert.fail('must not write') },
+        MEMBERS_KV: { get: async () => null, put: async () => assert.fail('must not write') },
       },
       {
         waitUntil: (promise) => {
@@ -144,11 +276,10 @@ test('fresh snapshot cache cannot outlive its freshness cutoff', async () => {
   }
 });
 
-test('Discord transport, HTTP, JSON and KV failures keep the last successfully written snapshot', async () => {
+test('Profile transport, HTTP, JSON and KV failures keep the last successfully written snapshot', async () => {
   const stored = JSON.stringify(snapshot(160, now));
   let attemptedWrites = 0;
   const env = {
-    DISCORD_INVITE_CODE: 'test-code',
     MEMBERS_KV: {
       put: async () => {
         attemptedWrites++;
@@ -167,7 +298,7 @@ test('Discord transport, HTTP, JSON and KV failures keep the last successfully w
     async () => new Response('', { status: 500 }),
     async () => new Response('invalid-json'),
     async () => Response.json({}),
-    async () => Response.json({ approximate_member_count: 161 }),
+    async () => Response.json(profile(161, '2026-12-09T10:00:01Z')),
   ]) {
     await assert.rejects(refresh(env, mock, () => now + 1000));
     assert.equal(stored, JSON.stringify(snapshot(160, now)));

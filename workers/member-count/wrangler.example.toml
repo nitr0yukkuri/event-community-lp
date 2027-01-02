@@ -8,9 +8,6 @@ preview_urls = false
 [triggers]
 crons = ["*/30 * * * *"]
 
-[vars]
-DISCORD_INVITE_CODE = "REPLACE_ME"
-
 [[kv_namespaces]]
 binding = "MEMBERS_KV"
 id = "REPLACE_WITH_NAMESPACE_ID"
