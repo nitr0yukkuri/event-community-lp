@@ -120,7 +120,7 @@ test('homepage does not fetch member statistics or load graphics assets', async 
       unexpected.push(request.url());
   });
   if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {
-    await page.route('**/api/events/summary', (route) => route.fulfill({ json: { latest: [] } }));
+    await page.route('**/api/events?window=1', (route) => route.fulfill({ json: { events: [] } }));
   }
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Discordに参加する' })).toBeVisible();
@@ -131,10 +131,10 @@ test('homepage does not fetch member statistics or load graphics assets', async 
 
 test('shared event preview renders safe links and preserves important status', async ({ page }) => {
   test.skip(process.env.PUBLIC_CATALOG_ENABLED !== 'true', 'catalog build flag required');
-  await page.route('**/api/events/summary', (route) =>
+  await page.route('**/api/events?window=1', (route) =>
     route.fulfill({
       json: {
-        latest: [
+        events: [
           {
             slug: 'event-12345678-1234-1234-1234-123456789abc',
             url: 'https://events.example.net/confirmed/',
@@ -191,13 +191,13 @@ test('shared event preview renders safe links and preserves important status', a
 
 test('shared event empty and failed states remain explicit', async ({ page }) => {
   test.skip(process.env.PUBLIC_CATALOG_ENABLED !== 'true', 'catalog build flag required');
-  await page.route('**/api/events/summary', (route) => route.fulfill({ json: { latest: [] } }));
+  await page.route('**/api/events?window=1', (route) => route.fulfill({ json: { events: [] } }));
   await page.goto('/');
   await expect(page.locator('#latest-status')).toContainText(
     '公開済みの共有イベントはまだありません',
   );
-  await page.unroute('**/api/events/summary');
-  await page.route('**/api/events/summary', (route) => route.fulfill({ status: 503 }));
+  await page.unroute('**/api/events?window=1');
+  await page.route('**/api/events?window=1', (route) => route.fulfill({ status: 503 }));
   await page.reload();
   await expect(page.locator('#latest-status')).toContainText('イベントを取得できませんでした');
   await expect(page.getByRole('link', { name: 'すべてのイベントを見る' })).toHaveAttribute(

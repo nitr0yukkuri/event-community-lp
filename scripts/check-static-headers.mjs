@@ -73,10 +73,10 @@ try {
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === origin) {
-      if (url.pathname === '/api/events/summary')
+      if (url.pathname === '/api/events' && url.searchParams.get('window') === '1')
         return route.fulfill({
           json: {
-            latest: [
+            events: [
               {
                 slug: 'event-12345678-1234-1234-1234-123456789abc',
                 name: 'Synthetic event',
