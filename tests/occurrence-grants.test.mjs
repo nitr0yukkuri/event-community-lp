@@ -937,10 +937,12 @@ test('independent manual-only history blocks all auto source transports before g
     const { checkSources, checkScholarshipSources } =
       await import('../workers/publisher/maintenance.mjs');
     const { execute } = await import('../workers/publisher/index.mjs');
+    const { executeTool } = await import('../shared/mcp/server.mjs');
     const url = 'https://organizer.example.net/manual-event';
     const event = {
       url,
       name: 'Independent manual fixture',
+      address_country: 'JP',
       start: '2090-01-01T10:00+09:00',
       category: 'conference',
       format: 'online',
@@ -1008,6 +1010,10 @@ test('independent manual-only history blocks all auto source transports before g
     await f.approve(slug);
     await assertNoFetch();
     const s = await occurrenceStatus(f.db, slug, f.ctx());
+    const mcpSearch = () => executeTool('search_events', {}, f.db, null);
+    const mcpDetails = () => executeTool('get_event_details', { slug }, f.db, null);
+    assert.deepEqual((await mcpSearch()).structuredContent.events, []);
+    assert.equal((await mcpDetails()).isError, true);
     assert.equal(
       (
         await f.request({
@@ -1023,10 +1029,21 @@ test('independent manual-only history blocks all auto source transports before g
       200,
     );
     await assertNoFetch();
+    const search = await mcpSearch();
+    const detail = await mcpDetails();
+    assert.deepEqual(search.structuredContent.events.map((e) => e.slug), [slug]);
+    assert.equal(detail.structuredContent.event.slug, slug);
+    assert.equal(search.structuredContent.limitations[0], detail.structuredContent.limitations[0]);
+    assert.match(
+      search.structuredContent.limitations[0],
+      /attested shared official URL or a current reviewed independent official source policy and matching proof/,
+    );
     assert.equal(
       (await f.request({ action: 'revokeOccurrence', slug, operationId: 'manual-revoke' })).status,
       200,
     );
+    assert.deepEqual((await mcpSearch()).structuredContent.events, []);
+    assert.equal((await mcpDetails()).isError, true);
     await assertNoFetch();
     await f.c.edit(
       slug,
