@@ -188,6 +188,13 @@ test('repository operations cannot accidentally deploy over either legacy Publis
   ]) {
     assert.match(config, new RegExp(`^${flag} = "false"$`, 'm'));
   }
+  for (const field of [
+    'MEMBER_CATALOG_PILOT_GUILD_ID',
+    'MEMBER_CATALOG_PILOT_CHANNEL_ID',
+    'MEMBER_CATALOG_PILOT_OWNER_ID',
+  ]) {
+    assert.match(config, new RegExp(`^${field} = ""$`, 'm'));
+  }
   const workflow = readFileSync('.github/workflows/deploy-publisher-staging.yml', 'utf8');
   assert.match(workflow, /Refuse legacy Publisher staging overwrite/);
   assert.match(workflow, /^\s+exit 1$/m);

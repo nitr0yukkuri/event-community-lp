@@ -29,6 +29,9 @@
 
 1. Site 側を先に更新し、公開してよいステージングカタログで `/events/`、通常の `/api/events`、`/api/events?window=1` が使えることを確認します。旧Publisherは通常APIのまま動作します。新Publisherが旧Siteへ接続した場合は、window契約に合わないため取得エラーになり、旧30件APIへの自動再試行は行いません。Publisher先行更新やSite単独rollbackは避け、戻すときはPublisher→Siteの順で行います。Siteの `CATALOG_ENABLED` をこのコマンドが変更したり回避したりすることはありません。
 2. Publisher では既存の Discord application ID・guild ID・署名公開鍵を使用します。`PUBLIC_SITE_URL` はこのSiteのHTTPSオリジン、`MEMBER_CATALOG_ENABLED` は既定 `false` です。編集者用の `PUBLISHER_ENABLED` は `false` のままで利用できます。新しいBotトークン、Gateway Intent、権限変更やDBマイグレーションは不要です。
+   独立した読み取り専用の試験では、`MEMBER_CATALOG_PILOT_GUILD_ID`、`MEMBER_CATALOG_PILOT_CHANNEL_ID`、`MEMBER_CATALOG_PILOT_OWNER_ID` にそれぞれ一つの確認済みIDを設定できます。三つが全て空（または未設定）なら従来の `DISCORD_GUILD_ID` に限定されます。一部設定・不正ID・複数IDは閲覧を拒否します。全部設定した場合は指定ギルド・指定非公開チャンネル・指定本人の署名済みギルド操作に限り、コンポーネントにも同じ制限が効きます。既存の編集者のギルド・ロール・チャンネル認可は変更されません。試験後はまず `MEMBER_CATALOG_ENABLED=false` に戻し、承認された試験設定を元に戻します。
+
+   一つのDiscord AppがGatewayのメッセージイベントとHTTPのインタラクションを分担できます。ただしInteractions EndpointはApp単位であり、旧workers.devホストの修正だけで他のギルドや公開Siteへの接続が許可されるわけではありません。現行アプリの登録・全利用先、既存公開APIのwindow契約、署名付きPING、試験用guild-onlyコマンドと権限、rollbackを別途確認してください。実稼働Gatewayの旧URL取り込みは投稿者の明示的な許可を保証しないため、ホストだけ直して再開せず、[切り替え計画](publisher-cutover.md)の本人操作・許可済みURL受信境界を維持します。
 3. 興味ロールを使う場合は `MEMBER_CATALOG_ROLE_FILTERS` にJSONオブジェクトを指定します。**キーには実際に作ったサーバーのロールID**、値には単一の公開フィルターを使います。以下のキーは説明用で、そのままでは動作しません。
 
    ```json

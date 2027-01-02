@@ -48,8 +48,8 @@
 | 静的ヘッダー / PWA | ビルド時にインラインコードのハッシュを生成するCSPなどの静的ヘッダー、公開ガイドの限定オフライン対応とリダイレクト修正をマージ済み。ローカルChromium・Cloudflare runtimeで検証済み、本番ヘッダー・オフライン動作は未確認 |
 | Web配信 | 正規の公開LPはCloudflare Pages。別途同一リポジトリのWorkers Static Assets / Site Workerが稼働し、読み取り専用のカタログ/API/feed/sitemap経路を提供する設計（カタログは無効）。Pages Functionsは既存公開サイトのアダプターで、人数APIはSite Workerの集計スナップショットを読み取る |
 | 人数集計API | Pages・Site Workerは同じKVの概算値、元データの取得日時と `stale` を返す。専用更新Workerを公開GitHubプロフィール集計JSONの取り込みへ切替済み（[#240](https://github.com/nitr0yukkuri/event-community-lp/pull/240)）。1月2日14:39 JSTに両APIで同じ値・時刻と `stale=true` を確認。新しい観測時刻の反映は未確認 |
-| Event Publisher / D1 | 版管理・内部レビュー・開催回単位の公開許可。既存Gatewayと旧Publisherの取り込み契約・DBが異なるため、本番の切替は保留。旧経路やURLだけの公開許可を復活させない |
-| Discord `/events` | 閲覧専用・本人のみの応答・5件ずつの絞り込み。署名付きローカル統合テスト合格。本番コマンド未登録、実機応答未検証（`/event` 編集機能とは別） |
+| Event Publisher / D1 | 版管理・内部レビュー・開催回単位の公開許可。既存Gatewayの設定には旧ホストが残り、旧Publisherと新DBの取り込み契約も異なる。本番の切替・旧経路復旧は保留。URLだけの公開許可を復活させない |
+| Discord `/events` | 閲覧専用・本人のみの応答・5件ずつの絞り込み。署名付きローカル統合テスト合格、指定ギルド・チャンネル・本人に限定する試験用制約も実装。本番コマンド未登録、実機応答未検証（`/event` 編集機能とは別） |
 | Discovery / コミュニティ共有 | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理と専用受信Workerを実装。共有連携は初期状態で無効、共有だけでは公開されない |
 | 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。宿泊費支援は確認済みの個別制度だけに一致。公開フラグは無効が既定で、実データ・許諾・運用ゲートの確認が必要 |
 | SEO / GEO | メタデータ・sitemap・構造化データ・評価用質問セットの基盤あり。実際の検索順位・AI引用は未検証 |
@@ -65,13 +65,13 @@ Connpass APIはサーバー側cronだけで使い、既存のcommunity_shared_ur
 
 ## Architecture
 
-既存の Event Publisher アプリ1つをユーザー向けの接点として利用する方針です。接続維持・URL受信のGateway、署名付きコマンド応答、候補の登録・確認、公開Webの読み取りは責務と権限を分けます。現行Gatewayの取り込み先は旧Publisherのため、そのサービスとDBを保全し、新コードを上書きしないことが切替の前提です。[切替計画](docs/publisher-cutover.md)
+既存の Event Publisher アプリ1つをユーザー向けの接点として利用する方針です。接続維持・URL受信のGateway、署名付きコマンド応答、候補の登録・確認、公開Webの読み取りは責務と権限を分けます。現行Gatewayには旧Publisherの古いホスト名が設定されていますが、現在の投稿取り込み成功は未確認です。旧サービス・設定・DBを保全し、旧経路を復旧したり新コードを上書きしたりしないことが切替の前提です。[切替計画](docs/publisher-cutover.md)
 
 ```mermaid
 flowchart TD
     A["Discord: existing Event Publisher app"]
-    A --> B["Existing Gateway / legacy Publisher ingress"]
-    B --> BL["Legacy data retained; no automatic migration"]
+    A -. "stale configured endpoint; restoration on hold" .-> B["Existing Gateway / legacy Publisher configuration"]
+    B --- BL["Legacy data retained; no automatic migration"]
     A -. "explicit opt-in URL; new route not live" .-> C["Community ingress / Discovery"]
     C --> D["Private editorial review and approval"]
     D --> E[("D1: versioned events / publication grants")]
@@ -89,7 +89,7 @@ flowchart TD
     H -->|"/api/members: read-only proxy"| G
 ```
 
-図には既存の運用経路とリポジトリ上の新設計を併記しています。破線は本番未接続の機能です。新しい共有経路と `/events` の実機検証、公開に必要な許諾・審査・運用ゲートは未完了です。共有URLの受信や公式情報の承認だけでは公開されません。開催回・版・公開時刻ごとの明示grant、または独立公式情報の有効な出典証拠に基づく明示grantが必要です。旧URL台帳からの自動許可はありません。公開Site Workerにイベントを書き込む経路はありません。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
+図には保全中の既存設定・データとリポジトリ上の新設計を併記しています。破線は本番疎通未確認または未接続を示し、旧取り込みの稼働を保証しません。新しい共有経路と `/events` の実機検証、公開に必要な許諾・審査・運用ゲートは未完了です。共有URLの受信や公式情報の承認だけでは公開されません。開催回・版・公開時刻ごとの明示grant、または独立公式情報の有効な出典証拠に基づく明示grantが必要です。旧URL台帳からの自動許可はありません。公開Site Workerにイベントを書き込む経路はありません。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
 
 ## Technology stack
 
@@ -217,4 +217,4 @@ Cloudflare resources, source permissions and the verified Discord application/en
 
 ## English overview
 
-Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The public Astro LP and guides are served on Cloudflare Pages, with a separate Site Worker and gated catalog/discovery foundations. Existing Discord ingress is retained during the cutover; the read-only `/events` command and new Discord-to-catalog route are not verified in production. Rust/WebGPU experiments remain in the repository, but the homepage does not load them. The experimental rule-based query preview and read-only MCP prototype exist in the repository, but MCP is disabled by default. The Agent Skills are draft, client-installable instructions that have not been distributed as released packages; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
+Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The public Astro LP and guides are served on Cloudflare Pages, with a separate Site Worker and gated catalog/discovery foundations. Legacy Discord ingress configuration and data are retained, but stale endpoint settings have not been restored and successful live ingestion has not been verified; the read-only `/events` command and new Discord-to-catalog route are not verified in production. Rust/WebGPU experiments remain in the repository, but the homepage does not load them. The experimental rule-based query preview and read-only MCP prototype exist in the repository, but MCP is disabled by default. The Agent Skills are draft, client-installable instructions that have not been distributed as released packages; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
