@@ -2,7 +2,7 @@ import { skillCatalog } from './skill-catalog.mjs';
 import { admitTool, effectiveBudgetLimit } from './budget.mjs';
 import { PILOT_MODE, pilotActive, matchesPilotToken } from './pilot.mjs';
 import { createMcpHandler, McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
-import { catalog } from '../catalog/repository.mjs';
+import { publicCatalog } from '../catalog/public-repository.mjs';
 import { siteConfigFromEnv } from '../site/seo.mjs';
 import { InputError } from '../catalog/domain.mjs';
 import { NO_STORE_NOINDEX } from '../http/headers.mjs';
@@ -90,7 +90,7 @@ export async function executeTool(name, args, db, origin, mayRead = () => true) 
   };
   if (!tools.some((t) => t.name === name)) throw new InputError('Unknown tool');
   const opts = validateArgs(name, args);
-  const c = catalog(db, { communityOnly: true });
+  const c = publicCatalog(db);
   const limitations =
     origin === null
       ? [

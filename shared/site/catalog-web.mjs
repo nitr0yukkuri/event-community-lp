@@ -4,7 +4,7 @@ import { naturalSearchEntry, naturalSearchExamples } from './catalog/natural-sea
 import { siteConfigForRequest } from './runtime-config.mjs';
 import { errorPage, html } from './catalog/http.mjs';
 import { listOptions, conflictingListForm, queryFor, pageLink } from './catalog/query.mjs';
-import { catalog } from '../catalog/repository.mjs';
+import { publicCatalog } from '../catalog/public-repository.mjs';
 import {
   PAGE_SIZE,
   canonicalPath,
@@ -69,7 +69,7 @@ export async function listPage(request, env, fixed = {}) {
   }
   try {
     const now = Date.now();
-    const events = await catalog(env.EVENTS_DB, { communityOnly: true }).list({ ...opts, now }),
+    const events = await publicCatalog(env.EVENTS_DB).list({ ...opts, now }),
       hasNext = events.length > PAGE_SIZE,
       rows = events.slice(0, PAGE_SIZE);
     if (opts.page > 1 && !rows.length) return errorPage(404, 'ページが見つかりません');
@@ -214,7 +214,7 @@ export async function detailPage(request, env, slug) {
   const c = siteConfigForRequest(env, request);
   if (!c.enabled || !validSlug(slug)) return errorPage(404, 'イベントが見つかりません');
   try {
-    const db = catalog(env.EVENTS_DB, { communityOnly: true }),
+    const db = publicCatalog(env.EVENTS_DB),
       e = await db.get(slug);
     if (!e) return errorPage(404, 'イベントが見つかりません');
     const history = await db.changes(slug, e.revision);

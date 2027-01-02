@@ -24,14 +24,14 @@ flowchart TD
     MCP[MCP Worker, disabled by default] -. read-only .-> CatalogRepo
     Profile[Same-owner GitHub profile updater] --> InviteAPI[Discord invite API]
     Profile --> Snapshot[Public profile JSON]
-    MemberCron[Member-count scheduled Worker: #240 code] --> Snapshot
+    MemberCron["Member-count scheduled Worker (#240)"] --> Snapshot
     MemberCron --> KV[(Member snapshot KV)]
     Site --> KV
 ```
 
 The diagram describes code paths, not proof that production credentials, Discord permissions, or source agreements have been configured. Catalog, indexing, natural search, MCP, Publisher, Discovery, Editor, and community ingress remain independently gated. Keep catalog and other unreleased feature flags disabled until the release checks in [deployment](deployment.md) are complete. Canonical static-site indexing is already enabled.
 
-The member refresh redesign in [PR #240](https://github.com/nitr0yukkuri/event-community-lp/pull/240) is merged: the scheduled worker imports the same owner's existing public profile aggregate, retaining its observation timestamp and explicit staleness instead of calling Discord directly. As of the 2027-01-02 deployment check, the dedicated Member-count Worker still ran the old direct-fetch version; the new code has not been verified in production. Pages and the root Site Worker served the same existing stale KV snapshot. Deployment of the dedicated worker and its subsequent scheduled refresh must be verified separately; do not infer a successful refresh from the merge, from Pages deployment, or from a cron success label.
+The member refresh redesign in [PR #240](https://github.com/nitr0yukkuri/event-community-lp/pull/240) is merged: the scheduled worker imports the same owner's existing public profile aggregate, retaining its observation timestamp and explicit staleness instead of calling Discord directly. The dedicated Member-count Worker was switched to the reviewed code on 2027-01-02; the existing KV, cron and route settings were preserved. At 14:39 JST, Pages and the root Site Worker served the same source timestamp (`2027-01-02T02:25:19Z`) with `stale=true`. A newly observed source timestamp has not yet been verified; do not infer successful refresh from a merge, deployment, or cron success label.
 
 ## Component ownership
 
@@ -56,6 +56,7 @@ The member refresh redesign in [PR #240](https://github.com/nitr0yukkuri/event-c
 - Site presentation and HTTP responses live under `shared/site/`. Feed handlers use site configuration directly and do not import the catalog page router.
 - Official-source fetching and JSON-LD extraction live under `shared/sources/`; Publisher and Discovery are peers that reuse the same bounded utility.
 - `migrations/` is the schema source of truth. Every Worker binding that applies migrations points to this directory. Apply migrations once per environment before deploying code that depends on them.
+- External Site, Pages, feeds, sitemap and MCP catalog reads use `publicCatalog(db)` (community projection and six read operations only). The public port does not construct or expose editorial methods, internal statistics, or draft preview; public adapters must not import the editorial repository directly. The Discord member list continues to call the public Site API. Publisher and Editor retain their authorized editorial port. This is a code-level capability boundary, not separate D1 binding permissions; the current publication view and runtime gates remain required.
 - Capabilities are constructed by trusted adapters after identity checks. Never take capability claims from request bodies. The public Site Worker has no catalog write route.
 
 ## Deployment boundaries
