@@ -724,6 +724,10 @@ export function catalog(db, { communityOnly = false } = {}) {
       // With one requested tag, every matching row has score 1. Avoid the
       // unnecessary correlated count/sort and keep the indexed date order.
       const rankByProject = projectTags !== null && projectTags.length > 1;
+      // An explicit non-null deadline filter already fixes the CASE bucket;
+      // the plain indexed deadline order produces the same ties and paging.
+      const rankDeadlineBucket =
+        sort === 'deadline' && deadline !== 'future' && deadline !== 'passed';
       const order = rankByProject
         ? "(SELECT count(DISTINCT value) FROM json_each(payload,'$.tags') WHERE value IN (" +
           projectTags.map(() => '?').join(',') +
@@ -731,11 +735,13 @@ export function catalog(db, { communityOnly = false } = {}) {
         : sort === 'new'
           ? 'first_published_at DESC'
           : sort === 'deadline'
-            ? 'CASE WHEN deadline_at IS NULL OR deadline_at<=? THEN 1 ELSE 0 END, deadline_at ASC'
+            ? rankDeadlineBucket
+              ? 'CASE WHEN deadline_at IS NULL OR deadline_at<=? THEN 1 ELSE 0 END, deadline_at ASC'
+              : 'deadline_at ASC'
             : 'start_at ' + (when === 'upcoming' || when === 'calendar' ? 'ASC' : 'DESC');
       const where = parts.length ? ' WHERE ' + parts.join(' AND ') : '';
       if (rankByProject) args.push(...projectTags);
-      else if (sort === 'deadline') args.push(new Date(now).toISOString());
+      else if (rankDeadlineBucket) args.push(new Date(now).toISOString());
       const r = await stmt(
         primary(db),
         select + where + ' ORDER BY ' + order + ',slug ASC LIMIT ? OFFSET ?',
