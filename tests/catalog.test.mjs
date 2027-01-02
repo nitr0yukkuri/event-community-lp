@@ -2832,7 +2832,7 @@ test('opt-in role hints merge with independently fetched classification only in 
     const c = catalog(db, { communityOnly: true });
     assert.equal((await c.list()).length, 0);
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM community_role_hints').get().n, 0);
-    await approve(c, promoted.slug, 1, context());
+    await approve(catalog(db), promoted.slug, 1, context());
     assert.equal((await c.list()).length, 0);
     await grantFixture(db, promoted.slug);
     const [published] = await c.list();

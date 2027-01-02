@@ -1,6 +1,6 @@
 import { siteConfigForRequest } from '../runtime-config.mjs';
 import { headers } from './http.mjs';
-import { catalog } from '../../catalog/repository.mjs';
+import { publicCatalog } from '../../catalog/public-repository.mjs';
 import { listOptions } from './query.mjs';
 import { PAGE_SIZE, MEMBER_PAGE_SIZE, MEMBER_WINDOWS, MAX_PAGE } from './constants.mjs';
 import { validSlug } from '../../catalog/domain.mjs';
@@ -10,7 +10,7 @@ export async function summaryApi(request, env) {
   const h = headers('application/json; charset=utf-8');
   if (!c.enabled) return Response.json({ error: 'not found' }, { status: 404, headers: h });
   try {
-    return Response.json(await catalog(env.EVENTS_DB, { communityOnly: true }).summary(), {
+    return Response.json(await publicCatalog(env.EVENTS_DB).summary(), {
       headers: h,
     });
   } catch {
@@ -36,7 +36,7 @@ export async function listApi(request, env) {
     opts.limit = pageSize + 1; // Read exactly one extra row, not another query.
   }
   try {
-    const rows = await catalog(env.EVENTS_DB, { communityOnly: true }).list(opts);
+    const rows = await publicCatalog(env.EVENTS_DB).list(opts);
     const hasNext =
       rows.length > pageSize &&
       (window === null || opts.page < MAX_PAGE || window < MEMBER_WINDOWS);
@@ -59,7 +59,7 @@ export async function detailApi(request, env, slug) {
   if (!c.enabled || !validSlug(slug))
     return Response.json({ error: 'not found' }, { status: 404, headers: h });
   try {
-    const db = catalog(env.EVENTS_DB, { communityOnly: true }),
+    const db = publicCatalog(env.EVENTS_DB),
       e = await db.get(slug);
     return e
       ? Response.json({ ...e, changes: await db.changes(slug, e.revision) }, { headers: h })
