@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { catalog } from '../shared/catalog/repository.mjs';
+import { publicCatalog } from '../shared/catalog/public-repository.mjs';
 import { evidenceKeys } from '../shared/catalog/review.mjs';
 import { handleEditor } from '../workers/editor/index.mjs';
 import { occurrenceAction, occurrenceStatus } from '../shared/catalog/occurrence-grants.mjs';
@@ -102,6 +103,67 @@ function fixture() {
   };
   return { sqlite, db, c, ctx, request, add, approve, statements: () => statements };
 }
+
+test('public catalog is a fixed read-only port: never exposes editorial operations or ungranted revisions', async () => {
+  const f = fixture();
+  try {
+    const before = f.statements();
+    const reader = publicCatalog(f.db);
+    const keys = ['changes', 'get', 'list', 'scholarshipReport', 'sitemapRows', 'summary'];
+    for (const port of [reader, catalog(f.db, { communityOnly: true })]) {
+      assert.deepEqual(Object.keys(port).sort(), keys);
+      assert.equal(Object.isFrozen(port), true);
+      assert.equal(port.preview, undefined);
+      assert.equal(port.stats, undefined);
+      assert.equal(port.add, undefined);
+      assert.equal(port.emergencyUnpublish, undefined);
+      assert.throws(() => {
+        port.preview = f.c.preview;
+      }, TypeError);
+    }
+    assert.equal(f.statements(), before);
+    const url = 'https://events.example.net/port';
+    const a = await f.add(url, '2090-01-01T10:00+09:00');
+    assert.equal((await f.c.preview(a.slug)).event.url, url);
+    assert.equal(await reader.get(a.slug), null);
+    await f.approve(a.slug);
+    f.sqlite
+      .prepare('INSERT INTO community_shared_urls VALUES(?,?)')
+      .run(url, new Date().toISOString());
+    assert.equal((await f.c.get(a.slug)).url, url);
+    assert.equal(await reader.get(a.slug), null);
+    assert.deepEqual(await reader.list(), []);
+    assert.equal((await reader.summary()).counts.total, 0);
+    const status = (await (await f.request({ action: 'occurrenceStatus', slug: a.slug })).json())
+      .result;
+    const grant = await f.request({
+      action: 'grantOccurrence',
+      slug: a.slug,
+      version: 1,
+      publishedAt: status.published_at,
+      priorSequence: 0,
+      operationId: 'port-grant',
+    });
+    assert.equal(grant.status, 200);
+    assert.equal((await reader.get(a.slug)).url, url);
+    assert.deepEqual(
+      (await reader.list()).map((e) => e.slug),
+      [a.slug],
+    );
+    assert.equal((await reader.summary()).counts.total, 1);
+    assert.equal(
+      (await f.request({ action: 'revokeOccurrence', slug: a.slug, operationId: 'port-revoke' }))
+        .status,
+      200,
+    );
+    assert.equal(await reader.get(a.slug), null);
+    assert.deepEqual(await reader.list(), []);
+    assert.equal((await reader.summary()).counts.total, 0);
+    assert.equal((await f.c.get(a.slug)).url, url);
+  } finally {
+    f.sqlite.close();
+  }
+});
 
 test('occurrence grants default-deny, explicitly scoped, epoch and revision guarded, revoke and replay safe', async () => {
   const f = fixture();
@@ -1195,7 +1257,7 @@ test('independent creation and grant reject ambiguous private source routes with
         operationId: 'old-route-grant-' + i,
       });
       assert.equal(grant.status, 400, path);
-      assert.equal(await catalog(f.db, { communityOnly: true }).get(old.slug), null);
+      assert.equal(await publicCatalog(f.db).get(old.slug), null);
     }
     for (const field of ['support_url', 'program']) {
       const url = origin + '/events/[x]/%61pi_key/secretValue';
@@ -1265,7 +1327,7 @@ test('independent creation and grant reject ambiguous private source routes with
       operationId: 'route-stats-grant',
     });
     assert.equal(grant.status, 200);
-    assert.equal((await catalog(f.db, { communityOnly: true }).get(stats.slug)).url, statsUrl);
+    assert.equal((await publicCatalog(f.db).get(stats.slug)).url, statsUrl);
   } finally {
     f.sqlite.close();
   }

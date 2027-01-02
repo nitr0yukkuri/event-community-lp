@@ -56,6 +56,7 @@ The member refresh redesign in [PR #240](https://github.com/nitr0yukkuri/event-c
 - Site presentation and HTTP responses live under `shared/site/`. Feed handlers use site configuration directly and do not import the catalog page router.
 - Official-source fetching and JSON-LD extraction live under `shared/sources/`; Publisher and Discovery are peers that reuse the same bounded utility.
 - `migrations/` is the schema source of truth. Every Worker binding that applies migrations points to this directory. Apply migrations once per environment before deploying code that depends on them.
+- External Site, Pages, feeds, sitemap and MCP catalog reads use `publicCatalog(db)` (community projection and six read operations only). The public port does not construct or expose editorial methods, internal statistics, or draft preview; public adapters must not import the editorial repository directly. The Discord member list continues to call the public Site API. Publisher and Editor retain their authorized editorial port. This is a code-level capability boundary, not separate D1 binding permissions; the current publication view and runtime gates remain required.
 - Capabilities are constructed by trusted adapters after identity checks. Never take capability claims from request bodies. The public Site Worker has no catalog write route.
 
 ## Deployment boundaries

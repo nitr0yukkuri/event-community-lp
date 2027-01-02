@@ -1,5 +1,5 @@
 import { EDITORIAL_NOTE } from '../catalog/editorial-attribution.mjs';
-import { catalog } from '../catalog/repository.mjs';
+import { publicCatalog } from '../catalog/public-repository.mjs';
 import { siteConfigForRequest } from './runtime-config.mjs';
 const esc = (s) =>
   String(s ?? '').replace(
@@ -139,7 +139,7 @@ export async function feed(request, env, type) {
     };
   if (!c.enabled || !c.url) return new Response('Not found', { status: 404, headers: h });
   try {
-    const rows = await catalog(env.EVENTS_DB, { communityOnly: true }).list({
+    const rows = await publicCatalog(env.EVENTS_DB).list({
       limit: 200,
       when: type === 'rss' ? 'upcoming' : 'calendar',
       sort: type === 'rss' ? 'new' : 'date',
