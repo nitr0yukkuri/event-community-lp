@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   site-and-catalog:
+    concurrency:
+      group: ci-${{ github.workflow }}-site-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -79,6 +79,11 @@ jobs:
           name: site-test-results
           path: test-results
   graphics:
+    # PR checks compare the complete proposed merge. Main pushes must not cancel
+    # another push's relevant graphics validation before it runs.
+    concurrency:
+      group: ci-${{ github.workflow }}-graphics-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -92,7 +97,7 @@ jobs:
         id: graphics_changes
         run: node scripts/graphics-ci-needed.mjs
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GRAPHICS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       - uses: dtolnay/rust-toolchain@1.100.1
         if: steps.graphics_changes.outputs.run == 'true'
         with:
