@@ -51,6 +51,7 @@ jobs:
       - run: npm run check:gateway
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: node scripts/check-static-headers.mjs
       - name: Upload synthetic catalog UI preview (no other test data)
         if: always()
         uses: actions/upload-artifact@v4
@@ -71,8 +72,9 @@ jobs:
           npm run test:e2e
       - name: Production-config build (synthetic URL; never deployed)
         run: |
-          PUBLIC_SITE_URL=https://community.example.net PUBLIC_INDEXABLE=true PUBLIC_GUIDES_INDEXABLE=true npm run build
+          PUBLIC_SITE_URL=https://community.example.net PUBLIC_INDEXABLE=true PUBLIC_GUIDES_INDEXABLE=true PUBLIC_CATALOG_ENABLED=true PUBLIC_GA4_MEASUREMENT_ID=G-FIXTURE PUBLIC_GA4_PRIVACY_ACK=true PUBLIC_CF_WEB_ANALYTICS_TOKEN=fixture npm run build
           node scripts/check-production-seo.mjs
+          node scripts/check-static-headers.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
