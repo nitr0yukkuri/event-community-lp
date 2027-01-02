@@ -113,10 +113,10 @@ test('mobile layout remains usable without horizontal overflow', async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test('homepage does not fetch member statistics or start the graphics worker', async ({ page }) => {
+test('homepage does not fetch member statistics or load graphics assets', async ({ page }) => {
   const unexpected: string[] = [];
   page.on('request', (request) => {
-    if (/\/(?:graphics-worker\.mjs|api\/members)(?:\?|$)/.test(request.url()))
+    if (/\/(?:graphics-worker\.mjs|wasm\/graphics[^/?]*|api\/members)(?:\?|$)/.test(request.url()))
       unexpected.push(request.url());
   });
   if (process.env.PUBLIC_CATALOG_ENABLED === 'true') {

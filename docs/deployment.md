@@ -1,8 +1,8 @@
-# Deployment (not yet verified in production)
+# Deployment and release gates
 
-## Initial rollout: Workers Static Assets
+## Separate Site Worker: Workers Static Assets
 
-Deploy the static Astro LP first to the existing `event-community-lp` Worker. The root Wrangler configuration has a read-only Worker entry point with Static Assets and route adapters. It binds the production event D1 and member-count KV, while catalog activation remains disabled until its release gates are met. Existing static LP remains usable.
+The public Astro LP is served from the canonical Cloudflare Pages origin `https://techsaba.pages.dev/`. The existing separate `event-community-lp` Worker serves Static Assets and read-only route adapters. The root Wrangler configuration defines that Worker entry point. It binds the production event D1 and member-count KV, while catalog activation remains disabled until its release gates are met. Existing static LP remains usable.
 
 Workers Builds settings:
 - Production branch: `main`; root directory: `/`
@@ -29,9 +29,9 @@ Bind `MEMBERS_KV` to the same namespace the Site Worker reads. Keep the single r
 
 Rollback: if the reviewed release cannot read the fixed public profile, retain the existing valid KV and stale status; stop and investigate, rather than restore direct Discord requests into a rate-limited path. Do not delete the namespace, replace unrelated Worker settings, enable persistent logs, or modify Gateway/catalog settings as part of this change.
 
-## Pages compatibility adapters (verification only)
+## Canonical Pages and route adapters
 
-`functions/` retains thin Cloudflare Pages adapters for compatibility. They do not replace the Site Worker as the catalog deployment target. `npm run check:pages-compat` compiles the adapters and exercises the member route in a local Workers runtime with synthetic upstream responses; `npm run test:d1` exercises dynamic HTTP routes through the Site Worker and its Static Assets binding. Do not create an additional Pages production deployment or enable catalog flags here.
+The existing public Pages deployment uses the static Astro build and thin Cloudflare Pages adapters in `functions/`. These adapters do not replace the Site Worker as the dynamic catalog deployment target. `npm run check:pages-compat` compiles the adapters and exercises the member route in a local Workers runtime with synthetic upstream responses; `npm run test:d1` exercises dynamic HTTP routes through the Site Worker and its Static Assets binding. Keep the existing canonical Pages deployment; do not create an additional production site or enable catalog flags before the release gates below are met.
 
 The existing public Pages `GET /api/members` adapter uses only the fixed HTTPS aggregate endpoint `https://event-community-lp.tsaba.workers.dev/api/members`. It requires no Pages KV binding and sends a fresh GET without copying incoming headers, cookies, credentials, client IP headers or query parameters. Cloudflare still manages its own subrequest metadata. It never calls Discord, retries, or falls back to KV on Pages. Only a valid, dated aggregate is returned; stale remains explicit, errors return the same sanitized 503/no-store response, and the 3-second deadline includes upstream body consumption. Success preserves the upstream public cache policy (at most 60 seconds client / 300 seconds shared, reduced by Age and the freshness boundary); an unknown policy is no-store. No new edge cache or paid resource is configured, so each uncached Pages API request can invoke the Site Worker and its KV read once. The homepage still makes no member API request. After the reviewed Pages deployment, verify the actual public endpoint against the separate Site Worker over HTTPS; the local checks do not establish cross-host Cloudflare reachability.
 
