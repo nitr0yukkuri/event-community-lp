@@ -80,6 +80,26 @@ export async function verifyRequest(request, publicKey, now = Date.now()) {
     return null;
   }
 }
+// A member-only pilot must be explicitly restricted to one guild, one channel
+// and one owner. Never broaden the operator's guild or accept partial scopes.
+function memberScope(i, env) {
+  const pilot = [
+    env.MEMBER_CATALOG_PILOT_GUILD_ID,
+    env.MEMBER_CATALOG_PILOT_CHANNEL_ID,
+    env.MEMBER_CATALOG_PILOT_OWNER_ID,
+  ];
+  if (pilot.every((value) => value === undefined || value === ''))
+    return snowflake(env.DISCORD_GUILD_ID) && i.guild_id === env.DISCORD_GUILD_ID;
+  if (!pilot.every(snowflake)) return false;
+  const [guild, channel, owner] = pilot;
+  return (
+    i.guild_id === guild &&
+    i.context === 0 &&
+    (i.channel_id ?? i.channel?.id) === channel &&
+    (i.channel?.id == null || i.channel.id === channel) &&
+    i.member?.user?.id === owner
+  );
+}
 export function authorized(i, env) {
   return (
     env.PUBLISHER_ENABLED === 'true' &&
@@ -338,8 +358,7 @@ export async function handle(request, env, ctx, upstream = fetch) {
       return json(ephemeral('イベント一覧は現在利用できません。'));
     if (
       !snowflake(i.id) ||
-      !snowflake(env.DISCORD_GUILD_ID) ||
-      i.guild_id !== env.DISCORD_GUILD_ID ||
+      !memberScope(i, env) ||
       (i.context != null && i.context !== 0) ||
       !snowflake(i.member?.user?.id) ||
       (i.type === 3 && !(i.message?.flags & 64)) ||
