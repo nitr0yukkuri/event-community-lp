@@ -1148,6 +1148,10 @@ test('independent creation and grant reject ambiguous private source routes with
       '/events/event;token=secretValue',
       '/events/%2570rivate/item',
       '/events/%2Fprivate/item',
+      '/events/[x]/%61pi_key/secretValue',
+      '/events/[x]/access_token/secretValue',
+      '/events/[x]/safe;token=secretValue',
+      '/events/item;',
     ];
     for (const [i, path] of deniedPaths.entries()) {
       const url = origin + path;
@@ -1193,9 +1197,26 @@ test('independent creation and grant reject ambiguous private source routes with
       assert.equal(grant.status, 400, path);
       assert.equal(await catalog(f.db, { communityOnly: true }).get(old.slug), null);
     }
+    for (const field of ['support_url', 'program']) {
+      const url = origin + '/events/[x]/%61pi_key/secretValue';
+      const before = f.statements();
+      const bad = await f.request({
+        ...command,
+        operationId: 'typed-route-' + field,
+        event: {
+          ...event,
+          support: 'yes',
+          ...(field === 'support_url'
+            ? { support_url: url }
+            : { scholarship_programs: [{ id: 'travel', name: 'Travel', url }] }),
+        },
+      });
+      assert.equal(bad.status, 400);
+      assert.equal(f.statements(), before);
+    }
     const ordinary = await f.request({
       ...command,
-      event: { ...event, url: origin + '/events/%E6%97%A5%E6%9C%AC?year=2090' },
+      event: { ...event, url: origin + '/events/[x]/%E6%97%A5%E6%9C%AC?year=2090' },
     });
     assert.equal(ordinary.status, 200);
     const { slug } = (await ordinary.json()).result;
@@ -1209,7 +1230,7 @@ test('independent creation and grant reject ambiguous private source routes with
           operationId: 'route-replace',
           event: {
             ...event,
-            url: origin + '/events/%E6%97%A5%E6%9C%AC?year=2090',
+            url: origin + '/events/[x]/%E6%97%A5%E6%9C%AC?year=2090',
             description: origin + '/events/%61pi_key/secretValue',
           },
         })

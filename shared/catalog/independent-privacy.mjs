@@ -62,6 +62,14 @@ function inspectIdentifiers(value) {
   )
     denied();
 }
+function checkParsedUrl(url, depth) {
+  officialUrl(url.href);
+  if (!hasPublicSourceRoute(url) || personalRoute.test(url.pathname)) denied();
+  for (const [key, value] of url.searchParams) {
+    for (const k of normalizedVariants(key)) if (personalParam.test(k)) denied();
+    checkText(value, depth + 1);
+  }
+}
 function checkText(text, depth = 0) {
   for (const value of normalizedVariants(text)) {
     inspectIdentifiers(value);
@@ -70,23 +78,35 @@ function checkText(text, depth = 0) {
     if (depth >= 2) continue;
     for (const match of value.matchAll(urlPattern)) {
       try {
-        const url = new URL(match[0].replace(/[.,;!?)]+$/, ''));
-        officialUrl(url.href);
-        if (!hasPublicSourceRoute(url) || personalRoute.test(url.pathname)) denied();
-        for (const [key, value] of url.searchParams) {
-          for (const k of normalizedVariants(key)) if (personalParam.test(k)) denied();
-          checkText(value, depth + 1);
-        }
+        checkParsedUrl(new URL(match[0].replace(/[.,;!?)]+$/, '')), depth);
       } catch {
         denied();
       }
     }
   }
 }
-
-export function requireIndependentPublicFacts(input) {
+// Typed source URLs are not prose. Validate the entire canonical path/query
+// before any free-text scanning, which may stop at Markdown punctuation.
+function checkTypedUrl(raw) {
+  if (raw == null || raw === '') return;
+  try {
+    checkParsedUrl(new URL(officialUrl(raw)), 0);
+  } catch {
+    denied();
+  }
+}
+function walk(input) {
   if (typeof input === 'string') checkText(input);
-  else if (Array.isArray(input)) for (const item of input) requireIndependentPublicFacts(item);
+  else if (Array.isArray(input)) for (const item of input) walk(item);
   else if (input && typeof input === 'object')
-    for (const value of Object.values(input)) requireIndependentPublicFacts(value);
+    for (const value of Object.values(input)) walk(value);
+}
+export function requireIndependentPublicFacts(input) {
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    checkTypedUrl(input.url);
+    checkTypedUrl(input.support_url);
+    if (Array.isArray(input.scholarship_programs))
+      for (const program of input.scholarship_programs) checkTypedUrl(program?.url);
+  }
+  walk(input);
 }
