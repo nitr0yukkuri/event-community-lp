@@ -40,10 +40,10 @@ export function classifyOutcomeReport(text, context) {
       phrase,
     )
   ) {
+    if (context.supportProgramConfirmed !== true) return null;
     kind = 'support_granted_report';
-  } else if (
-    /^(?:交通費支援|宿泊費支援|学生支援|スカラシップ)を受け取りました$/u.test(phrase)
-  ) {
+  } else if (/^(?:交通費支援|宿泊費支援|学生支援|スカラシップ)を受け取りました$/u.test(phrase)) {
+    if (context.supportProgramConfirmed !== true) return null;
     kind = 'support_received_report';
   }
 

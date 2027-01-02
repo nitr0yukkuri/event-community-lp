@@ -168,7 +168,8 @@ money received. The evidence is a **report count**, not a unique people count,
 verified signup, verified attendance, amount of support, or conversion rate.
 
 The pure synthetic-only helper in `scripts/outcome-report-eval.mjs` has no runtime
-caller and cannot establish consent or event identity. The fixed varied holdout
+caller and cannot establish consent, event identity, or support-program identity.
+Support-award/receipt labels additionally require an independently verified program. The fixed synthetic regression suite
 in `tests/outcome-report-eval.test.mjs` has 41 invented examples: 12 correct
 positive classifications, 22 rejected negatives, 7 abstained positives, 0 wrong
 positive labels and 0 false positives (precision 12/12, recall 12/19). These

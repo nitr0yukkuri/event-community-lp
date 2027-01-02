@@ -6,11 +6,12 @@ const consentedOccurrence = {
   consentVerified: true,
   occurrenceConfirmed: true,
   eventStarted: true,
+  supportProgramConfirmed: true,
 };
 
-// Frozen, independently varied synthetic holdout. Unknown wording is not
+// Fixed synthetic regression cases. Unknown wording is not
 // mislabeled as negative gold; abstentions reduce recall.
-const holdout = [
+const regressionCases = [
   ['参加する予定です', 'intention', false],
   ['明日参加します', 'intention', false],
   ['申し込んだ！', 'application_report', false],
@@ -54,9 +55,9 @@ const holdout = [
   ['参加しました', null, false, { eventStarted: false }],
 ];
 
-test('offline holdout separates correct, false, unknown, and unsupported reports', () => {
+test('offline regression separates correct, false, unknown, and unsupported reports', () => {
   const counts = { correct: 0, falsePositive: 0, missed: 0, negative: 0, wrong: 0 };
-  for (const [phrase, kind, attributedToCommunity, context] of holdout) {
+  for (const [phrase, kind, attributedToCommunity, context] of regressionCases) {
     const got = classifyOutcomeReport(phrase, { ...consentedOccurrence, ...context });
     if (kind === null) {
       counts[got === null ? 'negative' : 'falsePositive']++;
@@ -88,6 +89,20 @@ test('positive labels are distinct and no report qualifies without explicit cont
   assert.equal(classifyOutcomeReport('参加しました'.repeat(30), consentedOccurrence), null);
   assert.equal(classifyOutcomeReport('参加しました\u2028', consentedOccurrence), null);
   assert.equal(classifyOutcomeReport(null, consentedOccurrence), null);
+  for (const phrase of ['交通費支援に採択されました', '交通費支援を受け取りました']) {
+    assert.equal(
+      classifyOutcomeReport(phrase, { ...consentedOccurrence, supportProgramConfirmed: false }),
+      null,
+    );
+    assert.equal(
+      classifyOutcomeReport(phrase, {
+        consentVerified: true,
+        occurrenceConfirmed: true,
+        eventStarted: true,
+      }),
+      null,
+    );
+  }
   assert.equal(
     classifyOutcomeReport('参加しました', { ...consentedOccurrence, eventStarted: false }),
     null,
