@@ -14,13 +14,13 @@
 
 公開UIはコミュニティの紹介とDiscordで共有されたイベントに集中します。公式情報を確認・承認し、開催回・版・公開時刻ごとの明示許可を得たもののみを掲載し、検索・AI連携・運用機能は裏側に分離します。
 
-**公開準備:** 未承認の仮イベントはホームから削除済みです。Discord掲載許諾を確認できる記録は未確認です。Cloudflare設定の一部は読み取りで確認しましたが、stagingの通し確認と本番の実動作は未検証です。計測IDのリポジトリ既定値は空です。静的ビルドと外部プロパティは未確認です。GA4はIDと設定確認フラグがそろうまで起動しません。[未確認事項と確認状況](docs/production-audit-2026-12.md)
+**公開状況（2027年1月2日確認）:** [公開LP](https://techsaba.pages.dev/)・運営情報・参加ガイドと静的サイトマップは公開済みです。未承認の仮イベントはホームに掲載せず、イベントカタログ・自然言語検索・MCP・共有受信の本番有効化は別途ゲートを設けています。公開LPのイベント一覧/APIはこの確認時点で無効（404）です。GA4はIDと設定確認フラグの両方を必要とし、実収集・検索順位・AI引用は未検証です。[現在の構成と公開境界](docs/architecture.md) / [公開手順](docs/deployment.md) / [2026年12月の確認記録](docs/production-audit-2026-12.md)
 
 > 開発中のプロジェクトです。以下の実装済み項目はリポジトリ上の実装を指し、本番稼働や実ユーザーによる検証を意味しません。Discord参加者数はWebサービスの利用者数ではありません。
 
 ## Preview
 
-ビルド済みの静的LP（`npm run build` の出力）から取得したスクリーンショットです。
+以前の静的LPビルド（`npm run build` の出力）から取得したスクリーンショットです。最新の公開UIは下記URLから確認できます。
 
 | デスクトップ | モバイル |
 | --- | --- |
@@ -28,7 +28,7 @@
 
 ガイド記事の例: [学生支援・スカラシップの探し方](docs/images/guide-student-support.png)
 
-> 公開デモURLは未設定です。イベントカタログは本番データ・Cloudflare設定の整備後に公開します（「Development status」参照）。ローカルでは `npm ci && npm run dev` で確認できます。
+> 公開URL: [https://techsaba.pages.dev/](https://techsaba.pages.dev/)（Cloudflare Pagesの正規URL）。イベントカタログは公開ゲートを満たした後に有効化します。ローカルでは `npm ci && npm run dev` で確認できます。
 
 ## アイコン素材
 
@@ -45,18 +45,19 @@
 | 領域 | 状況 |
 | --- | --- |
 | Astro LP / コミュニティUI | コミュニティ紹介・Discord参加・共有イベント案内を表示。ホームでは参加人数を表示せず、WebGPU装飾はホームでは起動せず、描画実験は別途保持 |
-| Web配信 | Astro静的アセットをWorkers Static Assetsから配信し、読み取り専用のSite Workerがカタログ/API/feed/sitemapのルートを担当。Pages Functionsは互換性確認用に保持 |
+| Web配信 | 正規の公開LPはCloudflare Pages。別途同一リポジトリのWorkers Static Assets / Site Workerが稼働し、読み取り専用のカタログ/API/feed/sitemap経路を提供する設計（カタログは無効）。Pages Functionsは既存公開サイトのアダプターで、人数APIはSite Workerの集計スナップショットを読み取る |
+| 人数集計API | Pages・Site Workerの公開人数APIは既存KVの同じ概算値・実取得時刻・staleを返す。専用更新Workerを同一所有者の公開GitHubプロフィール集計JSONへ切り替える [#240](https://github.com/nitr0yukkuri/event-community-lp/pull/240) はマージ済みだが、2027年1月2日の本番反映確認では専用Workerは旧版のまま。新経路の本番cron/鮮度検証は別途必要 |
 | Event Publisher / D1 | [PR #40](https://github.com/nitr0yukkuri/event-community-lp/pull/40) をmainへマージ済み。版管理・公開境界・承認用の内部処理。旧承認経路は必要なレビュー証跡がない場合fail-closed |
 | Discovery / コミュニティ共有 | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理と専用受信Workerを実装。共有連携は初期状態で無効、共有だけでは公開されない |
 | 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。宿泊費支援は確認済みの個別制度だけに一致。公開フラグは無効が既定で、実データ・許諾・運用ゲートの確認が必要 |
 | SEO / GEO | メタデータ・sitemap・構造化データ・評価用質問セットの基盤あり。実際の検索順位・AI引用は未検証 |
-| 計測 / SEO測定 | GA4はIDと設定確認フラグの両方がある場合だけ起動。Cloudflare Web Analytics・Search Consoleにも対応。リポジトリ既定の計測IDと、確認したWorker版のGA4・Cloudflare計測IDは空。静的ビルド、Search Consoleプロパティ、実際の収集状況は未確認 |
+| 計測 / SEO測定 | GA4はIDと設定確認フラグの両方がある場合だけ起動。Cloudflare Web Analytics・Search Consoleにも対応。リポジトリ既定の計測IDと、確認したWorker版のGA4・Cloudflare計測IDは空。正規LPの静的メタデータ・サイトマップは確認済み。Search Consoleの所有権・実収集状況・検索順位はこの確認では未検証 |
 | Discord通常投稿からの連携 | 許諾済みチャンネル向け専用受信Worker・Go Bot連携を実装。実環境での設定と検証は未実施 |
 | AI検索 / 特化型モデル | 日本語の検索条件を抽出するMVP。週末・今月・来月の期間検索と宿泊費支援条件に対応。応募期限との混同時は確認を求める。ルールが取り残した短い語句が言い回しかどうかだけを Workers AI で判定する経路も実装（既定無効。条件の抽出はルールのみ）。実データでの精度評価は未実施 |
 | MCP / Agent Skills | 読取専用MCP試験実装（無効）・6つのSkills（MCP同梱4つ）。認証付き本番パイロット準備と作品タグ逆引き、公式SDKローカル統合テストは実装済み。実ホスト・本番・ライセンス確認は残る |
 | 英語対応 / 国際SEO・GEO | 低優先度の将来構想 |
 
-**本番公開の前提:** Cloudflare設定、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。カタログ・自然言語検索・インデックス登録・共有受信は無効が既定です。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
+**本番公開の前提:** Cloudflare設定、Discord認可・審査UI、情報取得元の利用条件、プライバシー・訂正窓口、実データ、staging検証が必要です。リポジトリの既定値ではカタログ・自然言語検索・インデックス登録・共有受信は無効です。正規LPでは静的サイトのインデックス登録のみ有効化済みです。従来のDiscord承認経路は新しいレビュー証跡と権限要件を満たすアダプターができるまでfail-closedとなります。
 
 Connpass APIはサーバー側cronだけで使い、既存のcommunity_shared_urlsにあるイベントIDだけを取得します。共有Connpass URLがない間はAPIリクエストを送りません。結果は専用Editorの確認待ち候補として保存し、自動公開しません。上限とstaging構成は[Discovery設計](docs/discovery.md#connpass-api-定期取得-2026-12-23)を参照してください。
 
@@ -76,21 +77,24 @@ flowchart TD
     J -.-> K["Agent Skills (draft distribution)"]
     G --> L["SEO / GEO discovery"]
     G --> M["Discord invite"]
-    N["Member-count Worker"] --> O["Discord invite API"]
+    Q["Same-owner profile updater"] --> O["Discord invite API"]
+    Q --> R["Public GitHub profile snapshot JSON"]
+    N["Member-count Worker (#240 code)"] --> R
     N --> P[("KV snapshot")]
     P --> G
+    S["Canonical Pages /api/members"] --> G
 ```
 
-図はリポジトリ内の実装構成です。Workerや連携の実環境設定、許諾、staging検証は別途必要です。共有URLの受信や公式情報の承認だけでは公開されません。開催回・版・公開時刻ごとの明示grant、または独立公式情報の有効な出典証拠に基づく明示grantが必要です。旧URL台帳からの自動許可はありません。公開Site Workerにイベントを書き込む経路はありません。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
+図はリポジトリ内の実装構成です。人数更新の#240はマージ済みコードであり、専用Workerの本番切替を確認済みとはしません。Workerや連携の実環境設定、許諾、staging検証は別途必要です。共有URLの受信や公式情報の承認だけでは公開されません。開催回・版・公開時刻ごとの明示grant、または独立公式情報の有効な出典証拠に基づく明示grantが必要です。旧URL台帳からの自動許可はありません。公開Site Workerにイベントを書き込む経路はありません。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
 
 ## Technology stack
 
 | Layer | Technology |
 | --- | --- |
-| Web / rendering | Astro static HTML, Cloudflare Workers Static Assets, read-only Site Worker route adapters |
+| Web / rendering | Astro static HTML, Cloudflare Pages (canonical), separate Workers Static Assets and read-only Site Worker route adapters |
 | Experimental graphics | Rust, WebAssembly, wgpu, WGSL compute/render |
 | Browser runtime | Dedicated Worker, OffscreenCanvas |
-| Backend / hosting | Cloudflare Workers; Pages Functions remain compatibility adapters only |
+| Backend / hosting | Cloudflare Workers; existing Pages Functions provide public route adapters |
 | Storage | D1, KV |
 | Community ingestion | Opt-in community ingress Worker, Discovery and private editorial Worker |
 | Verification | Node test runner, cargo test, Playwright, Wrangler / workerd |
