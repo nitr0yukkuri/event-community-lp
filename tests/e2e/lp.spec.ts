@@ -18,10 +18,10 @@ test('community introduction and invitation work without JavaScript', async ({ b
       ).toBeVisible();
       await expect(page.getByRole('link', { name: 'Discordに参加して情報を見る' })).toHaveAttribute(
         'href',
-        'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'TTcu3YN24'),
+        'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'tkA5DDuqy5'),
       );
     }
-    const code = process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'TTcu3YN24';
+    const code = process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'tkA5DDuqy5';
     const invite = page.getByRole('link', { name: 'Discordに参加する' });
     await expect(invite).toHaveCount(1);
     await expect(invite).toHaveAttribute('href', 'https://discord.gg/' + code);
@@ -55,7 +55,7 @@ test('mobile layout remains usable without horizontal overflow', async ({ page }
   );
   await expect(mobileNav.getByRole('link', { name: 'Discord' })).toHaveAttribute(
     'href',
-    'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'TTcu3YN24'),
+    'https://discord.gg/' + (process.env.PUBLIC_DISCORD_INVITE_CODE ?? 'tkA5DDuqy5'),
   );
   if (process.env.PUBLIC_CATALOG_ENABLED !== 'true') {
     await mobileNav.getByRole('link', { name: 'イベント' }).click();
