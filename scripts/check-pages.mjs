@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createLocalPagesProject } from './local-pages-project.mjs';
+import { checkPagesAnalytics } from './check-pages-analytics.mjs';
 const require = createRequire(import.meta.url);
 const paths = [dirname(require.resolve('wrangler'))];
 const { Miniflare, convertV4MiniflareOptions } = require(require.resolve('miniflare', { paths }));
@@ -145,3 +146,5 @@ try {
 } finally {
   await mf.dispose();
 }
+
+await checkPagesAnalytics(script);
