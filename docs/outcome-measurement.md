@@ -19,9 +19,10 @@ operator effort, and performance as separate measures.
 
 The event-detail page's direct **official site** link can append the constant
 `utm_source=techsaba` on navigation. This is destination-side attribution,
-not a new click collector; the existing consent-gated `official_event_click`
-metric is unchanged. The organizer may ignore or remove the parameter, and we
-do not obtain their analytics, registrations, or attendance from it.
+not a new click collector; the existing `official_event_click` metric, gated
+by the operator settings acknowledgement, is unchanged. The organizer may
+ignore or remove the parameter, and we do not obtain their analytics,
+registrations, or attendance from it.
 
 - Default is disabled: `OFFICIAL_NAVIGATION_UTM_URLS` is unset or `[]`. For an
   individual reviewed source, confirm the organizer's linking/attribution
@@ -64,13 +65,28 @@ This is a separate minimal attribution capability, not completion of issue
 | --- | --- | --- |
 | Is the site appearing in search? | Impressions, clicks, CTR, indexed canonical URLs, and query groups by intent | Search Console for a verified production property. Record date range and property. Search clicks do not prove participation. |
 | Are people using the site? | Aggregate page views and visits by route | Cloudflare Web Analytics when configured. Treat as site activity, not unique people across services. |
-| Do visitors use the community link? | `discord_invite_click` count, grouped by source page | GA4 only after the deployment privacy gate is complete. This is a click count, not a join count. The current custom event omits the invite code. |
-| Do visitors open official event pages? | `official_event_click` count, grouped by source page and destination hostname | GA4 only after the same privacy gate. This is a source-link click, not registration or attendance; the destination URL is not recorded. |
+| Do visitors use the community link? | `discord_invite_click` count, grouped by source page | GA4 only after the deployment privacy gate is complete. This is a click count, not a join count. The current custom event omits the invite code and full destination URL. |
+| Do visitors use the measured official event CTA? | `official_event_click` count, grouped by source page and destination hostname | GA4 only after the same privacy gate. This records a click operation on the public detail-page CTA, not arrival, registration or attendance; the full destination URL is not part of the custom event. |
 | Is community size changing? | Dated total member snapshots and absolute change | Discord/operator snapshot. It is not attributable to the site and does not identify individual joins. |
 | Do people attend events? | Optional count of self-reported attendance in a defined period | Aggregate voluntary report only. Keep it separate from official registration clicks and do not collect names for this metric. |
 | Is event discovery useful? | Task completion, exact-source correctness, constraint coverage, and unknown-value errors | Fixed evaluation tasks and official-source fixtures; record the fixture date and conditions. Link product experiments to #62 and Skills/MCP comparisons to #73. |
 | Is operation getting easier? | Median operator minutes per reviewed item, correction rate, duplicate rate, and overdue review count | A small aggregate operator log. Do not include member names or Discord message text. |
 | Is the experience fast? | LCP, INP, and CLS at field p75; separately record lab results | CrUX or another documented field source for real-user values; Lighthouse for repeatable lab checks. Record device, location, cache, build SHA, and whether GPU was enabled. |
+
+### Existing Web measurement coverage
+
+These custom click events use the source page's origin and pathname (no query
+or fragment) and destination hostname. On event pages only the public detail
+CTA labelled 「公式サイトで詳細を確認」 is marked for `official_event_click`;
+home/list links, the separate source citation and student-support links are
+not part of this metric. A browser click listener records operations that
+reach it, including keyboard activation when it emits a click event. JavaScript
+disabled, context-menu navigation, middle-click operations that emit only
+`auxclick`, blocking or delivery failures can leave gaps. A click does not
+guarantee navigation and is not a deduplicated human or attendee. The
+Discord invitation count is separate. Discord-origin issued links are not yet
+a separately measured attribution channel; the existing direct link and
+optional organizer-side UTM do not measure it.
 
 ## Reporting cadence
 
@@ -93,9 +109,12 @@ This is a separate minimal attribution capability, not completion of issue
 
 Analytics IDs default to empty. GA4 also requires an explicit privacy
 acknowledgement after reviewing automatic collection and verifying requests;
-see [deployment.md](deployment.md). Do not enable analytics on preview or staging
-for this measurement plan. Do not change production flags or account settings
-as part of a report.
+see [deployment.md](deployment.md). This flag records an operator settings check,
+not visitor consent and not proof that the provider settings are enforced. The
+public notice at `/about/` describes the optional custom click events and the
+separate, default-off organizer-side source parameter. Do not enable analytics
+on preview or staging for this measurement plan. Do not change production
+flags or account settings as part of a report.
 
 A read-only check on 2026-12-27 found `https://techsaba.pages.dev/` as the indexable Pages canonical. The Cloudflare Worker subdomain later changed to `tsaba.workers.dev`; the connected Search Console property still names the former `event-community-lp.nitr0yukkuri.workers.dev` host, which no longer routes. The current root Worker is `https://event-community-lp.tsaba.workers.dev/`, with `PUBLIC_INDEXABLE=false` and an empty sitemap; its build-time `PUBLIC_SITE_URL` points to Pages. Reports from the old Worker property are not a baseline for the Pages site. The Pages host is not listed in the connected Search Console account, so canonical-site search performance, conversions, attendance and field CWV remain unmeasured.
 
