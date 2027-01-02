@@ -15,6 +15,11 @@ PUBLISHER_ROLE_IDS = "REPLACE_ROLE_ID"
 PUBLISHER_ENABLED = "false"
 # Read-only member command. Keep disabled until the public Site catalog is verified.
 MEMBER_CATALOG_ENABLED = "false"
+# An isolated member-only pilot requires all three exact IDs, or all blank.
+# The operator DISCORD_GUILD_ID and its authorization are never overridden.
+MEMBER_CATALOG_PILOT_GUILD_ID = ""
+MEMBER_CATALOG_PILOT_CHANNEL_ID = ""
+MEMBER_CATALOG_PILOT_OWNER_ID = ""
 PUBLIC_SITE_URL = ""
 MEMBER_CATALOG_ROLE_FILTERS = "{}"
 SOURCE_FETCH_ENABLED = "false"
