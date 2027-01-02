@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join, dirname, resolve } from 'node:path';
 import { rm } from 'node:fs/promises';
+import { occurrenceAction } from '../shared/catalog/occurrence-grants.mjs';
 import { createLocalFixture } from '../perf/local-site-api-fixture.mjs';
 import {
   LOCAL_D1_ID,
@@ -131,7 +132,18 @@ export async function checkPagesAnalytics(pagesScript) {
         modules: true,
         script,
         compatibilityDate: '2026-12-10',
-        d1Databases: { EVENTS_DB: LOCAL_D1_ID },
+        d1Databases: workerName === 'pages' ? {} : { EVENTS_DB: LOCAL_D1_ID },
+        ...(workerName === 'pages'
+          ? {}
+          : {
+              ratelimits: {
+                CATALOG_RATE_LIMIT: { namespace_id: '73015', simple: { limit: 200, period: 60 } },
+                CATALOG_BULK_RATE_LIMIT: {
+                  namespace_id: '73016',
+                  simple: { limit: 200, period: 60 },
+                },
+              },
+            }),
         bindings: {
           ...SYNTHETIC_SITE_VARS,
           NATURAL_SEARCH_ENABLED: 'true',
@@ -140,6 +152,7 @@ export async function checkPagesAnalytics(pagesScript) {
           ...variant.vars,
         },
         serviceBindings: {
+          ...(workerName === 'pages' ? { CATALOG_SITE: 'event-community-discovery' } : {}),
           ASSETS: async () => new Response('Synthetic static asset', { status: 200 }),
         },
         outboundService: async () => {
@@ -253,6 +266,9 @@ export async function checkPagesAnalytics(pagesScript) {
             assert.equal(result.status, 200, path);
             assert.equal(result.headers.get('Cache-Control'), 'no-store', path);
             for (const body of result.bodies) assertTags(body, false, false);
+            const head = await read(path, { method: 'HEAD' });
+            assert.equal(head.status, 200, path);
+            assert.deepEqual(head.bodies, ['', ''], path);
           }
           const asset = await read('/');
           assert.equal(asset.status, 200);
@@ -265,6 +281,198 @@ export async function checkPagesAnalytics(pagesScript) {
       } finally {
         await mf.dispose();
       }
+    }
+    const base = {
+      compatibilityDate: '2026-12-10',
+      modules: true,
+      bindings: SYNTHETIC_SITE_VARS,
+      outboundService: async () => {
+        outboundAttempts++;
+        throw Error('unexpected outbound release test');
+      },
+      serviceBindings: {
+        ASSETS: async () => new Response('Synthetic static asset'),
+      },
+    };
+    const pagesWith = (name, binding) => ({
+      ...base,
+      name,
+      script: pagesScript,
+      // Even with an accidental local D1 binding, the enabled Pages entry
+      // never falls back to direct reads.
+      d1Databases: { EVENTS_DB: LOCAL_D1_ID },
+      serviceBindings: { ...base.serviceBindings, ...(binding ? { CATALOG_SITE: binding } : {}) },
+    });
+    const rootWith = (name, limit, d1 = true) => ({
+      ...base,
+      name,
+      script: rootScript,
+      ...(d1 ? { d1Databases: { EVENTS_DB: LOCAL_D1_ID } } : {}),
+      ...(limit
+        ? {
+            ratelimits: {
+              CATALOG_RATE_LIMIT: {
+                namespace_id: name === 'rate-root' ? '73017' : '73015',
+                simple: { limit, period: 60 },
+              },
+              CATALOG_BULK_RATE_LIMIT: {
+                namespace_id: name === 'rate-root' ? '73018' : '73016',
+                simple: { limit, period: 60 },
+              },
+            },
+          }
+        : {}),
+    });
+    const mf = new Miniflare(
+      convertV4MiniflareOptions({
+        host: '127.0.0.1',
+        port: 0,
+        workers: [
+          pagesWith('release-pages', 'release-root'),
+          rootWith('release-root', 200),
+          pagesWith('missing-pages'),
+          rootWith('missing-root'),
+          pagesWith('rate-pages', 'rate-root'),
+          rootWith('rate-root', 1, false),
+        ],
+        telemetry: { enabled: false },
+        logRequests: false,
+        resourcePersistencePath: join(fixture.persist, 'v3'),
+      }),
+    );
+    try {
+      await mf.ready;
+      const page = await mf.getWorker('release-pages');
+      const missingPages = await mf.getWorker('missing-pages');
+      const missingRoot = await mf.getWorker('missing-root');
+      const direct = await mf.getWorker('release-root');
+      const rate = await mf.getWorker('rate-pages');
+      const get = (client, path, method = 'GET', origin = SITE_FIXTURE_ORIGIN) =>
+        client.fetch(new URL(path, origin), {
+          method,
+          headers: { 'X-Forwarded-Host': new URL(SITE_FIXTURE_ORIGIN).host },
+        });
+      const paths = [
+        '/api/events',
+        '/api/events?window=1',
+        '/events/',
+        detail,
+        '/api/events/' + fixture.eventSlug,
+        '/events.xml',
+        '/events.ics',
+        '/sitemap.xml',
+        '/conferences/',
+        '/events/online/',
+      ];
+      for (const [method, path] of paths.flatMap((p) => [
+        ['GET', p],
+        ['HEAD', p],
+      ])) {
+        assert.equal((await get(page, path, method)).status, 200, path);
+        assert.equal(
+          (await get(missingPages, path, method)).status,
+          503,
+          'missing service: ' + path,
+        );
+        assert.equal(
+          (await get(missingRoot, path, method)).status,
+          503,
+          'missing limiter: ' + path,
+        );
+        assert.equal(
+          (await get(direct, path, method, 'https://alias.example.net')).status,
+          404,
+          'alias: ' + path,
+        );
+        assert.equal(
+          (await get(page, path, method, 'https://preview.example.net')).status,
+          404,
+          'preview: ' + path,
+        );
+      }
+      for (const alias of [
+        '/api/%65vents',
+        '/%65vents/',
+        '/events%2f',
+        '/api//events',
+        '/API/EVENTS',
+        '/EVENTS/',
+      ]) {
+        const result = await get(missingPages, alias);
+        assert.notEqual(
+          result.status,
+          200,
+          'encoded or repeated slash alias must not read D1: ' + alias,
+        );
+      }
+      // Descriptive local comparison only; alternate order to reduce warmup
+      // bias, no timing assertion or claim about production network latency.
+      const latency = { direct: [], relayed: [] };
+      for (let i = 0; i < 12; i++) {
+        const pair = [
+          ['direct', direct],
+          ['relayed', page],
+        ];
+        if (i % 2) pair.reverse();
+        for (const [name, client] of pair) {
+          const start = performance.now();
+          const response = await get(client, '/api/events?window=1');
+          assert.equal(response.status, 200);
+          await response.text();
+          latency[name].push(performance.now() - start);
+        }
+      }
+      const quantile = (values, p) =>
+        Number([...values].sort((a, b) => a - b)[Math.ceil(values.length * p) - 1].toFixed(2));
+      console.log(
+        'Local synthetic API latency (ms; not production):',
+        JSON.stringify(
+          Object.fromEntries(
+            Object.entries(latency).map(([name, values]) => [
+              name,
+              {
+                n: values.length,
+                p50: quantile(values, 0.5),
+                p95: quantile(values, 0.95),
+              },
+            ]),
+          ),
+        ),
+      );
+      const malformed = await get(rate, '/api/events?window=0');
+      assert.equal(malformed.status, 400, 'first rate permit reaches input validation without D1');
+      const denied = await get(rate, '/api/events');
+      assert.equal(denied.status, 429, 'same class native rate limit precedes missing D1');
+      assert.equal(denied.headers.get('Retry-After'), '60');
+      assert.equal(denied.headers.get('Cache-Control'), 'no-store');
+      const db = await mf.getD1Database('EVENTS_DB', 'release-root');
+      await occurrenceAction(
+        db,
+        { action: 'revoke', slug: fixture.eventSlug },
+        {
+          actorId: 'fixture-admin',
+          operationId: 'release-read-revoke',
+          capabilities: ['catalog:unpublish'],
+        },
+      );
+      for (const [path, expected] of [
+        [detail, 404],
+        ['/api/events/' + fixture.eventSlug, 404],
+        ['/events/', 200],
+        ['/api/events?window=1', 200],
+        ['/events.xml', 200],
+        ['/events.ics', 200],
+        ['/sitemap.xml', 200],
+      ]) {
+        const result = await get(page, path);
+        assert.equal(result.status, expected, path);
+        assert.ok(!(await result.text()).includes(fixture.eventSlug), 'no stale grant: ' + path);
+      }
+      console.log(
+        'Compiled Pages -> Site service binding: GET/HEAD, canonical/alias, missing bindings, native 429, real D1 revoke PASS',
+      );
+    } finally {
+      await mf.dispose();
     }
     assert.equal(outboundAttempts, 0, 'no analytics or other outbound requests');
     console.log('Pages/Worker analytics parity:', requests, 'local requests; no outbound requests');
