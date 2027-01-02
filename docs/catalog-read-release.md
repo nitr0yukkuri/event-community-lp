@@ -31,7 +31,7 @@ two shared keys, not a user ID, IP, identifier or query:
 - `CATALOG_RATE_LIMIT`: interactive list/detail/API/category, 30/minute.
 - `CATALOG_BULK_RATE_LIMIT`: summary/report/feeds/sitemap, 5/minute.
 
-The root and example configurations pin separate namespaces so a later deployment cannot silently drop them. Before any deployment, verify they do not collide with a currently used account namespace; the proposed change does not assert a live binding exists. Denial yields
+The root config pins production namespace IDs 73015/73016. The example staging config uses distinct candidate IDs 73017/73018; their availability has not been verified. Same-account bindings sharing a namespace and key can share counters across Workers within a location. Before any remote staging or production deployment, verify the exact account-wide bindings and reserve separate unused namespaces; never re-use production IDs in staging or point a preview at production D1/KV. This proposal does not assert a live binding exists. Denial yields
 429 with Retry-After 60. Missing, malformed or failed binding yields 503.
 Neither rejection touches D1. These deliberately conservative shared
 per-location counters may throttle legitimate concurrent visitors, and
@@ -43,7 +43,7 @@ catalog and measure aggregate platform metrics before changing limits.
 and [Workers service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)
 allow same-account calls without exposing another route.
 [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
-describes same-account service-binding subrequests under the current pricing model. Confirm the applicable Free plan and absence of paid usage with the actual account before enabling; do not assume the proposed change is free. Both Workers' execution CPU can still be included;
+describes same-account service-binding subrequests under the current pricing model. Confirm the applicable Free plan and absence of paid usage with the actual account before enabling; the no-additional-fee Service Binding pricing example is Standard-specific, so do not assume its exact Free request accounting. For conservative planning allow two request units per relayed dynamic read until account measurements clarify. Both Workers' execution CPU can still be included;
 Pages Functions and Workers Free request quotas are shared, and D1 still
 meters rows read. This is not a promise of zero cost or separately measured
 production latency. The
@@ -65,8 +65,7 @@ Free-plan limits before release.
 4. Prepare the Site's reviewed binding/settings while catalog disabled.
    Prepare Pages production service binding to the existing Site Worker and
    canonical URL; do not bind a new D1 on Pages. Test the isolated deployment
-   first and verify the Pages project will fail closed on Function quota
-   exhaustion rather than fall back to static catalog content.
+   first. Use the Pages project Settings → Runtime → Fail closed for production only after review, and read back the exact setting. On [Free quota exhaustion](https://developers.cloudflare.com/pages/functions/routing/#fail-open--closed), the included dynamic routes (including member API and sitemap) return a platform error rather than a static fallback. Ordinary static home/about and guides/assets are outside the checked-in Functions routes and should remain available, but verify the deployed artifact and normal member response before activation. Do not intentionally exhaust the account quota; no per-route fail-mode override is documented.
 5. Release only after verified grant and explicit activation approval:
    configure both runtime catalog flags and the Pages build
    `PUBLIC_CATALOG_ENABLED` consistently. Keep catalog indexing and AI/MCP off; preserve existing static Pages indexability.

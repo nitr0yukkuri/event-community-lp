@@ -3,11 +3,10 @@ import { test, expect } from '@playwright/test';
 test.skip(process.env.PUBLIC_CATALOG_ENABLED !== 'true', 'requires a catalog-enabled build');
 
 test('published events are rendered as safe links', async ({ page }) => {
-  await page.route('**/api/events/summary', (route) =>
+  await page.route('**/api/events?window=1', (route) =>
     route.fulfill({
       json: {
-        counts: {},
-        latest: [
+        events: [
           {
             slug: 'event-12345678-1234-1234-1234-123456789abc',
             name: '<script>event</script>',
@@ -33,11 +32,34 @@ test('published events are rendered as safe links', async ({ page }) => {
 });
 
 test('an unavailable event API leaves a usable route to the catalog', async ({ page }) => {
-  await page.route('**/api/events/summary', (route) => route.fulfill({ status: 503, body: '' }));
+  await page.route('**/api/events?window=1', (route) => route.fulfill({ status: 503, body: '' }));
   await page.goto('/');
   await expect(page.locator('#latest-status')).toContainText('取得できません');
   await expect(page.getByRole('link', { name: 'すべてのイベントを見る' })).toHaveAttribute(
     'href',
     '/events/',
   );
+});
+
+test('homepage uses one compact list request and displays at most three events', async ({
+  page,
+}) => {
+  const apiRequests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/api/events')) apiRequests.push(url.pathname + url.search);
+  });
+  const events = Array.from({ length: 5 }, (_, i) => ({
+    slug: 'event-12345678-1234-1234-1234-123456789ab' + i,
+    name: 'Synthetic compact event ' + i,
+    url: 'https://example.com/event/' + i,
+  }));
+  await page.route('**/api/events?window=1', (route) =>
+    route.fulfill({ json: { events, page: 1, window: 1, hasNext: true } }),
+  );
+  await page.goto('/');
+  await expect(page.locator('#latest-events .event-row')).toHaveCount(3);
+  await expect(page.locator('#latest-events')).toContainText('Synthetic compact event 2');
+  await expect(page.locator('#latest-events')).not.toContainText('Synthetic compact event 3');
+  expect(apiRequests).toEqual(['/api/events?window=1']);
 });

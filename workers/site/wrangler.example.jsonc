@@ -44,9 +44,9 @@
   // privacy notice, quota alerts and an evaluation run have been reviewed.
   "ai": {"binding": "AI"},
   "ratelimits": [
-    // Release gate: shared per-location counters; no user identity or query in keys.
-    {"name": "CATALOG_RATE_LIMIT", "namespace_id": "73015", "simple": {"limit": 30, "period": 60}},
-    {"name": "CATALOG_BULK_RATE_LIMIT", "namespace_id": "73016", "simple": {"limit": 5, "period": 60}},
+    // Staging-only candidate namespaces. Verify account-wide uniqueness before any remote deployment; never reuse production 73015/73016.
+    {"name": "CATALOG_RATE_LIMIT", "namespace_id": "73017", "simple": {"limit": 30, "period": 60}},
+    {"name": "CATALOG_BULK_RATE_LIMIT", "namespace_id": "73018", "simple": {"limit": 5, "period": 60}},
     {"name": "LLM_RATE_LIMIT", "namespace_id": "73010", "simple": {"limit": 10, "period": 60}}
   ],
   "d1_databases": [

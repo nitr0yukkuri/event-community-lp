@@ -4771,3 +4771,64 @@ test('project fit distinguishes catalog-reported open from incomplete and stale 
   }
   assert.equal(projectFit(event, ['go']).general_attendance_eligibility, 'unverified');
 });
+
+test('deadline-filtered ordering preserves exact cutoff, ties, offset, visibility and other sorts', async () => {
+  const { db, sqlite } = database();
+  try {
+    const now = Date.parse('2089-12-20T00:00:00Z');
+    const editor = catalog(db);
+    const reader = catalog(db, { communityOnly: true });
+    const seed = async (
+      name,
+      deadline,
+      { visible = true, category = 'conference', tags = ['go'] } = {},
+    ) => {
+      const entry = await editor.add(
+        fixture({
+          name,
+          deadline,
+          category,
+          tags,
+          url: 'https://events.example.net/deadline-fixture/' + name,
+        }),
+        context(),
+      );
+      await approve(editor, entry.slug, 1, context());
+      if (visible) await grantFixture(db, entry.slug);
+      return entry.slug;
+    };
+    const p = await seed('passed', '2089-12-19T00:00Z');
+    const e = await seed('equal', '2089-12-20T00:00Z');
+    const a = await seed('future-a', '2089-12-21T00:00Z');
+    const b = await seed('future-b', '2089-12-21T00:00Z');
+    const c = await seed('future-c', '2089-12-22T00:00Z', {
+      category: 'meetup',
+      tags: ['typescript'],
+    });
+    const u = await seed('unknown', null);
+    await seed('hidden', '2089-12-20T00:01Z', { visible: false });
+    const revoked = await seed('revoked', '2089-12-20T00:02Z');
+    await occurrenceAction(db, { action: 'revoke', slug: revoked }, context());
+    const ties = [a, b].sort();
+    const future = [...ties, c];
+    const slugs = async (options) =>
+      (await reader.list({ now, sort: 'deadline', ...options })).map((row) => row.slug);
+    assert.deepEqual(await slugs({ deadline: 'future' }), future);
+    assert.deepEqual(await slugs({ deadline: 'future', offset: 1, limit: 2 }), future.slice(1));
+    assert.deepEqual(await slugs({ deadline: 'passed' }), [p, e]);
+    assert.deepEqual(await slugs({ deadline: 'passed', offset: 1, limit: 1 }), [e]);
+    assert.deepEqual(await slugs({ deadline: 'unknown' }), [u]);
+    assert.deepEqual(await slugs({}), [...future, u, p, e]);
+    assert.deepEqual(
+      await slugs({ deadline: 'future', category: 'conference', tag: 'go', q: 'future' }),
+      ties,
+    );
+    assert.deepEqual(
+      await slugs({ deadline: 'passed', category: 'conference', tag: 'go', q: 'equal' }),
+      [e],
+    );
+    assert.deepEqual(await slugs({ deadline: 'future', sort: 'date' }), [...future].sort());
+  } finally {
+    sqlite.close();
+  }
+});

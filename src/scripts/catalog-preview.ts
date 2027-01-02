@@ -29,12 +29,13 @@ const formatEventDate = (value: unknown) => {
 if (target && status) {
   const load = async () => {
     try {
-      const response = await fetch('/api/events/summary', { signal: AbortSignal.timeout(5000) });
+      // Reuse the existing compact first page; the homepage never uses summary counts.
+      const response = await fetch('/api/events?window=1', { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw Error('unavailable');
       const data = await response.json();
-      if (!Array.isArray(data.latest)) throw Error('invalid');
+      if (!Array.isArray(data.events)) throw Error('invalid');
       const nodes: HTMLElement[] = [];
-      for (const event of data.latest.slice(0, 3)) {
+      for (const event of data.events.slice(0, 3)) {
         if (
           !event ||
           typeof event.name !== 'string' ||
