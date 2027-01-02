@@ -36,7 +36,8 @@
     "perf:probe": "node scripts/perf-probe.mjs",
     "check:ingress": "wrangler deploy --dry-run --config workers/community-ingress/wrangler.example.toml --outdir .wrangler/ingress",
     "check:gateway": "wrangler deploy --dry-run --config workers/gateway/wrangler.jsonc",
-    "lint:fast": "oxlint --no-ignore=vcs ."
+    "lint:fast": "oxlint --no-ignore=vcs .",
+    "postbuild": "node scripts/static-headers.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
