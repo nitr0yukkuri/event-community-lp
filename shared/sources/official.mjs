@@ -1,6 +1,7 @@
 import { parse as parseHtml } from 'parse5';
 // Manual opt-in per exact official HTTPS origin + approved path prefix. No generic proxy.
 import { officialUrl } from '../catalog/domain.mjs';
+import { hasPublicSourceRoute } from './public-route.mjs';
 const MAX_BYTES = 512 * 1024,
   MAX_SCRIPTS = 32,
   MAX_HTML_MARKERS = 10000,
@@ -40,23 +41,7 @@ function rules(raw) {
 }
 export function allowedSource(raw, policy) {
   const url = new URL(officialUrl(raw));
-  // Validate the route as an upstream may interpret it, but never rewrite the
-  // URL or compare a decoded path against the operator's raw prefix. Matrix
-  // parameters, encoded delimiters and residual percent escapes are ambiguous
-  // under different routers; require a manually reviewed public URL instead.
-  const segments = url.pathname.split('/').map(decodeURIComponent);
-  if (
-    url.search ||
-    /%2f|%5c|%2e/i.test(url.pathname) ||
-    segments.some(
-      (segment) =>
-        /[\\/;=?#%\p{Cc}]/u.test(segment) ||
-        /^(?:private|invite|secret|token|auth|authorization|share[-_]token|access[-_]token|api[-_]key|session|credential|credentials|password|signature|signed|login)$/i.test(
-          segment,
-        ),
-    )
-  )
-    throw Error('source path not permitted');
+  if (url.search || !hasPublicSourceRoute(url)) throw Error('source path not permitted');
   const allowed = rules(policy).some(
     (r) =>
       url.origin === r.origin &&
