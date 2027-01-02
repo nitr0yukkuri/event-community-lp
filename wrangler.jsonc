@@ -39,7 +39,12 @@
       "id": "e7e952dc30d84cb892df6a967be1e5f9"
     }
   ],
+  "ratelimits": [
+    {"name": "CATALOG_RATE_LIMIT", "namespace_id": "73015", "simple": {"limit": 30, "period": 60}},
+    {"name": "CATALOG_BULK_RATE_LIMIT", "namespace_id": "73016", "simple": {"limit": 5, "period": 60}}
+  ],
   "vars": {
+    "PUBLIC_SITE_URL": "https://techsaba.pages.dev/",
     "PUBLIC_INDEXABLE": "false",
     "PUBLIC_GUIDES_INDEXABLE": "false",
     "SCHOLARSHIP_REPORT_ENABLED": "false",

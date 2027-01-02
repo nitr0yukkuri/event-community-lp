@@ -1,3 +1,4 @@
+import { guardCatalogRead } from '../../shared/site/catalog-release-read.mjs';
 import {
   listPage,
   detailPage,
@@ -51,4 +52,4 @@ export async function handleSite(request, env) {
   else return env.ASSETS.fetch(request);
   return finalizeCatalogResponse(request, response, env);
 }
-export default { fetch: handleSite };
+export default { fetch: (request, env) => guardCatalogRead(request, env, handleSite) };
