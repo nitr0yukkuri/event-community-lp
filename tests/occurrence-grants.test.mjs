@@ -1160,3 +1160,175 @@ test('independent conversion during an old authorized fetch prevents automatic r
     f.sqlite.close();
   }
 });
+
+test('independent creation and grant reject ambiguous private source routes without invalidating legitimate public URLs', async () => {
+  const f = fixture();
+  try {
+    const origin = 'https://organizer.example.net';
+    const event = {
+      url: origin + '/events/public',
+      name: 'Synthetic source route fixture',
+      start: '2090-01-20T10:00+09:00',
+      category: 'conference',
+      format: 'online',
+      source_checked_at: '2025-01-01T00:00:00Z',
+      listing_permission: 'yes',
+      technical_relevance: 'yes',
+      public_access: 'yes',
+      support: 'no',
+      registration: 'unknown',
+    };
+    const command = {
+      action: 'addIndependentOfficial',
+      policyId: 'route-policy',
+      event,
+      attest: {
+        independentlyDiscovered: true,
+        officialFactsOnly: true,
+        termsReviewed: true,
+        noPersonalData: true,
+      },
+      operationId: 'route-create',
+    };
+    const policy = (id, host, terms) =>
+      f.sqlite
+        .prepare('INSERT INTO independent_source_policies VALUES(?,?,?,?,?,?)')
+        .run(
+          id,
+          host,
+          terms,
+          '2024-01-01T00:00:00.000Z',
+          '2099-01-01T00:00:00.000Z',
+          'manual-official-page',
+        );
+    policy('route-policy', origin, origin + '/terms');
+    const deniedPaths = [
+      '/events/%61pi_key/secretValue',
+      '/events/%61ccess_token/secretValue',
+      '/events/share_token/secretValue',
+      '/events/API-KEY/secretValue',
+      '/events/event;token=secretValue',
+      '/events/%2570rivate/item',
+      '/events/%2Fprivate/item',
+      '/events/[x]/%61pi_key/secretValue',
+      '/events/[x]/access_token/secretValue',
+      '/events/[x]/safe;token=secretValue',
+      '/events/item;',
+    ];
+    for (const [i, path] of deniedPaths.entries()) {
+      const url = origin + path;
+      const before = f.statements();
+      const denied = await f.request({
+        ...command,
+        operationId: 'route-deny-' + i,
+        event: { ...event, url },
+      });
+      assert.equal(denied.status, 400, path);
+      assert.equal(f.statements(), before, 'reject before DB');
+      // A previously prepared immutable independent revision (e.g. staged
+      // before this correction) must also fail the independent grant check.
+      const old = await f.c.add({ ...event, url }, f.ctx());
+      const row = f.sqlite
+        .prepare(
+          'SELECT e.id,r.operation_id FROM events e JOIN event_revisions r ON r.event_id=e.id AND r.version=1 WHERE e.slug=?',
+        )
+        .get(old.slug);
+      const proofId = 'old-route-proof-' + i;
+      f.sqlite
+        .prepare('INSERT INTO independent_official_attestations VALUES(?,?,?,?,?,?,?,1)')
+        .run(
+          proofId,
+          row.id,
+          1,
+          command.policyId,
+          url,
+          row.operation_id,
+          '2025-01-01T00:00:00.000Z',
+        );
+      await f.approve(old.slug);
+      const s = await occurrenceStatus(f.db, old.slug, f.ctx());
+      const grant = await f.request({
+        action: 'grantIndependentOfficial',
+        slug: old.slug,
+        version: 1,
+        priorSequence: 0,
+        publishedAt: s.published_at,
+        proofId,
+        operationId: 'old-route-grant-' + i,
+      });
+      assert.equal(grant.status, 400, path);
+      assert.equal(await publicCatalog(f.db).get(old.slug), null);
+    }
+    for (const field of ['support_url', 'program']) {
+      const url = origin + '/events/[x]/%61pi_key/secretValue';
+      const before = f.statements();
+      const bad = await f.request({
+        ...command,
+        operationId: 'typed-route-' + field,
+        event: {
+          ...event,
+          support: 'yes',
+          ...(field === 'support_url'
+            ? { support_url: url }
+            : { scholarship_programs: [{ id: 'travel', name: 'Travel', url }] }),
+        },
+      });
+      assert.equal(bad.status, 400);
+      assert.equal(f.statements(), before);
+    }
+    const ordinary = await f.request({
+      ...command,
+      event: { ...event, url: origin + '/events/[x]/%E6%97%A5%E6%9C%AC?year=2090' },
+    });
+    assert.equal(ordinary.status, 200);
+    const { slug } = (await ordinary.json()).result;
+    assert.equal(
+      (
+        await f.request({
+          ...command,
+          action: 'replaceIndependentOfficial',
+          slug,
+          version: 1,
+          operationId: 'route-replace',
+          event: {
+            ...event,
+            url: origin + '/events/[x]/%E6%97%A5%E6%9C%AC?year=2090',
+            description: origin + '/events/%61pi_key/secretValue',
+          },
+        })
+      ).status,
+      400,
+    );
+    // The already researched Stats source's canonical path is accepted by a
+    // synthetic policy fixture only; no real authorization or request here.
+    const statsUrl = 'https://www.stat.go.jp/rikatsuyou/training/';
+    policy(
+      'synthetic-statistics-policy',
+      'https://www.stat.go.jp',
+      'https://www.stat.go.jp/info/riyou.html',
+    );
+    const response = await f.request({
+      ...command,
+      policyId: 'synthetic-statistics-policy',
+      operationId: 'route-stats',
+      event: { ...event, url: statsUrl, start: '2027-01-14T18:00+09:00' },
+    });
+    assert.equal(response.status, 200);
+    const stats = (await response.json()).result;
+    await f.approve(stats.slug);
+    const st = await occurrenceStatus(f.db, stats.slug, f.ctx());
+    const grant = await f.request({
+      action: 'grantIndependentOfficial',
+      slug: stats.slug,
+      version: 1,
+      priorSequence: 0,
+      publishedAt: st.published_at,
+      proofId: stats.proofId,
+      operationId: 'route-stats-grant',
+    });
+    assert.equal(grant.status, 200);
+    assert.equal((await publicCatalog(f.db).get(stats.slug)).url, statsUrl);
+  } finally {
+    f.sqlite.close();
+  }
+});
