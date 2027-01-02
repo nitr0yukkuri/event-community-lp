@@ -4,7 +4,6 @@ import { snapshot, readSnapshot, KEY, STALE_MS } from '../shared/member-snapshot
 import memberWorker, { refresh } from '../workers/member-count/index.mjs';
 import { memberSnapshotResponse } from '../shared/site/member-response.mjs';
 import { handleSite } from '../workers/site/index.mjs';
-import { onRequestGet } from '../functions/api/members.js';
 const now = Date.parse('2026-12-09T10:00:00Z');
 test('snapshot validation and staleness', () => {
   for (const n of [-1, 1.2, NaN, undefined, '160']) assert.throws(() => snapshot(n, now));
@@ -52,20 +51,18 @@ test('invalid response or 429 does not overwrite previous snapshot', async () =>
 test('missing config prevents upstream request', async () => {
   await assert.rejects(refresh({}, async () => assert.fail('unexpected request')));
 });
-test('Pages endpoint returns unavailable on no binding or missing data', async () => {
+test('Site response returns unavailable on no binding or missing data', async () => {
   for (const env of [{}, { MEMBERS_KV: { get: async () => null } }])
-    assert.equal((await onRequestGet({ env })).status, 503);
+    assert.equal((await memberSnapshotResponse(env)).status, 503);
 });
-test('Pages endpoint serves last valid snapshot with timestamp', async () => {
+test('Site response serves last valid snapshot with timestamp', async () => {
   const v = snapshot(160);
-  const response = await onRequestGet({
-    env: {
-      MEMBERS_KV: {
-        get: async (k, format) => {
-          assert.equal(k, KEY);
-          assert.equal(format, 'json');
-          return v;
-        },
+  const response = await memberSnapshotResponse({
+    MEMBERS_KV: {
+      get: async (k, format) => {
+        assert.equal(k, KEY);
+        assert.equal(format, 'json');
+        return v;
       },
     },
   });
@@ -179,13 +176,13 @@ test('Discord transport, HTTP, JSON and KV failures keep the last successfully w
   const dateNow = Date.now;
   try {
     Date.now = () => now + STALE_MS + 1;
-    const response = await onRequestGet({ env });
+    const response = await memberSnapshotResponse(env);
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ...snapshot(160, now), stale: true });
     env.MEMBERS_KV.get = async () => {
       throw Error('private KV exception');
     };
-    const unavailable = await onRequestGet({ env });
+    const unavailable = await memberSnapshotResponse(env);
     assert.equal(unavailable.status, 503);
     assert.equal(unavailable.headers.get('Cache-Control'), 'no-store');
     assert.deepEqual(await unavailable.json(), { error: 'snapshot unavailable' });
