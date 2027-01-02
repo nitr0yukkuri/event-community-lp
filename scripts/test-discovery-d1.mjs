@@ -785,7 +785,8 @@ try {
   await proxy.dispose();
   proxy = undefined;
   const port = await freePort(),
-    origin = 'http://127.0.0.1:' + port;
+    origin = 'http://127.0.0.1:' + port,
+    canonicalSite = 'https://community.example.net';
   let logs = '',
     spawnError;
   server = spawn(
@@ -804,10 +805,17 @@ try {
       persist,
       '--var',
       'CATALOG_ENABLED:true',
+      // Wrangler rewrites the URL visible to the local Worker to the configured
+      // synthetic canonical origin. HTTP requests still go only to loopback;
+      // no production host, DNS lookup or guard exception is involved.
+      '--local-upstream',
+      new URL(canonicalSite).hostname,
+      '--upstream-protocol',
+      'https',
       '--var',
       'NATURAL_SEARCH_ENABLED:true',
       '--var',
-      'PUBLIC_SITE_URL:https://community.example.net/',
+      'PUBLIC_SITE_URL:' + canonicalSite + '/',
       '--var',
       'PUBLIC_INDEXABLE:false',
       '--var',
@@ -855,7 +863,7 @@ try {
     assert.match(homeHtml, /Discordに参加する/);
     const preview = await fetch(origin + '/events/ai/', {
       method: 'POST',
-      headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { Origin: canonicalSite, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ query: 'Goのカンファレンス' }),
     });
     assert.equal(preview.status, 200);

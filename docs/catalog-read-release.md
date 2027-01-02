@@ -1,7 +1,7 @@
 # Catalog read release: Pages → Site
 
 Scope: #52 / #61 / #79. The public URL remains the existing Pages site.
-This is a code/configuration example, not a live release. Catalog flags stay
+This is a code/configuration proposal, not a live release. Catalog flags stay
 off. Do not enable AI, MCP, Publisher, legacy Discord intake or write routes.
 
 ## One public read path
@@ -20,7 +20,7 @@ retain their old behavior. AI is a separate feature controlled by
 The internal request preserves the canonical URL, path, query and GET/HEAD
 method; it does not copy caller headers (including authorization, cookies,
 IP or forwarded host), and redirect following is disabled. Root applies
-the canonical catalog renderer and response finalizer once. The shared
+the canonical catalog renderer and response finalizer once. When the Site succeeds with a noindex sitemap, Pages may preserve its exact prebuilt, indexable static home/about sitemap (no event entries) through the local asset binding. No fallback on rate-limit, unavailable or other error responses; unexpected static content is not reused. The shared
 public repository and occurrence-grant verification remain the only
 catalog read model. There is no new public route, Worker, database or
 Durable Object.
@@ -31,8 +31,7 @@ two shared keys, not a user ID, IP, identifier or query:
 - `CATALOG_RATE_LIMIT`: interactive list/detail/API/category, 30/minute.
 - `CATALOG_BULK_RATE_LIMIT`: summary/report/feeds/sitemap, 5/minute.
 
-The example configuration reserves separate namespaces, which operators
-must verify are unused in the target account before enabling. Denial yields
+The root and example configurations pin separate namespaces so a later deployment cannot silently drop them. Before any deployment, verify they do not collide with a currently used account namespace; the proposed change does not assert a live binding exists. Denial yields
 429 with Retry-After 60. Missing, malformed or failed binding yields 503.
 Neither rejection touches D1. These deliberately conservative shared
 per-location counters may throttle legitimate concurrent visitors, and
@@ -44,8 +43,7 @@ catalog and measure aggregate platform metrics before changing limits.
 and [Workers service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)
 allow same-account calls without exposing another route.
 [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
-documents that a service-binding call does not incur another request fee on
-the current pricing model, but both Workers' execution CPU is included;
+describes same-account service-binding subrequests under the current pricing model. Confirm the applicable Free plan and absence of paid usage with the actual account before enabling; do not assume the proposed change is free. Both Workers' execution CPU can still be included;
 Pages Functions and Workers Free request quotas are shared, and D1 still
 meters rows read. This is not a promise of zero cost or separately measured
 production latency. The
@@ -63,19 +61,20 @@ Free-plan limits before release.
    binding on the Site only, canonical origin, existing Free-plan resource
    usage and applicable protections. Verify no prior native rate-limit
    namespace collides. No extra paid plan, token or resource.
-3. Prepare the Site's reviewed binding/settings while catalog disabled.
+3. Resolve the separate sitemap/indexability gate. Today Pages is indexable while the Site runtime is not. The Site noindex sitemap is intentionally empty, so Pages preserves only its exact existing static home/about sitemap upon successful noindex response. Verify this matches the actual build, without silently indexing the pilot events; guides and dynamic indexing require separate review; keep catalog off until that plan is reviewed.
+4. Prepare the Site's reviewed binding/settings while catalog disabled.
    Prepare Pages production service binding to the existing Site Worker and
    canonical URL; do not bind a new D1 on Pages. Test the isolated deployment
    first and verify the Pages project will fail closed on Function quota
    exhaustion rather than fall back to static catalog content.
-4. Release only after verified grant and explicit activation approval:
+5. Release only after verified grant and explicit activation approval:
    configure both runtime catalog flags and the Pages build
-   `PUBLIC_CATALOG_ENABLED` consistently. Keep indexing and AI/MCP off.
+   `PUBLIC_CATALOG_ENABLED` consistently. Keep catalog indexing and AI/MCP off; preserve existing static Pages indexability.
    Verify canonical listing/API/detail/feed/HEAD, negative alias hosts,
    absence of private data, and member/home unchanged. Do not infer launch
    from build success; check actual canonical HTTP. Do not use a public
    load test to force 429.
-5. Rollback: disable both runtime flags and the Pages build flag, and
+6. Rollback: disable both runtime flags and the Pages build flag, and
    redeploy the disabled version. Revoke the exact occurrence through the
    existing reviewed writer if the event must be withdrawn. Never re-enable
    the legacy publication view or roll DB state back wholesale for a

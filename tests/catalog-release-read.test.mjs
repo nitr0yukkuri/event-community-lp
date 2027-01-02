@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { siteConfigFromEnv, sitemapXml } from '../shared/site/seo.mjs';
 import { categoryRoutes } from '../shared/site/routes.mjs';
 import {
   catalogReadClass,
@@ -192,4 +194,105 @@ test('disabled catalog and noncatalog static/member routes preserve old handler 
     assert.equal(await (await guardCatalogRead(request(path), env, next)).text(), 'old');
     assert.equal(called, 2);
   }
+});
+
+test('the production Pages route manifest includes every catalog class and leaves static home alone', () => {
+  const routes = JSON.parse(
+    readFileSync(new URL('../public/_routes.json', import.meta.url), 'utf8'),
+  );
+  const matches = (path, route) =>
+    route.endsWith('/*') ? path.startsWith(route.slice(0, -1)) : path === route;
+  const isIncluded = (path) =>
+    routes.include.some((route) => matches(path, route)) &&
+    !routes.exclude.some((route) => matches(path, route));
+  for (const path of [...interactive, ...bulk]) {
+    const exact = path.replace(/\/+$/, '');
+    assert.ok(isIncluded(exact), exact);
+  }
+  assert.equal(isIncluded('/'), false);
+  assert.equal(isIncluded('/about/'), false);
+  assert.equal(isIncluded('/api/members'), true);
+});
+
+test('successful noindex catalog sitemap preserves exact static build home/about only', async () => {
+  const env = {
+    ...enabled,
+    PUBLIC_INDEXABLE: 'true',
+    PUBLIC_DISCORD_INVITE_CODE: 'fixture-invite',
+  };
+  const staticXml = sitemapXml(siteConfigFromEnv(env));
+  assert.ok(staticXml.includes(origin + '/</loc>'));
+  assert.ok(staticXml.includes(origin + '/about/</loc>'));
+  assert.ok(!staticXml.includes('/events/'));
+  const resultFor = (method, status, robots, assetBody, assetStatus = 200) => {
+    let assetCalls = 0;
+    return relayCatalogRead({
+      request: request('/sitemap.xml?ignored=fixture', method, { Cookie: 'fixture' }),
+      env: {
+        ...env,
+        CATALOG_SITE: {
+          fetch: async () =>
+            new Response(method === 'HEAD' ? null : 'root', {
+              status,
+              headers: {
+                'Content-Type': 'application/xml; charset=utf-8',
+                ...(robots ? { 'X-Robots-Tag': robots } : {}),
+              },
+            }),
+        },
+        ASSETS: {
+          fetch: async (req) => {
+            assetCalls++;
+            assert.equal(req.url, origin + '/sitemap.xml');
+            assert.deepEqual([...req.headers], []);
+            return new Response(assetBody, {
+              status: assetStatus,
+              headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+            });
+          },
+        },
+      },
+      next: () => assert.fail('direct fallback'),
+    }).then(async (response) => ({
+      status: response.status,
+      body: await response.text(),
+      calls: assetCalls,
+      robots: response.headers.get('X-Robots-Tag'),
+    }));
+  };
+  for (const method of ['GET', 'HEAD']) {
+    const good = await resultFor(method, 200, 'noindex, follow', staticXml);
+    assert.equal(good.status, 200);
+    assert.equal(good.body, method === 'GET' ? staticXml : '');
+    assert.equal(good.robots, null);
+    assert.equal(good.calls, 1);
+    for (const status of [404, 429, 503]) {
+      const rejected = await resultFor(method, status, 'noindex, follow', staticXml);
+      assert.equal(rejected.status, status);
+      assert.equal(rejected.calls, 0);
+    }
+    const stale = await resultFor(
+      method,
+      200,
+      'noindex, follow',
+      staticXml.replace('/about/', '/events/private/'),
+    );
+    assert.equal(stale.robots, 'noindex, follow');
+    assert.equal(stale.body, method === 'GET' ? 'root' : '');
+    const indexed = await resultFor(method, 200, null, staticXml);
+    assert.equal(indexed.calls, 0);
+  }
+});
+
+test('root checked-in release config is fail-closed with its exact canonical origin and separate rate classes', () => {
+  const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.equal(config.vars.CATALOG_ENABLED, 'false');
+  assert.equal(config.vars.NATURAL_SEARCH_ENABLED, 'false');
+  assert.equal(config.vars.PUBLIC_INDEXABLE, 'false');
+  assert.equal(config.vars.PUBLIC_SITE_URL, 'https://techsaba.pages.dev/');
+  const interactive = config.ratelimits.find((rule) => rule.name === 'CATALOG_RATE_LIMIT');
+  const bulk = config.ratelimits.find((rule) => rule.name === 'CATALOG_BULK_RATE_LIMIT');
+  assert.deepEqual(interactive.simple, { limit: 30, period: 60 });
+  assert.deepEqual(bulk.simple, { limit: 5, period: 60 });
+  assert.notEqual(interactive.namespace_id, bulk.namespace_id);
 });

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join, dirname, resolve } from 'node:path';
 import { rm } from 'node:fs/promises';
+import { siteConfigFromEnv, sitemapXml } from '../shared/site/seo.mjs';
 import { occurrenceAction } from '../shared/catalog/occurrence-grants.mjs';
 import { createLocalFixture } from '../perf/local-site-api-fixture.mjs';
 import {
@@ -334,6 +335,28 @@ export async function checkPagesAnalytics(pagesScript) {
           rootWith('missing-root'),
           pagesWith('rate-pages', 'rate-root'),
           rootWith('rate-root', 1, false),
+          {
+            ...pagesWith('noindex-pages', 'noindex-root'),
+            serviceBindings: {
+              CATALOG_SITE: 'noindex-root',
+              ASSETS: async () =>
+                new Response(sitemapXml(siteConfigFromEnv(SYNTHETIC_SITE_VARS)), {
+                  headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+                }),
+            },
+          },
+          {
+            ...rootWith('noindex-root', 200),
+            bindings: { ...SYNTHETIC_SITE_VARS, PUBLIC_INDEXABLE: 'false' },
+          },
+          {
+            ...pagesWith('disabled-pages'),
+            bindings: { ...SYNTHETIC_SITE_VARS, CATALOG_ENABLED: 'false' },
+          },
+          {
+            ...rootWith('disabled-root'),
+            bindings: { ...SYNTHETIC_SITE_VARS, CATALOG_ENABLED: 'false' },
+          },
         ],
         telemetry: { enabled: false },
         logRequests: false,
@@ -352,6 +375,26 @@ export async function checkPagesAnalytics(pagesScript) {
           method,
           headers: { 'X-Forwarded-Host': new URL(SITE_FIXTURE_ORIGIN).host },
         });
+      const noindex = await mf.getWorker('noindex-pages');
+      const noindexRoot = await mf.getWorker('noindex-root');
+      const staticXml = sitemapXml(siteConfigFromEnv(SYNTHETIC_SITE_VARS));
+      assert.ok(!staticXml.includes('/events/'));
+      for (const method of ['GET', 'HEAD']) {
+        const staticSitemap = await get(noindex, '/sitemap.xml', method);
+        assert.equal(staticSitemap.status, 200);
+        assert.equal(staticSitemap.headers.get('X-Robots-Tag'), null);
+        assert.equal(await staticSitemap.text(), method === 'GET' ? staticXml : '');
+        const rootSitemap = await get(noindexRoot, '/sitemap.xml', method);
+        assert.equal(rootSitemap.headers.get('X-Robots-Tag'), 'noindex, follow');
+        assert.ok(!(await rootSitemap.text()).includes('<loc>'));
+      }
+      for (const client of [
+        await mf.getWorker('disabled-pages'),
+        await mf.getWorker('disabled-root'),
+      ]) {
+        assert.equal((await get(client, '/events/')).status, 404);
+        assert.equal(await (await get(client, '/sitemap.xml')).text(), 'Synthetic static asset');
+      }
       const paths = [
         '/api/events',
         '/api/events?window=1',
@@ -445,6 +488,11 @@ export async function checkPagesAnalytics(pagesScript) {
       assert.equal(denied.status, 429, 'same class native rate limit precedes missing D1');
       assert.equal(denied.headers.get('Retry-After'), '60');
       assert.equal(denied.headers.get('Cache-Control'), 'no-store');
+      // Exhausting interactive capacity doesn't spend a bulk permit, and
+      // repeated bulk requests are independently protected.
+      const bulk = await get(rate, '/sitemap.xml');
+      assert.equal(bulk.status, 503); // admitted but no D1
+      assert.equal((await get(rate, '/sitemap.xml')).status, 429);
       const db = await mf.getD1Database('EVENTS_DB', 'release-root');
       await occurrenceAction(
         db,

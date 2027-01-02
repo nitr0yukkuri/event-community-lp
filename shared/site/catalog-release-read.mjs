@@ -1,5 +1,5 @@
 import { categoryFilter } from './routes.mjs';
-import { siteConfigFromEnv } from './seo.mjs';
+import { siteConfigFromEnv, sitemapXml } from './seo.mjs';
 import { headers } from './catalog/http.mjs';
 
 // Match the Site dispatcher's path normalization. AI is a separate, disabled
@@ -67,6 +67,43 @@ function failure(request, status) {
   );
 }
 
+// An intentionally nonindexable catalog must not erase an already indexed
+// static homepage/about sitemap. Return only the exact build-generated static
+// shape; never accept a DB-derived/stale event URL or fall back on an error.
+async function preserveStaticSitemap(request, env, response) {
+  if (
+    new URL(request.url).pathname.replace(/\/+$/, '') !== '/sitemap.xml' ||
+    response.status !== 200 ||
+    response.headers.get('X-Robots-Tag') !== 'noindex, follow' ||
+    !response.headers.get('Content-Type')?.startsWith('application/xml') ||
+    typeof env.ASSETS?.fetch !== 'function'
+  )
+    return response;
+  const config = siteConfigFromEnv(env);
+  if (!config.indexable) return response;
+  const expected = sitemapXml({ ...config, guidesIndexable: false });
+  try {
+    const asset = await env.ASSETS.fetch(
+      new Request(new URL('/sitemap.xml', config.url), {
+        method: 'GET',
+        redirect: 'manual',
+      }),
+    );
+    if (
+      asset.status !== 200 ||
+      !asset.headers.get('Content-Type')?.startsWith('application/xml') ||
+      Number(asset.headers.get('Content-Length')) > 8192 ||
+      (await asset.text()) !== expected
+    )
+      return response;
+    return new Response(request.method === 'HEAD' ? null : expected, {
+      headers: headers('application/xml; charset=utf-8', true),
+    });
+  } catch {
+    return response;
+  }
+}
+
 // Only a canonical catalog GET/HEAD is forwarded, with an empty caller header
 // set. No caller identity, cookies, credentials, or arbitrary destination.
 export async function relayCatalogRead({ request, env, next }) {
@@ -76,9 +113,10 @@ export async function relayCatalogRead({ request, env, next }) {
   if (!canonicalRequest(request, env)) return failure(request, 404);
   if (typeof env.CATALOG_SITE?.fetch !== 'function') return failure(request, 503);
   try {
-    return await env.CATALOG_SITE.fetch(
+    const response = await env.CATALOG_SITE.fetch(
       new Request(request.url, { method: request.method, redirect: 'manual' }),
     );
+    return preserveStaticSitemap(request, env, response);
   } catch {
     return failure(request, 503);
   }
