@@ -88,6 +88,12 @@ try {
       return route.continue();
     }
     external.push(url.hostname);
+    if (url.pathname === '/__csp_fixture_connect')
+      return route.fulfill({
+        contentType: 'text/plain',
+        body: 'synthetic fixture',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
     if (
       url.hostname === 'www.googletagmanager.com' ||
       url.hostname === 'static.cloudflareinsights.com'
@@ -175,6 +181,42 @@ try {
   await page.waitForFunction(() => window.fixtureCsp.length >= 2);
   assert.equal(await page.evaluate(() => window.fixtureInjected), undefined);
   assert.equal(external.includes('blocked.example.net'), false);
+  // Check effective connect-src against exact known hosts, using a synthetic
+  // path intercepted by Playwright. No vendor or external service is contacted.
+  const ga4Connections = [
+    'www.google-analytics.com',
+    'region1.google-analytics.com',
+    'analytics.google.com',
+    'www.googletagmanager.com',
+  ];
+  const allowed = ['cloudflareinsights.com', ...(ga ? ga4Connections : [])];
+  const denied = [
+    'other.analytics.google.com',
+    'other.google-analytics.com',
+    'www.google.com',
+    'blocked.example.net',
+    ...(ga ? [] : ga4Connections),
+  ];
+  for (const [host, permit] of [
+    ...allowed.map((h) => [h, true]),
+    ...denied.map((h) => [h, false]),
+  ]) {
+    const before = external.length;
+    const ok = await page.evaluate(async (hostname) => {
+      try {
+        return (
+          await fetch('https://' + hostname + '/__csp_fixture_connect', {
+            credentials: 'omit',
+            redirect: 'error',
+          })
+        ).ok;
+      } catch {
+        return false;
+      }
+    }, host);
+    assert.equal(ok, permit, host + ' connect-src');
+    assert.equal(external.slice(before).includes(host), permit, host + ' intercept');
+  }
   console.log(
     'Static headers: runtime routes, actual CSP hashes, browser/PWA and synthetic analytics passed',
   );

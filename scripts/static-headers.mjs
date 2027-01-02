@@ -51,12 +51,15 @@ export function staticHeaders(directory) {
   const analyticsImages = [];
   if (ga4) {
     analyticsScripts.push('https://www.googletagmanager.com');
+    // Preserve the Site Worker's known measurement hosts, including the
+    // analytics.google.com apex. Keep the already-permitted tag origin for
+    // static measurement requests; do not add a general Google-domain wildcard.
     const ga4Endpoints = [
-      'https://*.google-analytics.com',
-      'https://*.analytics.google.com',
+      'https://www.google-analytics.com',
+      'https://region1.google-analytics.com',
       'https://www.googletagmanager.com',
     ];
-    analyticsConnect.push(...ga4Endpoints);
+    analyticsConnect.push(...ga4Endpoints, 'https://analytics.google.com');
     analyticsImages.push(...ga4Endpoints);
   }
   const directive = (name, ...values) => [name, ...values].join(' ');
