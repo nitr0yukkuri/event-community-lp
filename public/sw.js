@@ -1,4 +1,4 @@
-const CACHE_NAME = 'event-community-pwa-v1';
+const CACHE_NAME = 'event-community-pwa-v2';
 const SHELL_FILES = [
   '/',
   '/offline.html',
@@ -7,6 +7,32 @@ const SHELL_FILES = [
   '/icons/tech-community-512.png',
   '/icons/tech-community-512-maskable.png',
 ];
+
+// Only known static pages may be served from cache. Published event data can
+// be revoked and must never become available through an offline navigation.
+function cacheableNavigation(url) {
+  return (
+    !url.search &&
+    (url.pathname === '/' ||
+      /^\/(?:about|guides(?:\/[a-z0-9-]+)?|offline(?:\.html)?)\/?$/.test(url.pathname))
+  );
+}
+
+// Cloudflare redirects /offline.html to /offline. A cached redirected
+// response cannot satisfy a navigation request whose redirect mode is manual.
+// Rewrap the decoded body without redirect metadata, keeping security headers.
+function navigationResponse(response) {
+  if (!response) return Response.error();
+  if (!response.redirected) return response;
+  const headers = new Headers(response.headers);
+  headers.delete('Content-Encoding');
+  headers.delete('Content-Length');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -47,7 +73,8 @@ self.addEventListener('fetch', (event) => {
           if (
             response.ok &&
             response.type === 'basic' &&
-            !url.search &&
+            !response.redirected &&
+            cacheableNavigation(url) &&
             !/\b(?:private|no-store)\b/i.test(cacheControl)
           ) {
             const cache = await caches.open(CACHE_NAME);
@@ -55,11 +82,12 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         } catch {
-          return (
-            (await caches.match(request)) ||
-            (await caches.match('/offline.html')) ||
-            (await caches.match('/'))
-          );
+          const cache = await caches.open(CACHE_NAME);
+          const cached =
+            (cacheableNavigation(url) && (await cache.match(request))) ||
+            (await cache.match('/offline.html')) ||
+            (await cache.match('/'));
+          return navigationResponse(cached);
         }
       })(),
     );
@@ -83,7 +111,8 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       } catch {
-        return (await caches.match(request)) || Response.error();
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match(request)) || Response.error();
       }
     })(),
   );

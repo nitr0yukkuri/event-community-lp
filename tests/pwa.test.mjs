@@ -79,22 +79,24 @@ test('PWA registration runs whether the shared script loads before or after wind
   }
 });
 
-function loadServiceWorker({ cacheEntries = new Map(), fetchImpl }) {
+function loadServiceWorker({ cacheEntries = new Map(), fetchImpl, cacheNames = [] }) {
   const listeners = {};
   let cachePutCount = 0;
+  const deleted = [];
   const cache = {
     addAll: async () => {},
+    match: async (request) => {
+      const path = typeof request === 'string' ? request : new URL(request.url).pathname;
+      return cacheEntries.get(path);
+    },
     put: async () => {
       cachePutCount++;
     },
   };
   const storage = {
     open: async () => cache,
-    keys: async () => [],
-    match: async (request) => {
-      const path = typeof request === 'string' ? request : new URL(request.url).pathname;
-      return cacheEntries.get(path);
-    },
+    keys: async () => cacheNames,
+    delete: async (name) => deleted.push(name),
   };
   const self = {
     location: { origin: 'https://community.example.net' },
@@ -111,10 +113,12 @@ function loadServiceWorker({ cacheEntries = new Map(), fetchImpl }) {
     fetch: fetchImpl,
     URL,
     Response,
+    Headers,
   });
 
   return {
     listeners,
+    deleted,
     get cachePutCount() {
       return cachePutCount;
     },
@@ -172,5 +176,88 @@ test('Worker-rendered no-store pages are never added to the service-worker cache
   });
 
   assert.equal(result, response);
+  const staticResult = await fetchThrough(worker, {
+    method: 'GET',
+    mode: 'navigate',
+    url: 'https://community.example.net/about/',
+  });
+  assert.equal(staticResult, response);
   assert.equal(worker.cachePutCount, 0);
+});
+
+test('redirected offline response is reconstructed without dropping security headers', async () => {
+  const fallback = new Response('offline fixture', {
+    headers: {
+      'Content-Type': 'text/html',
+      'Content-Security-Policy': "default-src 'none'",
+      'Content-Encoding': 'gzip',
+      'Content-Length': '99',
+    },
+  });
+  Object.defineProperty(fallback, 'redirected', { value: true });
+  const worker = loadServiceWorker({
+    cacheEntries: new Map([['/offline.html', fallback]]),
+    fetchImpl: async () => {
+      throw new Error('offline');
+    },
+  });
+  const response = await fetchThrough(worker, {
+    method: 'GET',
+    mode: 'navigate',
+    url: 'https://community.example.net/unvisited/',
+  });
+  assert.equal(await response.text(), 'offline fixture');
+  assert.equal(response.redirected, false);
+  assert.equal(response.headers.get('Content-Security-Policy'), "default-src 'none'");
+  assert.equal(response.headers.get('Content-Length'), null);
+  assert.equal(response.headers.get('Content-Encoding'), null);
+});
+
+test('catalog navigations never use or populate cached event data', async () => {
+  const stale = { page: 'revoked' };
+  const offline = { page: 'offline' };
+  const response = {
+    ok: true,
+    type: 'basic',
+    headers: { get: () => 'public, max-age=60' },
+    clone() {
+      return this;
+    },
+  };
+  const cacheEntries = new Map([
+    ['/events/revoked/', stale],
+    ['/scholarships/', stale],
+    ['/offline.html', offline],
+  ]);
+  for (const path of ['/events/revoked/', '/scholarships/', '/guides/student-support/?q=private']) {
+    const request = {
+      method: 'GET',
+      mode: 'navigate',
+      url: 'https://community.example.net' + path,
+    };
+    const online = loadServiceWorker({ cacheEntries, fetchImpl: async () => response });
+    assert.equal(await fetchThrough(online, request), response);
+    assert.equal(online.cachePutCount, 0);
+    const disconnected = loadServiceWorker({
+      cacheEntries,
+      fetchImpl: async () => {
+        throw new Error('offline');
+      },
+    });
+    assert.equal(await fetchThrough(disconnected, request), offline);
+  }
+});
+
+test('activation clears old PWA caches but does not touch unrelated caches', async () => {
+  const worker = loadServiceWorker({
+    cacheNames: ['event-community-pwa-v1', 'event-community-pwa-v2', 'unrelated'],
+  });
+  let activation;
+  worker.listeners.activate({
+    waitUntil: (promise) => {
+      activation = promise;
+    },
+  });
+  await activation;
+  assert.deepEqual(worker.deleted, ['event-community-pwa-v1']);
 });
