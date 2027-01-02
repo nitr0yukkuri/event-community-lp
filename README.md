@@ -14,7 +14,7 @@
 
 公開UIはコミュニティの紹介とDiscordで共有されたイベントに集中します。公式情報を確認・承認し、開催回・版・公開時刻ごとの明示許可を得たもののみを掲載し、検索・AI連携・運用機能は裏側に分離します。
 
-**公開状況（2027年1月2日確認）:** [公開LP](https://techsaba.pages.dev/)・運営情報・参加ガイドと静的サイトマップは公開済みです。未承認の仮イベントはホームに掲載せず、イベントカタログ・自然言語検索・MCP・共有受信の本番有効化は別途ゲートを設けています。公開LPのイベント一覧/APIはこの確認時点で無効（404）です。GA4はIDと設定確認フラグの両方を必要とし、実収集・検索順位・AI引用は未検証です。[現在の構成と公開境界](docs/architecture.md) / [公開手順](docs/deployment.md) / [2026年12月の確認記録](docs/production-audit-2026-12.md)
+**公開状況（2027年1月2日確認）:** [公開LP](https://techsaba.pages.dev/)・運営情報・参加ガイドと静的サイトマップは公開済み。ホームから学生支援・関西・ハッカソンのガイドへ移動できます。公開イベント一覧/APIは無効（404）、本番Discordの `/events` は未登録です。自然言語検索・MCP・新しい共有受信も本番公開前の段階です。未承認の仮イベントは表示しません。[公開境界](docs/architecture.md) / [公開手順](docs/deployment.md)
 
 > 開発中のプロジェクトです。以下の実装済み項目はリポジトリ上の実装を指し、本番稼働や実ユーザーによる検証を意味しません。Discord参加者数はWebサービスの利用者数ではありません。
 
@@ -44,15 +44,17 @@
 
 | 領域 | 状況 |
 | --- | --- |
-| Astro LP / コミュニティUI | コミュニティ紹介・Discord参加・共有イベント案内を表示。ホームでは参加人数を表示せず、WebGPU装飾はホームでは起動せず、描画実験は別途保持 |
+| Astro LP / コミュニティUI | 公開済み。コミュニティ紹介・Discord参加・公開準備中の案内・3つの参加ガイド。人数表示やWebGPU描画をホームで起動しない |
+| 静的ヘッダー / PWA | ビルド時にインラインコードのハッシュを生成するCSPなどの静的ヘッダー、公開ガイドの限定オフライン対応とリダイレクト修正をマージ済み。ローカルChromium・Cloudflare runtimeで検証済み、本番ヘッダー・オフライン動作は未確認 |
 | Web配信 | 正規の公開LPはCloudflare Pages。別途同一リポジトリのWorkers Static Assets / Site Workerが稼働し、読み取り専用のカタログ/API/feed/sitemap経路を提供する設計（カタログは無効）。Pages Functionsは既存公開サイトのアダプターで、人数APIはSite Workerの集計スナップショットを読み取る |
-| 人数集計API | Pages・Site Workerの公開人数APIは既存KVの同じ概算値・実取得時刻・staleを返す。専用更新Workerを同一所有者の公開GitHubプロフィール集計JSONへ切り替える [#240](https://github.com/nitr0yukkuri/event-community-lp/pull/240) はマージ済みだが、2027年1月2日の本番反映確認では専用Workerは旧版のまま。新経路の本番cron/鮮度検証は別途必要 |
-| Event Publisher / D1 | [PR #40](https://github.com/nitr0yukkuri/event-community-lp/pull/40) をmainへマージ済み。版管理・公開境界・承認用の内部処理。旧承認経路は必要なレビュー証跡がない場合fail-closed |
+| 人数集計API | Pages・Site Workerは同じKVの概算値、元データの取得日時と `stale` を返す。専用更新Workerを公開GitHubプロフィール集計JSONの取り込みへ切替済み（[#240](https://github.com/nitr0yukkuri/event-community-lp/pull/240)）。1月2日14:39 JSTに両APIで同じ値・時刻と `stale=true` を確認。新しい観測時刻の反映は未確認 |
+| Event Publisher / D1 | 版管理・内部レビュー・開催回単位の公開許可。既存Gatewayと旧Publisherの取り込み契約・DBが異なるため、本番の切替は保留。旧経路やURLだけの公開許可を復活させない |
+| Discord `/events` | 閲覧専用・本人のみの応答・5件ずつの絞り込み。署名付きローカル統合テスト合格。本番コマンド未登録、実機応答未検証（`/event` 編集機能とは別） |
 | Discovery / コミュニティ共有 | URL候補・限定的な公式JSON-LD抽出・ルール分類・非同期処理と専用受信Workerを実装。共有連携は初期状態で無効、共有だけでは公開されない |
 | 公開カタログ / 通常検索 | SSR一覧・詳細・カテゴリ・検索・API・RSS・ICSの基盤を実装。宿泊費支援は確認済みの個別制度だけに一致。公開フラグは無効が既定で、実データ・許諾・運用ゲートの確認が必要 |
 | SEO / GEO | メタデータ・sitemap・構造化データ・評価用質問セットの基盤あり。実際の検索順位・AI引用は未検証 |
 | 計測 / SEO測定 | GA4はIDと設定確認フラグの両方がある場合だけ起動。Cloudflare Web Analytics・Search Consoleにも対応。リポジトリ既定の計測IDと、確認したWorker版のGA4・Cloudflare計測IDは空。正規LPの静的メタデータ・サイトマップは確認済み。Search Consoleの所有権・実収集状況・検索順位はこの確認では未検証 |
-| Discord通常投稿からの連携 | 許諾済みチャンネル向け専用受信Worker・Go Bot連携を実装。実環境での設定と検証は未実施 |
+| Discord URL連携 | 許諾・運営者による明示共有を前提に専用受信WorkerとGo側の連携を実装。ローカル合成URLの契約検証済み。既存Discord Appを活用する方針だが、新経路の実Discord→LP連携は未検証 |
 | AI検索 / 特化型モデル | 日本語の検索条件を抽出するMVP。週末・今月・来月の期間検索と宿泊費支援条件に対応。応募期限との混同時は確認を求める。ルールが取り残した短い語句が言い回しかどうかだけを Workers AI で判定する経路も実装（既定無効。条件の抽出はルールのみ）。実データでの精度評価は未実施 |
 | MCP / Agent Skills | 読取専用MCP試験実装（無効）・6つのSkills（MCP同梱4つ）。認証付き本番パイロット準備と作品タグ逆引き、公式SDKローカル統合テストは実装済み。実ホスト・本番・ライセンス確認は残る |
 | 英語対応 / 国際SEO・GEO | 低優先度の将来構想 |
@@ -63,29 +65,31 @@ Connpass APIはサーバー側cronだけで使い、既存のcommunity_shared_ur
 
 ## Architecture
 
+既存の Event Publisher アプリ1つをユーザー向けの接点として利用する方針です。接続維持・URL受信のGateway、署名付きコマンド応答、候補の登録・確認、公開Webの読み取りは責務と権限を分けます。現行Gatewayの取り込み先は旧Publisherのため、そのサービスとDBを保全し、新コードを上書きしないことが切替の前提です。[切替計画](docs/publisher-cutover.md)
+
 ```mermaid
 flowchart TD
-    A["Opt-in Discord URL sharing"] -. "configured separately" .-> B["Community ingress Worker"]
-    B --> C["Official URL candidate discovery / extraction / classification"]
+    A["Discord: existing Event Publisher app"]
+    A --> B["Existing Gateway / legacy Publisher ingress"]
+    B --> BL["Legacy data retained; no automatic migration"]
+    A -. "explicit opt-in URL; new route not live" .-> C["Community ingress / Discovery"]
     C --> D["Private editorial review and approval"]
-    D --> E["D1: versioned events / public projection"]
-    E --> F["Shared search contract"]
-    F --> G["Read-only Site Worker routes"]
-    G --> H["Workers Static Assets / catalog / API / RSS / ICS"]
-    F -.-> I["Rule-based intent preview (experimental)"]
-    F -.-> J["MCP Worker (disabled by default)"]
-    J -.-> K["Agent Skills (draft distribution)"]
-    G --> L["SEO / GEO discovery"]
-    G --> M["Discord invite"]
+    D --> E[("D1: versioned events / publication grants")]
+    E --> F["Shared read-only catalog / search contract"]
+    F --> G["Site Worker: API / catalog / RSS / ICS"]
+    H["Canonical Pages: Astro LP / guides"]
+    A -. "unregistered /events" .-> W["Publisher interaction handler"]
+    W --> G
+    F -.-> I["Natural search / MCP (disabled)"]
     Q["Same-owner profile updater"] --> O["Discord invite API"]
     Q --> R["Public GitHub profile snapshot JSON"]
-    N["Member-count Worker (#240 code)"] --> R
+    N["Scheduled member-count Worker"] --> R
     N --> P[("KV snapshot")]
     P --> G
-    S["Canonical Pages /api/members"] --> G
+    H -->|"/api/members: read-only proxy"| G
 ```
 
-図はリポジトリ内の実装構成です。人数更新の#240はマージ済みコードであり、専用Workerの本番切替を確認済みとはしません。Workerや連携の実環境設定、許諾、staging検証は別途必要です。共有URLの受信や公式情報の承認だけでは公開されません。開催回・版・公開時刻ごとの明示grant、または独立公式情報の有効な出典証拠に基づく明示grantが必要です。旧URL台帳からの自動許可はありません。公開Site Workerにイベントを書き込む経路はありません。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
+図には既存の運用経路とリポジトリ上の新設計を併記しています。破線は本番未接続の機能です。新しい共有経路と `/events` の実機検証、公開に必要な許諾・審査・運用ゲートは未完了です。共有URLの受信や公式情報の承認だけでは公開されません。開催回・版・公開時刻ごとの明示grant、または独立公式情報の有効な出典証拠に基づく明示grantが必要です。旧URL台帳からの自動許可はありません。公開Site Workerにイベントを書き込む経路はありません。トップページは静的HTMLを優先し、実験用のGPU描画は利用しません。
 
 ## Technology stack
 
@@ -96,7 +100,7 @@ flowchart TD
 | Browser runtime | Dedicated Worker, OffscreenCanvas |
 | Backend / hosting | Cloudflare Workers; existing Pages Functions provide public route adapters |
 | Storage | D1, KV |
-| Community ingestion | Opt-in community ingress Worker, Discovery and private editorial Worker |
+| Discord / ingest | Discord HTTP Interactions and Go Gateway bridge, opt-in ingress, Discovery, private editorial Worker |
 | Verification | Node test runner, cargo test, Playwright, Wrangler / workerd |
 | AI search (experimental) | Rule-based intent preview; LLM and specialized model comparisons remain planned |
 | Model research (planned) | Python, PyTorch / Transformers, LoRA / QLoRA, ONNX / quantization candidates |
@@ -157,13 +161,14 @@ SEO（検索エンジン）、GEO（生成AIの回答における発見・引用
 
 ## Local development
 
-Node 22, Rust stable (wasm32-unknown-unknown), wasm-pack.
+Node 22.24.0 で静的LPを起動できます。Rust/WebAssemblyの描画実験は通常のLP起動に不要です。
 
 ```sh
 npm ci
-npm run build:wasm
 npm run dev
 ```
+
+静的成果物は `npm run build`、描画実験を変更した場合だけ `npm run build:wasm`（[固定ツールチェーン](docs/adr/2026-12-14-graphics-ci.md)）を実行します。Discordコマンド定義のローカル確認は `node scripts/register-publisher.mjs --member-catalog-only`（Dry Run、登録・認証情報不要）です。実登録は切替ゲート完了まで実行しません。
 
 The public Discord invitation defaults to `tkA5DDuqy5`. Set `PUBLIC_DISCORD_INVITE_CODE` in `.env` to override it; an empty or invalid value disables the invitation. No token is needed for the LP. Event listings remain unavailable until the catalog is configured. The Site Worker uses `PUBLIC_CATALOG_ENABLED` at build time and `CATALOG_ENABLED` at runtime; both must be enabled after the release gates are met.
 
@@ -177,9 +182,11 @@ npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
+node scripts/check-static-headers.mjs
 npm run check:site
 npm run check:pages-compat
 npm run check:discovery
+npm run check:publisher
 npm run check:mcp
 npm run check:editor
 npm run check:ingress
@@ -194,8 +201,8 @@ See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for ac
 
 - [Architecture](docs/architecture.md)
 - [Deployment](docs/deployment.md)
-- [SEO](docs/seo.md)
-- [Publisher architecture and runbook](docs/publisher.md)
+- [SEO](docs/seo.md) / [静的セキュリティヘッダー・PWA検証](docs/static-security-headers.md)
+- [Publisher architecture and runbook](docs/publisher.md) / [既存Gateway・旧Publisherを保全する切替計画](docs/publisher-cutover.md)
 - [Discord から共有済みの公開イベントを閲覧する（/events）](docs/discord-member-catalog.md)
 - [Discovery architecture](docs/discovery.md)
 - [Discord community sharing and ingress setup](docs/community-sharing.md)
@@ -206,8 +213,8 @@ See [Actions](https://github.com/nitr0yukkuri/event-community-lp/actions) for ac
 - [Privacy draft](docs/publisher-privacy.md)
 - [公開準備の調査記録](docs/production-audit-2026-12.md)
 
-Cloudflare resources, source permissions, verified invite/domain and dedicated staging Discord application must be configured separately. Keep production publishing disabled until all applicable release gates have been met. The review hardening requirements in the Discovery documentation and PR #40 apply to the earlier Publisher workflow.
+Cloudflare resources, source permissions and the verified Discord application/endpoint must be checked separately. Do not register commands, replace legacy ingestion, migrate legacy data or enable unreleased production flags as a shortcut. Keep publication disabled until the applicable release gates pass.
 
 ## English overview
 
-Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The repository configures an Astro site for Cloudflare Workers Static Assets, event publishing and discovery foundations, and a retained Rust/WebGPU experiment that is not loaded by the homepage. The experimental rule-based query preview and read-only MCP prototype exist in the repository, but MCP is disabled by default. The Agent Skills are draft, client-installable instructions that have not been distributed as released packages; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
+Event Community LP is a personal project evolving from a Japanese tech-event Discord community into a discovery platform for conferences, meetups, hackathons, and student scholarships in Japan. The public Astro LP and guides are served on Cloudflare Pages, with a separate Site Worker and gated catalog/discovery foundations. Existing Discord ingress is retained during the cutover; the read-only `/events` command and new Discord-to-catalog route are not verified in production. Rust/WebGPU experiments remain in the repository, but the homepage does not load them. The experimental rule-based query preview and read-only MCP prototype exist in the repository, but MCP is disabled by default. The Agent Skills are draft, client-installable instructions that have not been distributed as released packages; specialized model research and international discovery remain roadmap items. Japan remains the primary event coverage; broader English support is a lower-priority extension.
