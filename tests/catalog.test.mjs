@@ -4317,6 +4317,10 @@ test('private MCP pilot requires dedicated auth and only returns approved, share
         !Object.hasOwn(ev, 'actor_id') &&
         !Object.hasOwn(ev, 'identity_key'),
     );
+    assert.equal(
+      hit.structuredContent.limitations[0],
+      'Only approved catalog entries with a current occurrence grant and confirmed country JP, based on either an attested shared official URL or a current reviewed independent official source policy and matching proof; not an exhaustive event search.',
+    );
     assert.match(hit.structuredContent.limitations.at(-1), /site detail links are unavailable/);
     assert.equal((await details(visible.slug)).structuredContent.event.canonical_url, null);
     assert.equal((await details(unshared.slug)).isError, true);
