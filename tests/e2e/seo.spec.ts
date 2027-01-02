@@ -9,6 +9,31 @@ test('static source exposes search content and noindex by default', async ({ req
   expect(html).toContain('og:site_name');
   expect(html).not.toContain('rel="canonical"');
 });
+test('about explains optional analytics and attribution; default build loads no analytics tag', async ({
+  request,
+}) => {
+  // Fetch HTML, never load a third-party tag or make an analytics request.
+  const response = await request.get('/about/');
+  expect(response.status()).toBe(200);
+  const html = await response.text();
+  expect(html).toContain('GA4を有効にした場合');
+  expect(html).toContain('Discord招待リンクのクリック');
+  expect(html).toContain('公開イベント詳細ページの「公式サイトで詳細を確認」リンクのクリック');
+  expect(html).toContain('クエリ・フラグメントを除く');
+  expect(html).toContain('リンク先のホスト名');
+  expect(html).toContain('リンク先URL全体は含めません');
+  expect(html).toContain('クリック回数は申し込みや参加人数を示すものではありません');
+  expect(html).toContain('有効なIDと運営者の設定確認');
+  expect(html).toContain('閲覧者個人の同意取得を意味しません');
+  expect(html).toContain('公式リンクの送客元情報');
+  expect(html).toContain('utm_source=techsaba');
+  expect(html).toContain('既定では追加しません');
+  expect(html).toContain('公式ページへの直接リンク');
+  expect(html).toContain('主催者側の申込・参加データを取得するわけではありません');
+  expect(html).not.toContain('data-ga4-id=');
+  expect(html).not.toContain('data-cf-token=');
+  expect(html).not.toContain('src="/site-analytics.js"');
+});
 test('robots and sitemap are served with preview-safe defaults', async ({ request }) => {
   const robots = await request.get('/robots.txt');
   expect(robots.status()).toBe(200);
