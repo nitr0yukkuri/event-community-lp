@@ -138,3 +138,52 @@ A read-only check on 2026-12-27 found `https://techsaba.pages.dev/` as the index
 - Decision and next review date:
 
 Do not publish private analytics exports or raw user queries in the repository.
+
+## Existing voluntary Discord feedback (offline research only)
+
+Keep the feedback channel and ordinary conversation unchanged. Existing URL-sharing
+consent is **not** permission to analyze ordinary members' posts, even if a Bot
+can receive them. Do not read history, enable an intent, add a listener, persist
+message text, send it to a model, or turn reactions/forms into a participation
+requirement. Current code does none of these for outcome reporting.
+
+If participants explicitly opt into outcome aggregation and are told the
+purpose, channel/occurrence scope, retention, audience, and withdrawal path,
+the operator may review voluntary reports in that agreed scope. One-time opt-in
+must be specific to this purpose, voluntary and revocable; announcements,
+membership or a public-posting grant alone are insufficient. Preserve a
+meaningful non-participating option without requiring a new form or reaction.
+Start with an authorized aggregate supplied by the operator; avoid new ingestion
+or runtime storage. No historical backfill. Do not expose private reports or
+small groups from which people can be inferred.
+
+Use a single verified event occurrence (and a verified support program for
+program-specific claims); abstain on missing or conflicting context, third-party
+stories, quotes, negation, hypotheticals and ambiguous wording. Count intention,
+application, attendance, support awarded and support received as different
+self-reported metrics. A named community-discovery claim can be counted
+separately; it is not organizer verification or causal proof. Attendance is
+ineligible before the event starts. Never interpret an award notification as
+money received. The evidence is a **report count**, not a unique people count,
+verified signup, verified attendance, amount of support, or conversion rate.
+
+The pure synthetic-only helper in `scripts/outcome-report-eval.mjs` has no runtime
+caller and cannot establish consent, event identity, or support-program identity.
+Support-award/receipt labels additionally require an independently verified program. The fixed synthetic regression suite
+in `tests/outcome-report-eval.test.mjs` has 41 invented examples: 12 correct
+positive classifications, 22 rejected negatives, 7 abstained positives, 0 wrong
+positive labels and 0 false positives (precision 12/12, recall 12/19). These
+small designed fixtures are neither real-chat accuracy nor evidence of
+production readiness. Free-form reports intentionally require review.
+
+If aggregation later becomes authorized, replace a reviewed aggregate bucket
+(e.g. JST week, occurrence, metric, source) rather than appending deliveries;
+replays do not increment it. Corrections replace counts, withdrawals remove or
+recalculate the affected bucket. If the source cannot support correction,
+withdraw the entire affected bucket rather than reconstructing member history.
+No message IDs, user IDs, raw text, permanent pseudonyms or external-model calls.
+Multiple posts by one person can still duplicate outcomes, so never label them
+people. Report unknown denominator and missing consent coverage, not zero.
+Keep private and do not publish low-volume or individually revealing cells.
+No production change until separate permission, purpose limitation, retention,
+revocation and independent review are verified.
