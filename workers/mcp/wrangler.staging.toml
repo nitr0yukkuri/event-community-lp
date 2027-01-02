@@ -14,7 +14,7 @@ MCP_RELEASE_APPROVED = "true"
 CATALOG_ENABLED = "true"
 PUBLIC_INDEXABLE = "true"
 PUBLIC_SITE_URL = "https://techsaba.pages.dev/"
-PUBLIC_DISCORD_INVITE_CODE = "ZUzsuH3cuA"
+PUBLIC_DISCORD_INVITE_CODE = "tkA5DDuqy5"
 MCP_PUBLIC_ORIGIN = "https://techsava-event-mcp-staging.tsaba.workers.dev"
 MCP_ALLOWED_ORIGINS = ""
 
