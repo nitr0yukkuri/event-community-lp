@@ -1031,7 +1031,10 @@ test('independent manual-only history blocks all auto source transports before g
     await assertNoFetch();
     const search = await mcpSearch();
     const detail = await mcpDetails();
-    assert.deepEqual(search.structuredContent.events.map((e) => e.slug), [slug]);
+    assert.deepEqual(
+      search.structuredContent.events.map((e) => e.slug),
+      [slug],
+    );
     assert.equal(detail.structuredContent.event.slug, slug);
     assert.equal(search.structuredContent.limitations[0], detail.structuredContent.limitations[0]);
     assert.match(
