@@ -1,6 +1,6 @@
 import { siteConfigForRequest } from '../runtime-config.mjs';
 import { headers } from './http.mjs';
-import { catalog } from '../../catalog/repository.mjs';
+import { publicCatalog } from '../../catalog/public-repository.mjs';
 import { staticSitemapRoutes } from '../seo.mjs';
 import { categoryRoutes } from '../routes.mjs';
 import { categoryIndex } from './markup.mjs';
@@ -17,7 +17,7 @@ export async function sitemapResponse(request, env, next) {
       { headers: h },
     );
   try {
-    const db = catalog(env.EVENTS_DB, { communityOnly: true }),
+    const db = publicCatalog(env.EVENTS_DB),
       rows = await db.sitemapRows(),
       upcoming = await db.list({ limit: 1 });
     const routes = [...staticSitemapRoutes(c), ...(upcoming.length ? ['/events/'] : [])];

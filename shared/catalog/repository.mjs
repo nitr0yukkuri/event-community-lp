@@ -111,7 +111,8 @@ async function mutation(db, ctx, expected, fn) {
 export function catalog(db, { communityOnly = false } = {}) {
   const scope = communityOnly ? 'community_events' : 'public_events';
   const select = SELECT_PUBLIC.replaceAll('public_events', scope);
-  return {
+  // A community projection must not construct or expose editorial capabilities.
+  const createEditorial = () => ({
     async add(input, ctx) {
       const d = primary(db);
       return mutation(d, ctx, { action: 'add', input }, async () => {
@@ -438,6 +439,8 @@ export function catalog(db, { communityOnly = false } = {}) {
         "SELECT count(*) AS total,(SELECT count(*) FROM public_events) AS published,coalesce(sum(state='REVIEW'),0) AS review FROM events",
       ).first();
     },
+  });
+  const read = {
     async get(slug) {
       if (!validSlug(slug)) return null;
       const row = await stmt(primary(db), select + ' WHERE slug=?', slug).first();
@@ -781,4 +784,5 @@ export function catalog(db, { communityOnly = false } = {}) {
       return r.results ?? [];
     },
   };
+  return communityOnly ? Object.freeze(read) : { ...createEditorial(), ...read };
 }

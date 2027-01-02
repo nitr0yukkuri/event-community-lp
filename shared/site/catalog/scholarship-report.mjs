@@ -1,6 +1,6 @@
 import { siteConfigForRequest } from '../runtime-config.mjs';
 import { errorPage, html } from './http.mjs';
-import { catalog } from '../../catalog/repository.mjs';
+import { publicCatalog } from '../../catalog/public-repository.mjs';
 import { escapeHtml as esc, renderPage } from '../html.mjs';
 import { discordCTA } from './markup.mjs';
 
@@ -10,7 +10,7 @@ export async function scholarshipReportPage(request, env) {
     return errorPage(404, 'ページが見つかりません');
   if (new URL(request.url).search) return errorPage(400, '検索条件が不正です');
   try {
-    const r = await catalog(env.EVENTS_DB, { communityOnly: true }).scholarshipReport();
+    const r = await publicCatalog(env.EVENTS_DB).scholarshipReport();
     const items = [
       ['掲載イベント総数', r.events],
       ['学生支援あり', r.support_events],
