@@ -113,3 +113,30 @@ test('retry advice is returned only after authentication and only for a known li
   assert.equal(unavailable.status, 503);
   assert.equal(unavailable.headers.get('Retry-After'), null);
 });
+
+test('approved source ingress rejects decoded private and ambiguous paths before database access', async () => {
+  let databaseCalls = 0;
+  const scopedEnv = {
+    ...env(),
+    SOURCE_RULES: JSON.stringify([{ origin: 'https://events.example.net', pathPrefix: '/event/' }]),
+    EVENTS_DB: {
+      prepare() {
+        databaseCalls++;
+        throw Error('unexpected database access');
+      },
+      batch() {
+        databaseCalls++;
+        throw Error('unexpected database access');
+      },
+    },
+  };
+  for (const path of ['/event/%70rivate/item', '/event/event;token=secret', '/event/%2570rivate']) {
+    const response = await handleCommunityShare(
+      post(JSON.stringify({ ...body, url: 'https://events.example.net' + path })),
+      scopedEnv,
+    );
+    assert.equal(response.status, 422);
+    assert.deepEqual(await response.json(), { error: 'unsupported official URL' });
+  }
+  assert.equal(databaseCalls, 0);
+});

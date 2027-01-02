@@ -61,3 +61,89 @@ test('discovery records unsupported without retrying or issuing a request', asyn
   assert.equal(failures[0][1], 'unsupported');
   assert.equal(failures[0][2], false);
 });
+
+test('approved source prefix does not authorize private or ambiguous decoded routes', async () => {
+  const origin = 'https://events.example.net';
+  const policy = JSON.stringify([{ origin, pathPrefix: '/events/' }]);
+  let calls = 0;
+  const request = async () => {
+    calls++;
+    return new Response('{}', { headers: { 'Content-Type': 'application/json' } });
+  };
+  for (const path of [
+    '/events/private/item',
+    '/events/%70rivate/item',
+    '/events/%2570rivate/item',
+    '/events/event;token=secret',
+    '/events/event%3Btoken%3Dsecret',
+    '/events/%2Fprivate',
+    '/events/%5Cprivate',
+    '/events/%00x',
+    '/events/%FF',
+    '/events/%2efoo',
+    '/events/%252fprivate',
+    '/events/credential/item',
+    '/events/item?token=secret',
+    '/events/item?lang=ja',
+  ]) {
+    await assert.rejects(
+      fetchOfficial(origin + path, policy, request),
+      (error) =>
+        error instanceof SourceError && error.code === 'invalid_source' && !error.retryable,
+      path,
+    );
+  }
+  assert.equal(calls, 0);
+  for (const path of ['/events/%E6%97%A5%E6%9C%AC', '/events/%31', '/events/public%20event']) {
+    const url = origin + path;
+    assert.equal((await fetchOfficial(url, policy, request)).url, url);
+  }
+  assert.equal(calls, 3);
+});
+
+test('approved source fetch keeps redirects manual and never requests a private redirect target', async () => {
+  const origin = 'https://events.example.net';
+  const policy = JSON.stringify([{ origin, pathPrefix: '/events/' }]);
+  const requests = [];
+  await assert.rejects(
+    fetchOfficial(origin + '/events/public', policy, async (url, options) => {
+      requests.push([url, options.redirect]);
+      return new Response(null, {
+        status: 302,
+        headers: { Location: origin + '/events/%70rivate/item' },
+      });
+    }),
+    (error) => error instanceof SourceError && error.code === 'unsupported' && !error.retryable,
+  );
+  assert.deepEqual(requests, [[origin + '/events/public', 'manual']]);
+});
+
+test('a previously admitted unsafe source becomes non-retryable without an outbound request', async () => {
+  const origin = 'https://events.example.net';
+  const policy = JSON.stringify([{ origin, pathPrefix: '/events/' }]);
+  const job = { canonical_url: origin + '/events/%70rivate/item' };
+  const failures = [];
+  let requests = 0;
+  const service = {
+    claim: async () => job,
+    reserveHost: async () => true,
+    fail: async (...args) => {
+      failures.push(args);
+      return true;
+    },
+  };
+  assert.equal(
+    (
+      await processOne(service, {
+        policy,
+        request: async () => {
+          requests++;
+          throw Error('unexpected network');
+        },
+      })
+    ).status,
+    'retry_or_failed',
+  );
+  assert.equal(requests, 0);
+  assert.deepEqual(failures, [[job, 'invalid_source', false, 0]]);
+});

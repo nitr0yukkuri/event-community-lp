@@ -40,7 +40,23 @@ function rules(raw) {
 }
 export function allowedSource(raw, policy) {
   const url = new URL(officialUrl(raw));
-  if (url.search || /%2f|%5c|%2e/i.test(url.pathname)) throw Error('source path not permitted');
+  // Validate the route as an upstream may interpret it, but never rewrite the
+  // URL or compare a decoded path against the operator's raw prefix. Matrix
+  // parameters, encoded delimiters and residual percent escapes are ambiguous
+  // under different routers; require a manually reviewed public URL instead.
+  const segments = url.pathname.split('/').map(decodeURIComponent);
+  if (
+    url.search ||
+    /%2f|%5c|%2e/i.test(url.pathname) ||
+    segments.some(
+      (segment) =>
+        /[\\/;=?#%\p{Cc}]/u.test(segment) ||
+        /^(?:private|invite|secret|token|auth|authorization|share-token|access-token|session|credential|credentials|password|signature|signed|login)$/i.test(
+          segment,
+        ),
+    )
+  )
+    throw Error('source path not permitted');
   const allowed = rules(policy).some(
     (r) =>
       url.origin === r.origin &&
