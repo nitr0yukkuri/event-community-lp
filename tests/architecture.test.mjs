@@ -61,6 +61,17 @@ test('workers depend on each other only through the documented web -> site adapt
   assert.deepEqual(offenders, []);
 });
 
+test('public adapters use the fixed public catalog port rather than editorial repository', () => {
+  const publicAdapter =
+    /^(?:shared\/(?:site|mcp|search)\/|workers\/(?:site|web|mcp)\/|functions\/|src\/)/;
+  const offenders = [];
+  for (const [file, deps] of Object.entries(graph))
+    if (publicAdapter.test(file) || file === 'workers/publisher/member-catalog.mjs')
+      for (const dep of deps)
+        if (dep === 'shared/catalog/repository.mjs') offenders.push(`${file} -> ${dep}`);
+  assert.deepEqual(offenders, []);
+});
+
 test('feed handlers do not import the catalog page router', () => {
   assert.ok(
     graph['shared/site/catalog-feeds.mjs'].every((d) => !/catalog-web|site\/catalog\//.test(d)),
