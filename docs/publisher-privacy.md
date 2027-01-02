@@ -7,3 +7,9 @@
 - Proposed retention: retain only necessary revision and audit history for accountability. Final retention duration, backups, anonymization/deletion procedure, operator contact and legal basis must be selected before launch. Do not claim the draft as a published final policy. A deletion/retention job is not implemented.
 - Correction and removal: unpublish promptly after a verified report, check downstream caches, amend/reapprove if appropriate. Search engines may retain copies. Contact method and deletion request handling must be confirmed by the operator.
 - Sources: Discord Developer Terms and Developer Policy, official source site terms, and applicable privacy laws. Recheck before enabling source automation.
+
+## Independent source route guard
+
+Independent official create/replace and new grant/regrant validate recognized URL paths in all submitted strings using the same decoded-path guard as generic discovery. Credential-route aliases (including `api_key`, `access_token`, and `share_token` with hyphen variants), matrix parameters, ambiguous delimiters, residual escapes, and malformed encodings are rejected without rewriting canonical URLs. Legitimate public paths and existing independent query validation remain supported. This is a conservative guard, not proof of anonymity, source rights, or all possible router normalizations. Review and attestation remain mandatory.
+
+The guard does not modify historical published revisions, their existing grants, or global public read validation. Operators should review previously published links separately and use explicit revocation if needed; no migration or automated deletion is implied. The ordinary manual/shared editorial path is outside this change.

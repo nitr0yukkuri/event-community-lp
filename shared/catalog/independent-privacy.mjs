@@ -1,4 +1,5 @@
 import { InputError, officialUrl } from './domain.mjs';
+import { hasPublicSourceRoute } from '../sources/public-route.mjs';
 
 // This is a conservative deny-list, not proof of anonymity. The separate
 // operator attestation and review remain mandatory. Never return/log matches.
@@ -71,7 +72,7 @@ function checkText(text, depth = 0) {
       try {
         const url = new URL(match[0].replace(/[.,;!?)]+$/, ''));
         officialUrl(url.href);
-        if (personalRoute.test(url.pathname)) denied();
+        if (!hasPublicSourceRoute(url) || personalRoute.test(url.pathname)) denied();
         for (const [key, value] of url.searchParams) {
           for (const k of normalizedVariants(key)) if (personalParam.test(k)) denied();
           checkText(value, depth + 1);
