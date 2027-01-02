@@ -3228,6 +3228,92 @@ test('signed member catalog reads only the live public Site projection, independ
       (await interact(member, { ...env, MEMBER_CATALOG_ENABLED: 'false' })).reads.length,
       0,
     );
+    // An explicitly configured pilot narrows /events to one different
+    // guild/channel/owner without changing the existing operator scope.
+    const pilotGuild = '523456789012345678',
+      pilotChannel = '823456789012345678',
+      operatorChannel = '923456789012345678';
+    const pilotEnv = {
+      ...env,
+      MEMBER_CATALOG_PILOT_GUILD_ID: pilotGuild,
+      MEMBER_CATALOG_PILOT_CHANNEL_ID: pilotChannel,
+      MEMBER_CATALOG_PILOT_OWNER_ID: actor,
+    };
+    const pilotMember = { ...member, guild_id: pilotGuild, channel_id: pilotChannel };
+    const pilot = await interact(pilotMember, pilotEnv);
+    assert.deepEqual(pilot.ack, { type: 5, data: { flags: 64 } });
+    assert.equal(pilot.reads.length, 1);
+    assert.match(pilot.result.embeds[0].fields[0].value, /visible/);
+    assert.equal(
+      (
+        await interact(
+          { ...pilotMember, channel_id: undefined, channel: { id: pilotChannel } },
+          pilotEnv,
+        )
+      ).reads.length,
+      1,
+    );
+    const pilotClick = { ...click, guild_id: pilotGuild, channel_id: pilotChannel };
+    assert.deepEqual((await interact(pilotClick, pilotEnv)).ack, { type: 6 });
+    for (const [denied, config] of [
+      [member, pilotEnv],
+      [{ ...pilotMember, channel_id: operatorChannel }, pilotEnv],
+      [{ ...pilotMember, channel_id: undefined }, pilotEnv],
+      [{ ...pilotMember, channel: { id: operatorChannel } }, pilotEnv],
+      [{ ...pilotMember, context: undefined }, pilotEnv],
+      [{ ...pilotMember, context: 1 }, pilotEnv],
+      [{ ...pilotMember, member: { user: { id: '123456789012345679' }, roles: [role] } }, pilotEnv],
+      [{ ...pilotClick, message: { flags: 0 } }, pilotEnv],
+      [pilotMember, { ...pilotEnv, MEMBER_CATALOG_ENABLED: 'false' }],
+      [pilotMember, { ...pilotEnv, MEMBER_CATALOG_PILOT_GUILD_ID: pilotGuild + ',' + guild }],
+      [pilotMember, { ...pilotEnv, MEMBER_CATALOG_PILOT_CHANNEL_ID: '*' }],
+      [pilotMember, { ...pilotEnv, MEMBER_CATALOG_PILOT_OWNER_ID: '' }],
+      [member, { ...env, MEMBER_CATALOG_PILOT_GUILD_ID: pilotGuild }],
+      [member, { ...env, MEMBER_CATALOG_PILOT_GUILD_ID: null }],
+      [member, { ...env, MEMBER_CATALOG_PILOT_CHANNEL_ID: ' ' }],
+    ]) {
+      const outcome = await interact(denied, config);
+      assert.equal(outcome.ack.type, 4);
+      assert.equal(outcome.ack.data.flags, 64);
+      assert.equal(outcome.result, null);
+      assert.equal(outcome.reads.length, 0);
+    }
+    assert.equal(
+      (
+        await interact(member, {
+          ...env,
+          MEMBER_CATALOG_PILOT_GUILD_ID: '',
+          MEMBER_CATALOG_PILOT_CHANNEL_ID: '',
+          MEMBER_CATALOG_PILOT_OWNER_ID: '',
+        })
+      ).reads.length,
+      1,
+    );
+    const operatorEnv = {
+      ...pilotEnv,
+      PUBLISHER_ENABLED: 'true',
+      PUBLISHER_CHANNEL_IDS: operatorChannel,
+      PUBLISHER_ROLE_IDS: role,
+      EVENTS_DB: db,
+    };
+    const operator = {
+      ...member,
+      channel_id: operatorChannel,
+      data: { name: 'event', type: 1, options: [{ name: 'stats', type: 1 }] },
+    };
+    assert.equal(authorized(operator, operatorEnv), true);
+    assert.equal(authorized(pilotMember, operatorEnv), false);
+    const wrongOperator = await interact(
+      { ...operator, guild_id: pilotGuild, channel_id: pilotChannel },
+      operatorEnv,
+    );
+    assert.equal(wrongOperator.ack.type, 4);
+    assert.equal(wrongOperator.result, null);
+    assert.equal(wrongOperator.reads.length, 0);
+    const oldOperator = await interact(operator, operatorEnv);
+    assert.deepEqual(oldOperator.ack, { type: 5, data: { flags: 64 } });
+    assert.match(oldOperator.result.content, /登録:/);
+    assert.equal(oldOperator.reads.length, 0);
     assert.match(
       (await interact(member, env, { ...site, CATALOG_ENABLED: 'false' })).result.content,
       /取得できません/,
